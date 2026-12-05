@@ -8,5 +8,5 @@ db="ar_test_$$"
 createdb "$db"
 trap 'dropdb --if-exists "$db"' EXIT
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/stub_supabase.sql"
-psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261206000000_arrivals_beta.sql"
+psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261205234616_arrivals_beta.sql"
 psql -X -q -t -o /dev/null -v ON_ERROR_STOP=1 -d "$db" -f "$here/arrivals_beta_test.sql" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'
