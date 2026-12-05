@@ -1,0 +1,105 @@
+// Browser checks for the Arrivals beta pages with synthetic data and a fake Supabase (fake-supabase.js): no network,
+// no live project. The database rules themselves are tested in supabase/tests. Run: node tools/arrivals-test/browser_test.js
+const { chromium } = require('playwright');
+function wav(secs = 20, rate = 8000) {          // a quiet test tone standing in for a Beatport preview
+  const n = secs * rate, b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(3000 * Math.sin(i / 8)), 44 + i * 2);
+  return b;
+}
+const fs = require('fs');
+(async () => {
+  const srv = require('child_process').spawn('python3', ['-m', 'http.server', '8811', '-d', require('path').resolve(__dirname, '../..')], { stdio: 'ignore' });
+  await new Promise(r => setTimeout(r, 800));
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 780 }, acceptDownloads: true });
+  const fake = fs.readFileSync(__dirname + '/fake-supabase.js', 'utf8'), tone = wav();
+  await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: fake }));
+  await ctx.route('https://geo-samples.beatport.com/**', r => r.fulfill({ contentType: 'audio/wav', body: tone }));
+  await ctx.route(/fonts\.(googleapis|gstatic)/, r => r.fulfill({ body: '' }));
+  await ctx.route(/accounts\.google\.com/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+  const errs = [];
+  const p = await ctx.newPage();
+  p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  const ok = (c, msg) => { if (!c) { console.log('FAILED: ' + msg); process.exitCode = 1; } else console.log('ok  ' + msg); };
+
+  await p.goto('http://127.0.0.1:8811/arrivals/');
+  await p.waitForSelector('.trk');
+  ok(await p.locator('.trk').count() === 8, 'To review lists the 8 tracks of the followed Top 100');
+  ok((await p.textContent('#nCharts')).trim() === '1/10', 'Charts tab shows 1 of 10 followed');
+  await p.screenshot({ path: require('os').tmpdir() + '/arrivals-1-review.png' });
+  await p.click('.trk >> nth=0 >> [data-act=want]');
+  ok(await p.locator('.trk').count() === 7, 'Want takes a track off To review');
+  await p.click('.trk >> nth=0 >> [data-act=pass]');
+  ok(await p.locator('.trk').count() === 6, 'Pass takes a track off To review');
+  ok(await p.locator('.trk >> nth=0 >> a', { hasText: 'Buy' }).getAttribute('href').then(h => h.startsWith('https://www.beatport.com/track/')), 'Buy links go to Beatport');
+  await p.click('.trk >> nth=0 >> [data-act=play]');
+  await p.waitForTimeout(500);
+  ok(await p.evaluate(() => !document.getElementById('player').paused), 'the preview plays from Beatport\'s URL');
+  await p.click('.trk >> nth=0 >> [data-act=play]');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=csv][data-what=review]')]);
+  const csv = fs.readFileSync(await dl.path(), 'utf8');
+  ok(csv.startsWith('\ufeffchart_name,position') && csv.trim().split('\n').length === 7, 'To review CSV made in the browser (header + 6 rows)');
+  ok(!/owned|C:\\|Dropbox/i.test(csv), 'CSV has no Owned or file columns');
+  await p.click('[data-tab=wanted]');
+  ok(await p.locator('.trk').count() === 1, 'Wanted shows the one Want');
+  const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=csv][data-what=wanted]')]);
+  ok(fs.readFileSync(await dl2.path(), 'utf8').includes(',want,https://www.beatport.com/'), 'Wanted CSV carries status and the Beatport link');
+  await p.screenshot({ path: require('os').tmpdir() + '/arrivals-2-wanted.png' });
+  await p.click('[data-tab=charts]');
+  await p.click('[data-act=follow][data-slug=tech-house]');
+  await p.waitForTimeout(200);
+  ok((await p.textContent('#nCharts')).trim() === '2/10', 'following Tech House');
+  ok((await p.textContent('#nReview')).trim() === '10', 'its tracks join To review, each track once (10)');
+  await p.click('[data-act=view][data-slug=tech-house]');
+  ok(await p.locator('.trk').count() === 8, 'a followed chart shows its positions');
+  await p.screenshot({ path: require('os').tmpdir() + '/arrivals-3-chart.png' });
+  const reviews = await p.evaluate(() => window.__DB.ar_reviews.map(r => r.verdict + ':' + r.user_id).join(','));
+  ok(/^want:2222.*,pass:2222/.test(reviews), 'picks are saved against the member\'s own user id');
+
+  // Audition
+  await p.goto('http://127.0.0.1:8811/arrivals/audition.html');
+  await p.waitForSelector('.title');
+  ok((await p.textContent('#left')).includes('of 8'), 'Audition opens the To review queue (fresh test data: 8)');
+  await p.screenshot({ path: require('os').tmpdir() + '/arrivals-4-audition.png' });
+  await p.click('#play'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => [...document.querySelectorAll('audio')].some(a => !a.paused)), 'Audition plays the Beatport preview');
+  const t1 = await p.textContent('.title');
+  await p.click('#decide [data-v=want]'); await p.waitForTimeout(900);
+  ok((await p.textContent('#left')).includes('of 7') && (await p.textContent('.title')) !== t1, 'Want in Audition moves to the next track');
+  await p.click('#undo'); await p.waitForTimeout(300);
+  ok((await p.textContent('#left')).includes('of 8'), 'Undo puts it back');
+  await p.click('#gear'); await p.click('[data-k=aud_maybe]'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => (window.__DB.ar_prefs[0] || {}).prefs?.aud_maybe === true), 'Audition settings save to the member\'s preferences');
+  ok(!(await p.content()).includes('Your file') && !(await p.content()).includes('aud_source'), 'no own-file playback option');
+
+  // gates
+  const w = await ctx.newPage();
+  await w.addInitScript(() => { window.__DB = undefined; window.__presetMe = { allowed: false, invited: true, sharing_on: false, admin: false, max_charts: 10 }; });
+  await ctx.route('**/arrivals/data.js', async r => { const resp = await r.fetch(); let body = await resp.text(); body = body.replace('(function () {', '(function () { if (window.__presetMe && window.__DB) window.__DB.me = window.__presetMe;'); r.fulfill({ response: resp, body }); });
+  await w.goto('http://127.0.0.1:8811/arrivals/');
+  await w.waitForSelector('.gate');
+  ok((await w.textContent('.gate h2')) === 'Not open yet', 'invited member while sharing is off: "Not open yet", no data');
+  ok(await w.evaluate(() => !window.__DB.calls.some(c => c[0] === 'select')), 'and no data is even requested');
+  await w.screenshot({ path: require('os').tmpdir() + '/arrivals-5-waiting.png' });
+
+  // People list on Research: both switches, Arrivals switch calls ar_set_access
+  await ctx.unroute('**/arrivals/data.js');
+  const r = await ctx.newPage();
+  await r.addInitScript(() => { window.__DB = undefined; setTimeout(() => {}, 0); });
+  await r.addInitScript(() => { Object.defineProperty(window, '__adminPreset', { value: true }); });
+  await ctx.route('https://cdn.jsdelivr.net/**', rt => rt.fulfill({ contentType: 'text/javascript', body: fake.replace('me: { allowed: true, admin: false', 'me: { allowed: true, admin: true') }));
+  r.on('pageerror', e => errs.push('research: ' + e.message));
+  await r.goto('http://127.0.0.1:8811/research.html');
+  await r.waitForTimeout(1200);
+  await r.evaluate(() => document.getElementById('peopleBtn').click());
+  await r.waitForSelector('[data-app=ar]');
+  ok(await r.locator('[data-app=ar]').count() === 2 && await r.locator('[data-app=tc]').count() === 2, 'People list: a Research and an Arrivals switch per member (admins: Always)');
+  await r.click('[data-app=ar][data-uid="3"]'); await r.waitForTimeout(200);
+  ok(await r.evaluate(() => window.__DB.calls.some(c => c[1] === 'ar_set_access' && c[2].includes('"p_on":true'))), 'Arrivals switch calls ar_set_access');
+  ok(await r.evaluate(() => window.__DB.members.find(m => m.id === '3').access === true), 'Research access left as it was');
+  await r.screenshot({ path: require('os').tmpdir() + '/arrivals-6-people.png' });
+  console.log(errs.length ? 'page errors: ' + errs.join(' | ') : 'no page errors');
+  await b.close(); srv.kill();
+})();

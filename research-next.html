@@ -1839,17 +1839,22 @@ async function people() {
   const { data, error } = await sb.rpc("tc_members");
   if (error) return toast("Couldn't load the members");
   const list = data || [];
-  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Who can open Research</h2><button type="button" class="btn" data-close>Close</button></div>
-    <div class="small muted">People you turn on here can listen and rate on this page. Their ratings show next to yours by name; only yours change your scores, Review and Arrange.</div>
-    <div>${list.map(m => `<div class="person"><span>${esc(m.name)}${m.admin ? ' <span class="small muted">· admin</span>' : ""}</span>${m.admin ? `<span class="small muted">Always</span>` : `<button type="button" class="switch" aria-pressed="${!!m.access}" data-uid="${esc(m.id)}">${m.access ? "On" : "Off"}</button>`}</div>`).join("") || `<div class="empty">No members yet.</div>`}</div>`);
+  // Arrivals beta (arrivals/): a second switch per person, granted and checked in the database (ar_access, ar_set_access)
+  const arOn = list.some(m => "arrivals" in m), arMe = arOn ? ((await sb.rpc("ar_me")).data || {}) : {};
+  const sw = (m, app, on) => m.admin ? `<span class="small muted">Always</span>` : `<button type="button" class="switch" aria-pressed="${!!on}" data-uid="${esc(m.id)}" data-app="${app}" aria-label="${app === "ar" ? "Arrivals" : "Research"} for ${esc(m.name)}">${on ? "On" : "Off"}</button>`;
+  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Who can open Research${arOn ? " and Arrivals" : ""}</h2><button type="button" class="btn" data-close>Close</button></div>
+    <div class="small muted">People you turn on for Research can listen and rate on this page. Their ratings show next to yours by name; only yours change your scores, Review and Arrange.${arOn ? ` Arrivals is separate: people you turn on there review Beatport charts on their own; their picks never reach yours.` : ""}</div>
+    ${arOn && !arMe.sharing_on ? `<div class="small" style="color:var(--warn)">Arrivals beta sharing is off: people switched on for Arrivals can't open it until it's turned on.</div>` : ""}
+    ${arOn ? `<div class="person small muted"><span></span><span style="display:flex;gap:18px"><span>Research</span><span>Arrivals</span></span></div>` : ""}
+    <div>${list.map(m => `<div class="person"><span>${esc(m.name)}${m.admin ? ' <span class="small muted">· admin</span>' : ""}</span><span style="display:flex;gap:10px;align-items:center">${sw(m, "tc", m.access)}${arOn ? sw(m, "ar", m.arrivals) : ""}</span></div>`).join("") || `<div class="empty">No members yet.</div>`}</div>`);
   $("sheetRoot").querySelectorAll("[data-uid]").forEach(b => b.onclick = async () => {
     const on = b.getAttribute("aria-pressed") !== "true";
     b.disabled = true;
-    const { error } = await sb.rpc("tc_set_access", { p_user: b.dataset.uid, p_on: on });
+    const { error } = await sb.rpc(b.dataset.app === "ar" ? "ar_set_access" : "tc_set_access", { p_user: b.dataset.uid, p_on: on });
     b.disabled = false;
     if (error) return toast("Couldn't change it: " + error.message);
     b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "On" : "Off";
-    NAMES = (await sb.rpc("tc_names")).data || NAMES;
+    if (b.dataset.app !== "ar") NAMES = (await sb.rpc("tc_names")).data || NAMES;
   });
 }
 $("peopleBtn").onclick = () => { ui.sheetReturn = $("peopleBtn"); people(); };

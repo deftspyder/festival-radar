@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0d">
+<meta name="robots" content="noindex">
+<title>Arrivals</title>
+<meta name="description" content="New tracks on the Beatport charts you follow: listen, then Want, Maybe or Pass.">
+<link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+/* Arrivals beta on Festival Radar: its own product, sharing Festival Radar's sign-in. Invite only (Research's People
+   list, ar_access). Data and rules: arrivals/data.js and supabase/migrations/20261206000000_arrivals_beta.sql.
+   Members see charts, previews (played from Beatport) and Beatport buy links; never anyone's library or files. */
+:root {
+  --bg: #0c0c0d; --panel: #161718; --raised: #1c1d20; --raised2: #222427; --line: #2c2e31; --line2: #34373b;
+  --ink: #e9eaec; --muted: #a3a6ab; --faint: #6f737a; --new: #ff3db8; --up: #3fe0c5; --back: #ffb547; --bad: #ff6b5e;
+  --display: "Barlow Condensed", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 var(--body); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px) }
+button, select { font: inherit; color: inherit; cursor: pointer }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--up); outline-offset: 2px }
+button:disabled { opacity: .45; cursor: not-allowed }
+a { color: var(--up) }
+[hidden] { display: none !important }
+.muted { color: var(--muted) } .small { font-size: 13px }
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 14px }
+header { position: sticky; top: 0; z-index: 5; background: rgba(12,12,13,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line) }
+.top { display: flex; align-items: center; gap: 10px; min-height: 56px; padding-top: env(safe-area-inset-top) }
+.top h1 { margin: 0; font: 700 26px var(--display); letter-spacing: .04em; text-transform: uppercase; flex: 1 }
+.top h1 small { font: 700 12px var(--display); letter-spacing: .12em; color: #0c0c0d; background: var(--up); border-radius: 4px; padding: 1px 6px; vertical-align: middle; margin-left: 6px }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised2); text-decoration: none; color: var(--ink); font-weight: 600; white-space: nowrap }
+.btn.primary { background: var(--new); color: #0c0c0d; border-color: var(--new) }
+.tabs { display: flex; gap: 4px; overflow-x: auto }
+.tabs button { white-space: nowrap; border: 0; background: none; padding: 10px 12px; font: 700 17px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 3px solid transparent }
+.tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--new) }
+.tabs .n { font-size: 13px; color: var(--faint); margin-left: 4px }
+.banner { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--back); background: #2b2112; color: #ffd9a0; font-size: 14px }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 14px 0 8px }
+.bar .h { font: 700 18px var(--display); letter-spacing: .06em; text-transform: uppercase }
+.list { display: grid; gap: 8px }
+.trk { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line) }
+.pos { text-align: center; font: 700 22px/1 var(--display) }
+.pos .mv { display: block; font-size: 13px; margin-top: 3px; color: var(--muted) }
+.mv.new { color: var(--new) !important } .mv.up { color: var(--up) !important } .mv.back { color: var(--back) !important }
+.t { min-width: 0 }
+.t .ti { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.t .ti span { font-weight: 400; color: var(--muted) }
+.t .ar { color: #dfe1e4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.t .me { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end }
+.acts button, .acts a { min-height: 36px; min-width: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--raised); color: var(--ink); font: 700 14px var(--display); letter-spacing: .06em; text-transform: uppercase; text-decoration: none; display: inline-flex; align-items: center; justify-content: center }
+.acts .want { background: var(--new); border-color: var(--new); color: #0c0c0d }
+.acts .maybe { border-color: var(--back); color: var(--back) }
+.acts .on { outline: 2px solid #fff; outline-offset: 1px }
+.acts .play[aria-pressed="true"] { background: var(--ink); color: #0c0c0d }
+.tag { font: 700 12px var(--display); letter-spacing: .1em; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line2); color: var(--muted) }
+.tag.want { border-color: var(--new); color: var(--new) } .tag.maybe { border-color: var(--back); color: var(--back) } .tag.pass { color: var(--faint) }
+.charts { display: grid; gap: 6px }
+.ch { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line) }
+.ch .nm { flex: 1; min-width: 0 }
+.ch .nm b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.sw { position: relative; width: 50px; height: 28px; flex: none; border-radius: 999px; border: 1px solid var(--line2); background: var(--raised2) }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #8a8e94 }
+.sw[aria-checked="true"] { background: #12302b; border-color: var(--up) }
+.sw[aria-checked="true"]::after { left: 25px; background: var(--up) }
+.empty { padding: 28px 12px; text-align: center; color: var(--muted) }
+.gate { max-width: 460px; margin: 15vh auto 0; padding: 0 18px; text-align: center }
+.gate h2 { font: 700 28px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 8px }
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #2a2c30; border: 1px solid var(--line2); border-radius: 10px; padding: 10px 14px; z-index: 30; max-width: calc(100vw - 24px) }
+.narrow { display: none }
+@media (max-width: 560px) {
+  .wide { display: none } .narrow { display: inline }
+  .tabs button { padding: 10px 8px; font-size: 16px }
+  .top h1 { font-size: 22px }
+  .trk { grid-template-columns: 38px minmax(0, 1fr); }
+  .acts { grid-column: 1 / -1; justify-content: stretch }
+  .acts > * { flex: 1 }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>Arrivals<small>BETA</small></h1>
+      <a class="btn primary" id="audBtn" href="audition.html" hidden>Audition</a>
+      <a class="btn" href="../" aria-label="Back to Festival Radar"><span class="wide">Festival Radar</span><span class="narrow">←</span></a>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" hidden>
+      <button type="button" role="tab" data-tab="review" aria-selected="true">To review<span class="n" id="nReview"></span></button>
+      <button type="button" role="tab" data-tab="wanted" aria-selected="false">Wanted<span class="n" id="nWanted"></span></button>
+      <button type="button" role="tab" data-tab="charts" aria-selected="false">Charts<span class="n" id="nCharts"></span></button>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="main"><div class="empty">Loading…</div></main>
+<audio id="player" preload="none"></audio>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="data.js"></script>
+<script>
+(function () {
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let tab = (location.hash.slice(1) || "review"), view = null, playingId = null;   // view: a chart slug open under Charts
+function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
+function moveCls(m) { return m === "NEW" ? "new" : m === "RE-ENTRY" ? "back" : m && m.startsWith("+") ? "up" : ""; }
+function moveTxt(m) { return m === "RE-ENTRY" ? "BACK" : m && m.startsWith("+") ? "▲" + m.slice(1) : m && m.startsWith("-") ? "▼" + m.slice(1) : (m || ""); }
+function when(ts) { if (!ts) return "not read yet"; const h = (Date.now() - new Date(ts)) / 36e5; return h < 1 ? "updated just now" : h < 36 ? `updated ${Math.round(h)} h ago` : `updated ${new Date(ts).toLocaleDateString()}`; }
+
+function trk(r, mode) {
+  const buy = AR.buyUrl(r), v = r.review;
+  const meta = [r.chart_name, r.bpm ? Math.round(r.bpm) + " BPM" : "", r.camelot || r.key, r.label, r.release_date].filter(Boolean).join(" · ");
+  const decide = mode === "wanted"
+    ? `<button type="button" data-act="clear" data-id="${r.track_id}" title="Take it off Wanted">Undo</button>`
+    : `<button type="button" class="pass${v === "pass" ? " on" : ""}" data-act="pass" data-id="${r.track_id}" data-chart="${esc(r.chart)}">Pass</button>`
+      + (AR.pref("aud_maybe") || v === "maybe" ? `<button type="button" class="maybe${v === "maybe" ? " on" : ""}" data-act="maybe" data-id="${r.track_id}" data-chart="${esc(r.chart)}">Maybe</button>` : "")
+      + `<button type="button" class="want${v === "want" ? " on" : ""}" data-act="want" data-id="${r.track_id}" data-chart="${esc(r.chart)}">Want</button>`;
+  return `<div class="trk"><div class="pos">${r.position ? "#" + esc(r.position) : "–"}<span class="mv ${moveCls(r.movement)}">${esc(moveTxt(r.movement))}</span></div>
+    <div class="t"><div class="ti">${esc(r.title)} <span>${esc(r.mix)}</span></div><div class="ar">${esc(r.artists)}</div><div class="me">${esc(meta)}${mode === "chart" && v ? ` <span class="tag ${v}">${v.toUpperCase()}</span>` : ""}</div></div>
+    <div class="acts">${r.preview_url ? `<button type="button" class="play" data-act="play" data-id="${r.track_id}" aria-pressed="${playingId === r.track_id}" aria-label="Play preview">${playingId === r.track_id ? "■" : "▶"}</button>` : ""}
+      ${buy ? `<a href="${esc(buy)}" target="_blank" rel="noopener" title="Buy on Beatport">Buy</a>` : ""}${decide}</div></div>`;
+}
+function list(rows, mode, empty) { return rows.length ? `<div class="list">${rows.map(r => trk(r, mode)).join("")}</div>` : `<div class="empty">${empty}</div>`; }
+
+function render() {
+  const me = AR.st.me, q = AR.queue(), w = AR.wanted();
+  $("nReview").textContent = q.length || ""; $("nWanted").textContent = w.length || "";
+  $("nCharts").textContent = `${AR.st.subs.length}/${me.max_charts}`;
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  $("audBtn").hidden = !q.length; $("audBtn").textContent = `Audition (${q.length})`;
+  let html = me.admin && !me.sharing_on ? `<div class="banner">Beta sharing is off: only admins can open Arrivals. Invited members get in once it's switched on in Festival Radar.</div>` : "";
+  if (tab === "review") {
+    html += `<div class="bar"><span class="h">To review</span><button type="button" class="btn" data-act="csv" data-what="review"${q.length ? "" : " disabled"}>Export CSV</button></div>`
+      + list(q, "review", AR.st.subs.length ? "All reviewed. New tracks arrive when the charts you follow are next read (once a day)." : "Follow a few charts under Charts, and their tracks land here.");
+  } else if (tab === "wanted") {
+    html += `<div class="bar"><span class="h">Wanted</span><button type="button" class="btn" data-act="csv" data-what="wanted"${w.length ? "" : " disabled"}>Export CSV</button></div>`
+      + list(w, "wanted", "Nothing wanted yet. Press Want on a track in To review or Audition.");
+  } else if (view) {
+    const rows = AR.chart(view), c = AR.st.charts.find(x => x.slug === view) || {};
+    html += `<div class="bar"><span class="h">${esc(AR.chartName(view))}</span><span><button type="button" class="btn" data-act="csv" data-what="chart"${rows.length ? "" : " disabled"}>Export CSV</button> <button type="button" class="btn" data-act="back">All charts</button></span></div>
+      <p class="small muted">${esc(when(c.updated_at))}</p>` + list(rows, "chart", "No positions yet. A newly followed chart is read within a day.");
+  } else {
+    const n = AR.st.subs.length, full = n >= me.max_charts;
+    html += `<div class="bar"><span class="h">Charts</span><span class="small muted">Following ${n} of ${me.max_charts}</span></div>
+      <p class="small muted">Follow a chart and every track on it lands in To review. After that, only tracks that enter it.</p>
+      <div class="charts">${AR.st.charts.map(c => { const on = AR.st.subs.includes(c.slug); return `<div class="ch"><div class="nm"><b>${esc(c.name)}</b><span class="small muted">${on ? esc(when(c.updated_at)) : ""}</span></div>
+        ${on ? `<button type="button" class="btn" data-act="view" data-slug="${esc(c.slug)}">View</button>` : ""}
+        <button type="button" class="sw" role="switch" aria-checked="${on}" aria-label="Follow ${esc(c.name)}" data-act="follow" data-slug="${esc(c.slug)}"${!on && full ? " disabled" : ""}></button></div>`; }).join("") || `<div class="empty">No charts yet.</div>`}</div>`;
+  }
+  $("main").innerHTML = html;
+}
+
+async function act(b) {
+  const a = b.dataset.act, id = Number(b.dataset.id);
+  try {
+    if (a === "want" || a === "pass" || a === "maybe") {
+      const cur = AR.st.reviews.get(id), v = cur && cur.verdict === a && tab === "charts" ? null : a;
+      b.disabled = true; await AR.setReview(id, v, b.dataset.chart); render();
+    } else if (a === "clear") { b.disabled = true; await AR.setReview(id, null); render(); }
+    else if (a === "follow") { b.disabled = true; await AR.follow(b.dataset.slug, b.getAttribute("aria-checked") !== "true"); render(); }
+    else if (a === "view") { view = b.dataset.slug; render(); window.scrollTo(0, 0); }
+    else if (a === "back") { view = null; render(); }
+    else if (a === "csv") AR.csv(b.dataset.what === "review" ? AR.queue() : b.dataset.what === "wanted" ? AR.wanted() : AR.chart(view), b.dataset.what === "chart" ? view : b.dataset.what);
+    else if (a === "play") play(id);
+  } catch (e) { toast(e.message || "Couldn't save that. Check your connection."); render(); }
+}
+function play(id) {
+  const p = $("player");
+  if (playingId === id) { p.pause(); playingId = null; render(); return; }
+  const t = AR.st.tracks.get(id); if (!t || !t.preview_url) return;
+  p.src = t.preview_url; p.play().catch(() => toast("Couldn't play this preview."));
+  playingId = id; render();
+}
+$("player").addEventListener("ended", () => { playingId = null; render(); });
+$("main").addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) act(b); });
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (!b) return; tab = b.dataset.tab; view = null; history.replaceState(null, "", "#" + tab); render(); });
+
+async function start() {
+  let g;
+  try { g = await AR.boot(); } catch (e) { g = { gate: "error", msg: e.message }; }
+  if (g.ok) { $("tabs").hidden = false; if (!["review", "wanted", "charts"].includes(tab)) tab = "review"; render(); return; }
+  const G = {
+    signin: ["Sign in first", `Arrivals uses your Festival Radar account.</p><a class="btn primary" href="../">Sign in on Festival Radar</a><p class="small muted">Then come back to this page.`],
+    invite: ["Invite only", `Arrivals is in a small private beta. Ask Bill to turn you on.</p><a href="../">Back to Festival Radar`],
+    waiting: ["Not open yet", `You're on the beta list. Arrivals opens as soon as Bill switches the beta on.</p><a href="../">Back to Festival Radar`],
+    error: ["Couldn't load", esc(g.msg || "Check your connection and reload.")],
+  }[g.gate] || ["Couldn't load", ""];
+  $("main").innerHTML = `<div class="gate"><h2>${G[0]}</h2><p class="muted">${G[1]}</p></div>`;
+}
+start();
+})();
+</script>
+</body>
+</html>

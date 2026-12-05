@@ -1,0 +1,184 @@
+/* Arrivals beta: the data layer for arrivals/index.html and arrivals/audition.html.
+   Everything comes from Festival Radar's Supabase project, signed in with the member's Festival Radar account.
+   Shared chart data (ar_charts, ar_tracks, ar_entries) is sent by Tower Control on Bill's PC and is read only here.
+   The member's own follows, picks, history and preferences (ar_subs, ar_reviews, ar_review_log, ar_prefs) are theirs
+   alone: row level security checks every request (supabase/migrations/20261206000000_arrivals_beta.sql), so hiding
+   a button is never what protects anything.
+   AR.api(path, body) answers the same few routes the PC's Audition page calls (/api/tower/arrivals/review,
+   /api/settings, /api/tower/arrivals/settings), so that page runs here almost unchanged. */
+(function () {
+  const SB_URL = "https://jgxxrmvhjnwpzlxmmgvs.supabase.co";
+  const SB_KEY = "sb_publishable_ssrd2j825Mi3CJVEMxBvwA_eq4OHvkY";   // the same public key as index.html
+  const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY,
+    { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }) : null;
+
+  // Audition & Playback and Review settings members can change (keys and choices as in Tower Control's Arrivals Settings)
+  const I = (key, label, kind, def, hint, choices, device) => ({ key, label, kind, default: def, hint: hint || "", choices: choices || [], device: !!device });
+  const SCHEMA = [
+    I("aud_clip", "Clip length", "choice", "60", "", [["30", "30 s"], ["60", "60 s"], ["full", "Whole preview"]]),
+    I("aud_start", "Start at", "choice", "0", "", [["0", "Start of preview"], ["15", "Skip 15 s"]]),
+    I("aud_autoplay", "Autoplay next track", "bool", true, "Also the AUTOPLAY button on the Audition screen."),
+    I("aud_after", "After Want or Pass", "choice", "next", "", [["next", "Next track"], ["stay", "Stay"]]),
+    I("aud_fade", "Crossfade between clips", "choice", "0", "", [["0", "Off"], ["2", "2 s"], ["4", "4 s"]]),
+    I("aud_maybe", "Show a Maybe button", "bool", false, "Holds a track without Want or Pass."),
+    I("arrivals_review_order", "To review order", "choice", "newest", "", [["newest", "Newest first"], ["position", "Chart position"], ["chart", "By chart"]]),
+    I("aud_swipe", "Swipe on phone", "choice", "right-want", "This device only.", [["right-want", "Right = Want"], ["right-pass", "Right = Pass"]], true),
+    I("aud_vibrate", "Vibrate on a decision", "bool", true, "This device only.", null, true),
+  ];
+  const PREF_KEYS = new Set(SCHEMA.filter(i => !i.device).map(i => i.key));
+
+  const st = { me: null, gate: null, charts: [], subs: [], entries: [], tracks: new Map(), reviews: new Map(), prefs: {} };
+
+  async function all(q) {          // a select, paged past PostgREST's 1,000-row cap
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await q().range(from, from + 999);
+      if (error) throw new Error(error.message);
+      out.push(...(data || []));
+      if (!data || data.length < 1000) return out;
+    }
+  }
+  async function loadTracks(ids) {
+    const need = [...new Set(ids)].filter(id => !st.tracks.has(id));
+    for (let i = 0; i < need.length; i += 150) {
+      const part = need.slice(i, i + 150);
+      const { data, error } = await sb.from("ar_tracks").select("*").in("id", part);
+      if (error) throw new Error(error.message);
+      (data || []).forEach(t => st.tracks.set(t.id, t));
+    }
+  }
+
+  // Who is this, and may they in? {ok} or {gate: "signin" | "invite" | "waiting" | "error", ...}
+  async function boot() {
+    if (!sb) return (st.gate = { gate: "error", msg: "The sign-in library didn't load. Check your connection and reload." });
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return (st.gate = { gate: "signin" });
+    const { data: me, error } = await sb.rpc("ar_me");
+    if (error || !me) return (st.gate = { gate: "invite" });
+    st.me = Object.assign({ user: session.user }, me);
+    if (!me.allowed) return (st.gate = { gate: me.invited ? "waiting" : "invite" });
+    await load();
+    return (st.gate = { ok: true });
+  }
+
+  async function load() {
+    const [charts, subs, reviews, prefs] = await Promise.all([
+      all(() => sb.from("ar_charts").select("*").order("sort")),
+      all(() => sb.from("ar_subs").select("chart,created_at")),
+      all(() => sb.from("ar_reviews").select("track_id,verdict,chart,decided_at")),
+      sb.from("ar_prefs").select("prefs").maybeSingle(),
+    ]);
+    st.charts = charts; st.subs = subs.map(s => s.chart);
+    st.reviews = new Map(reviews.map(r => [r.track_id, r]));
+    st.prefs = (prefs && prefs.data && prefs.data.prefs) || {};
+    await loadEntries();
+  }
+  async function loadEntries() {
+    st.entries = st.subs.length ? await all(() => sb.from("ar_entries").select("*").in("chart", st.subs)) : [];
+    await loadTracks(st.entries.map(e => e.track_id).concat([...st.reviews.keys()]));
+  }
+
+  const chartName = slug => (st.charts.find(c => c.slug === slug) || {}).name || slug;
+  const pref = k => (k in st.prefs ? st.prefs[k] : (SCHEMA.find(i => i.key === k) || {}).default);
+  function rowOf(t, e) {           // the same row shape the PC pages use
+    return Object.assign({}, t, {
+      track_id: t.id, chart: e ? e.chart : "", chart_name: e ? chartName(e.chart) : "", position: e ? e.position : "",
+      movement: e ? (e.movement || "") : "OFF", peak: e ? e.peak : "", first_seen: e ? e.first_seen : "",
+      review: (st.reviews.get(t.id) || {}).verdict,
+    });
+  }
+  function best() {                // each track once, on the followed chart where it places highest
+    const m = new Map();
+    st.entries.forEach(e => { const b = m.get(e.track_id); if (!b || e.position < b.position) m.set(e.track_id, e); });
+    return m;
+  }
+  // To review: every track on a followed chart not yet marked Want or Pass (a newly followed chart: all of it)
+  function queue() {
+    const out = [], held = [];
+    best().forEach((e, id) => {
+      const t = st.tracks.get(id); if (!t) return;
+      const v = (st.reviews.get(id) || {}).verdict;
+      if (v === "want" || v === "pass") return;
+      (v === "maybe" ? held : out).push(rowOf(t, e));
+    });
+    const order = pref("arrivals_review_order");
+    const byPos = (a, b) => a.position - b.position;
+    if (order === "position") out.sort(byPos);
+    else if (order === "chart") out.sort((a, b) => (a.chart !== "top-100") - (b.chart !== "top-100") || a.chart_name.localeCompare(b.chart_name) || byPos(a, b));
+    else out.sort((a, b) => String(b.first_seen || "").localeCompare(String(a.first_seen || "")) || byPos(a, b));
+    return out.concat(held.sort(byPos));
+  }
+  function wanted() {
+    const b = best();
+    return [...st.reviews.values()].filter(r => r.verdict === "want")
+      .sort((x, y) => String(y.decided_at).localeCompare(String(x.decided_at)))
+      .map(r => st.tracks.get(r.track_id) && rowOf(st.tracks.get(r.track_id), b.get(r.track_id))).filter(Boolean);
+  }
+  function chart(slug) {
+    return st.entries.filter(e => e.chart === slug).sort((a, b) => a.position - b.position)
+      .map(e => st.tracks.get(e.track_id) && rowOf(st.tracks.get(e.track_id), e)).filter(Boolean);
+  }
+
+  async function setReview(trackId, verdict, chartSlug) {
+    const id = Number(trackId);
+    if (verdict) {
+      const row = { user_id: st.me.user.id, track_id: id, verdict, chart: chartSlug || null, decided_at: new Date().toISOString() };
+      const { error } = await sb.from("ar_reviews").upsert(row);
+      if (error) throw new Error(error.message);
+      st.reviews.set(id, row);
+    } else {
+      const { error } = await sb.from("ar_reviews").delete().eq("track_id", id);
+      if (error) throw new Error(error.message);
+      st.reviews.delete(id);
+    }
+  }
+  async function follow(slug, on) {
+    if (on) {
+      const { error } = await sb.from("ar_subs").insert({ chart: slug });
+      if (error) throw new Error(/follow up to/.test(error.message) ? error.message : "Couldn't follow it: " + error.message);
+      st.subs.push(slug);
+    } else {
+      const { error } = await sb.from("ar_subs").delete().eq("chart", slug);
+      if (error) throw new Error(error.message);
+      st.subs = st.subs.filter(s => s !== slug);
+    }
+    await loadEntries();
+  }
+  async function setPrefs(patch) {
+    const next = Object.assign({}, st.prefs);
+    Object.entries(patch).forEach(([k, v]) => { if (PREF_KEYS.has(k)) next[k] = v; });
+    const { error } = await sb.from("ar_prefs").upsert({ user_id: st.me.user.id, prefs: next });
+    if (error) throw new Error(error.message);
+    st.prefs = next;
+    return next;
+  }
+
+  // The PC page's routes, answered from here
+  async function api(path, body) {
+    if (path === "/api/tower/arrivals/settings") return { categories: [{ items: SCHEMA }] };
+    if (path === "/api/settings") return body === undefined ? Object.assign({}, st.prefs) : setPrefs(body);
+    if (path === "/api/tower/arrivals/review") {
+      if (body === undefined) return { tracks: queue() };
+      await setReview(body.track_id, body.verdict, body.chart);
+      return { left: queue().length };
+    }
+    throw new Error("unknown route " + path);
+  }
+
+  // CSV made in the browser from the member's own view (Excel-friendly UTF-8 with BOM)
+  const CSV_COLS = ["chart_name", "position", "movement", "peak", "artists", "title", "mix", "remixers", "label", "bpm",
+    "key", "camelot", "genre", "release", "release_date", "length", "status", "url", "chart", "track_id", "isrc"];
+  function csv(rows, name) {
+    const cell = v => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const lines = [CSV_COLS.join(",")].concat(rows.map(r => CSV_COLS.map(c => cell(c === "status" ? (r.review || "") : r[c])).join(",")));
+    const blob = new Blob(["﻿" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `arrivals-${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  const buyUrl = r => (typeof r.url === "string" && r.url.startsWith("https://www.beatport.com/") ? r.url : null);
+
+  window.AR = { sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
+})();
