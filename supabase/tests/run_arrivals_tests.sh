@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs the Arrivals beta migration and its access tests on a throwaway local PostgreSQL database.
+# Never touches the live Supabase project. Needs psql and a local server you can create databases on.
+#   supabase/tests/run_arrivals_tests.sh            (uses PGHOST/PGUSER etc. if set)
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+db="ar_test_$$"
+createdb "$db"
+trap 'dropdb --if-exists "$db"' EXIT
+psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/stub_supabase.sql"
+psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261205234616_arrivals_beta.sql"
+psql -X -q -t -o /dev/null -v ON_ERROR_STOP=1 -d "$db" -f "$here/arrivals_beta_test.sql" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'
