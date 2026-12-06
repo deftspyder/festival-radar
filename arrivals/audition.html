@@ -40,6 +40,14 @@ header .back svg { width: 26px; height: 26px }
 header .back:active { background: var(--raised) }
 header h1 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
+/* Voice (Bill, 6 Dec): the mic button listens for "want", "pass", "maybe" and a few more; teal while listening */
+.mic { color: var(--muted); position: relative }
+.mic[aria-pressed="true"] { color: var(--up); background: rgba(63,224,197,.12) }
+.mic[aria-pressed="true"]::after { content: ""; position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--up); animation: micpulse 1.4s ease-in-out infinite }
+.mic.off { opacity: .45 }
+@keyframes micpulse { 50% { opacity: .25 } }
+.heard { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: var(--raised2); border: 1px solid var(--up); color: var(--up); font: 700 15px var(--skin-label, "Barlow Condensed", sans-serif); letter-spacing: .05em; z-index: 30; pointer-events: none; transition: opacity .3s; max-width: 90vw; text-align: center; white-space: normal }
+.heard.hidden { opacity: 0 }
 .icon { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; flex: none }
 .icon:active { background: var(--raised) }
 
@@ -191,6 +199,9 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
     <a class="back" href="./" aria-label="Back to Arrivals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Arrivals</a>
     <h1>Audition</h1>
     <span class="left" id="left"></span>
+    <button type="button" class="icon mic" id="mic" aria-pressed="false" aria-label="Voice: say want, pass or maybe" title="Voice: say want, pass, maybe, undo, next, back, play or pause">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+    </button>
     <button type="button" class="icon" id="gear" aria-label="Audition settings" aria-haspopup="dialog">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2"/><path d="M4 12h2"/><path d="M10 12h10"/><circle cx="8" cy="12" r="2"/><path d="M4 18h12"/><circle cx="18" cy="18" r="2"/></svg>
     </button>
@@ -222,6 +233,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
   </div>
 </div>
 
+<div class="heard hidden" id="heard" role="status" aria-live="polite"></div>
 <div class="picked hidden" id="picked" role="status" aria-live="polite"><span class="v" id="pickedV"></span><span class="t" id="pickedT"></span><button type="button" id="undo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>UNDO</button><i class="left" id="pickedLeft"></i></div>
 <div class="scrim hidden" id="scrim"></div>
 <div class="sheet hidden" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle">
@@ -552,6 +564,61 @@ $("card").addEventListener("click", e => {
   }
   if (p.paused) $("play").click();
 });
+// ---- Voice: say "want", "pass" or "maybe" with earbuds in (Bill, 6 Dec). Uses the browser's own speech recognition
+// (Chrome sends audio to Google's speech service; Safari uses Apple's). Needs a secure address (https, or localhost on
+// the PC). The screen stays awake while it listens, because phones stop the microphone when the screen locks.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const VOICE = [[/\b(want|wanted|wants)\b/, "want"], [/\b(pass|passed)\b/, "pass"], [/\bmaybe\b/, "maybe"], [/\bundo\b/, "undo"],
+               [/\bnext\b/, "next"], [/\b(back|previous)\b/, "back"], [/\b(pause|stop)\b/, "pause"], [/\b(play|resume)\b/, "play"]];
+let voiceOn = false, rec = null, wake = null, heardT = null;
+const voiceWhyNot = () => !SR ? "This browser can't listen for voice. Try Chrome or Safari."
+  : !window.isSecureContext ? "Voice needs a secure (https) address, for example the Festival Radar beta. This address is plain http." : "";
+if (voiceWhyNot()) $("mic").classList.add("off");
+function heard(t, bad) {
+  const h = $("heard"); h.textContent = t; h.style.borderColor = h.style.color = bad ? "var(--back)" : "";
+  h.classList.remove("hidden"); clearTimeout(heardT); heardT = setTimeout(() => h.classList.add("hidden"), bad ? 4000 : 1200);
+}
+function chime(up) {          // a quiet tone so you know it heard you without looking
+  try {
+    const C = chime.ctx || (chime.ctx = new (window.AudioContext || window.webkitAudioContext)()), o = C.createOscillator(), g = C.createGain();
+    o.frequency.value = up ? 880 : 440; g.gain.setValueAtTime(.0001, C.currentTime); g.gain.exponentialRampToValueAtTime(.08, C.currentTime + .02);
+    g.gain.exponentialRampToValueAtTime(.0001, C.currentTime + .18); o.connect(g).connect(C.destination); o.start(); o.stop(C.currentTime + .2);
+  } catch (e) {}
+}
+function voiceCommand(text) {
+  const t = String(text).toLowerCase(), hit = VOICE.find(([re]) => re.test(t)); if (!hit) return;
+  const c = hit[1];
+  if (c === "maybe" && !val("aud_maybe")) return;
+  heard(c.toUpperCase()); chime(c !== "pass");
+  if (c === "want" || c === "pass" || c === "maybe") decide(c);
+  else if (c === "undo") { if (!$("picked").classList.contains("hidden")) $("undo").click(); }
+  else if (c === "next") $("next").click();
+  else if (c === "back") back();
+  else if (c === "pause") { if (playing) $("play").click(); }
+  else if (c === "play") { if (!playing) $("play").click(); }
+}
+async function keepAwake(on) {
+  try {
+    if (on && "wakeLock" in navigator && !wake && document.visibilityState === "visible") { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }
+    if (!on && wake) { await wake.release(); wake = null; }
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (voiceOn) keepAwake(true); });
+function listen() {
+  rec = new SR(); rec.lang = navigator.language || "en-US"; rec.continuous = true; rec.interimResults = false; rec.maxAlternatives = 3;
+  rec.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) {
+    const alts = [...e.results[i]].map(a => a.transcript); voiceCommand(alts.find(a => VOICE.some(([re]) => re.test(a.toLowerCase()))) || alts[0]); } };
+  rec.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") { voiceStop(); heard("Microphone not allowed", true); } };
+  rec.onend = () => { if (voiceOn) setTimeout(() => { if (voiceOn) try { rec.start(); } catch (e) {} }, 250); };   // phones stop after a pause: start again
+  try { rec.start(); } catch (e) {}
+}
+function voiceStop() { voiceOn = false; $("mic").setAttribute("aria-pressed", "false"); try { rec && rec.abort(); } catch (e) {} rec = null; keepAwake(false); }
+$("mic").onclick = () => {
+  const why = voiceWhyNot(); if (why) { heard(why, true); return; }
+  if (voiceOn) { voiceStop(); heard("VOICE OFF"); return; }
+  voiceOn = true; $("mic").setAttribute("aria-pressed", "true"); heard("SAY WANT OR PASS"); keepAwake(true); listen();
+};
+
 // Keyboard: Left = Pass, Right = Want (Down = Maybe), Space = play, Up = back
 document.addEventListener("keydown", e => {
   if (!$("sheet").classList.contains("hidden")) { if (e.key === "Escape") closeSheet(); return; }
