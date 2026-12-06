@@ -247,6 +247,7 @@ function show(autostart) {
   $("prev").disabled = !trail.length;
   if (!r) {
     stop();
+    $("card").className = "card"; $("card").style.setProperty("--art", "none");   // undo the swipe-away of the last card
     $("card").innerHTML = `<div class="done"><h2>All reviewed</h2>Nothing left in To review. New tracks arrive with the next chart refresh.</div>`;
     $("fill").style.width = "0"; $("tNow").textContent = $("tEnd").textContent = "0:00"; $("tSrc").textContent = "";
     return;
