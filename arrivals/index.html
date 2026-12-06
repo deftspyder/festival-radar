@@ -204,8 +204,8 @@ function exportRows(what) {      // Followed charts: every followed chart's posi
 }
 $("expBtn").addEventListener("click", () => {
   for (const [what, id] of [["review", "expReview"], ["wanted", "expWanted"], ["charts", "expCharts"]]) {
-    const n = exportRows(what).length;
-    $(id).textContent = `(${n})`; document.querySelector(`[data-exp="${what}"]`).disabled = !n;
+    const n = exportRows(what).length, k = AR.st.subs.length, t = x => `${x} track${x === 1 ? "" : "s"}`;
+    $(id).textContent = what === "charts" ? `(${k} chart${k === 1 ? "" : "s"}, ${t(n)})` : `(${t(n)})`; document.querySelector(`[data-exp="${what}"]`).disabled = !n;
   }
   $("exp").showModal();
 });
