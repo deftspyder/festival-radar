@@ -46,6 +46,23 @@ const fs = require('fs');
   ok(await p.locator('.trk').count() === 1, 'Wanted shows the one Want');
   const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=csv][data-what=wanted]')]);
   ok(fs.readFileSync(await dl2.path(), 'utf8').includes(',want,https://www.beatport.com/'), 'Wanted CSV carries status and the Beatport link');
+  {                                // the Wanted CSV, parsed back: exact fields for each wanted track
+    const text = fs.readFileSync(await dl2.path(), 'utf8').replace(/^\ufeff/, '');
+    const rows = [], re = /("(?:[^"]|"")*"|[^,\r\n]*)(,|\r?\n|$)/g; let row = [], m;
+    while ((m = re.exec(text)) && m[0] !== '') { row.push(m[1].startsWith('"') ? m[1].slice(1, -1).replace(/""/g, '"') : m[1]); if (m[2] !== ',') { rows.push(row); row = []; } }
+    const [head, ...body] = rows, rec = Object.fromEntries(head.map((h, i) => [h, body[0][i]]));
+    const want = await p.evaluate(() => AR.wanted()[0]);
+    ok(body.length === 1, 'Wanted CSV has one row per Want');
+    for (const [col, key] of [['artists', 'artists'], ['title', 'title'], ['mix', 'mix'], ['isrc', 'isrc'], ['track_id', 'id'], ['url', 'url']])
+      ok(rec[col] === String(want[key]), `Wanted CSV ${col} is exact: ${rec[col]}`);
+    ok(rec.url.startsWith('https://www.beatport.com/track/') && rec.url.endsWith('/' + rec.track_id), 'purchase URL is the Beatport page of that track ID');
+    // commas and quotes in names survive the export
+    await p.evaluate(() => AR.setReview(900001, 'want', 'top-100'));
+    const [dl3] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => AR.csv(AR.wanted(), 'wanted'))]);
+    const t3 = fs.readFileSync(await dl3.path(), 'utf8');
+    await p.evaluate(() => AR.setReview(900001, null, 'top-100'));
+    ok(t3.includes(',"Test Artist 1, MC ""Quote"" Tester",Synthetic 1,Extended Mix,') && t3.includes(',ZZTST2600001'), 'names with commas and quotes are quoted correctly');
+  }
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-2-wanted.png' });
   await p.click('[data-tab=charts]');
   await p.click('[data-act=follow][data-slug=tech-house]');
