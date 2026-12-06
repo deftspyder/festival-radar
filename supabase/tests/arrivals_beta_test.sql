@@ -166,6 +166,32 @@ select public.ar_set_config(p_sharing_on => false) \g /dev/null
 :as_ben
 select t_ok(not public.ar_allowed() and t_count('select * from public.ar_entries') = 0, 'sharing off again: every invited member is locked out at once');
 
+-- ---------------------------------------------------------------- Arrivals Live Testing (per person, sharing stays off)
+:as_bill
+select public.ar_set_config(p_max_users => 10) \g /dev/null
+select t_ok(not (public.ar_me()->>'sharing_on')::boolean, 'live testing: general sharing is off');
+:as_olly
+select t_ok(not public.ar_allowed() and not (public.ar_me()->>'live')::boolean, 'live testing is off by default');
+select t_refused('select public.ar_set_live_testing(''44444444-4444-4444-4444-444444444444'', true)', 'a member cannot give themselves live testing');
+select t_refused('insert into public.ar_live_testers (user_id) values (''44444444-4444-4444-4444-444444444444'')', 'a member cannot write ar_live_testers directly');
+:as_anon
+select t_refused('select public.ar_set_live_testing(''44444444-4444-4444-4444-444444444444'', true)', 'anon cannot grant live testing');
+:as_bill
+select public.ar_set_live_testing('44444444-4444-4444-4444-444444444444', true);
+select t_ok((select (m->>'live')::boolean from json_array_elements(public.tc_members()) m where m->>'name' = 'Olly'), 'People list shows Olly as a live tester');
+:as_olly
+select t_ok(public.ar_allowed() and (public.ar_me()->>'live')::boolean, 'live tester can open Arrivals while sharing is off');
+select t_ok(t_count('select * from public.ar_entries') > 0, 'live tester reads the shared charts');
+insert into public.ar_subs (chart) values ('top-100');
+insert into public.ar_reviews (track_id, verdict) values (900001, 'want');
+select t_ok(t_count('select * from public.ar_subs') = 1 and t_count('select * from public.ar_reviews') = 1, 'live tester keeps own subscriptions and picks');
+:as_ben
+select t_ok(not public.ar_allowed(), 'an invited member without live testing stays locked out');
+:as_bill
+select public.ar_set_live_testing('44444444-4444-4444-4444-444444444444', false);
+:as_olly
+select t_ok(not public.ar_allowed() and t_count('select * from public.ar_reviews') = 0, 'live testing revoked: locked out on the very next call');
+
 -- ---------------------------------------------------------------- the PC only ever reads which charts are followed
 :as_pc
 select t_ok(t_count('select distinct chart from public.ar_subs') = 2, 'the PC can read the union of followed charts');

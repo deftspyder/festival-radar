@@ -1765,21 +1765,22 @@ async function people() {
   if (error) return toast("Couldn't load the members");
   const list = data || [];
   // Arrivals beta (arrivals/): a second switch per person, granted and checked in the database (ar_access, ar_set_access)
-  const arOn = list.some(m => "arrivals" in m), arMe = arOn ? ((await sb.rpc("ar_me")).data || {}) : {};
-  const sw = (m, app, on) => m.admin ? `<span class="small muted">Always</span>` : `<button type="button" class="switch" aria-pressed="${!!on}" data-uid="${esc(m.id)}" data-app="${app}" aria-label="${app === "ar" ? "Arrivals" : "Research"} for ${esc(m.name)}">${on ? "On" : "Off"}</button>`;
+  const arOn = list.some(m => "arrivals" in m), liveOn = list.some(m => "live" in m), arMe = arOn ? ((await sb.rpc("ar_me")).data || {}) : {};
+  const col = x => `<span style="width:92px;display:inline-flex;justify-content:center;text-align:center">${x}</span>`;
+  const sw = (m, app, on) => col(m.admin ? `<span class="small muted">Always</span>` : `<button type="button" class="switch" aria-pressed="${!!on}" data-uid="${esc(m.id)}" data-app="${app}" aria-label="${app === "live" ? "Arrivals Live Testing" : app === "ar" ? "Arrivals" : "Research"} for ${esc(m.name)}">${on ? "On" : "Off"}</button>`);
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Who can open Research${arOn ? " and Arrivals" : ""}</h2><button type="button" class="btn" data-close>Close</button></div>
-    <div class="small muted">People you turn on for Research can listen and rate on this page. Their ratings show next to yours by name; only yours change your scores, Review and Arrange.${arOn ? ` Arrivals is separate: people you turn on there review Beatport charts on their own; their picks never reach yours.` : ""}</div>
-    ${arOn && !arMe.sharing_on ? `<div class="small" style="color:var(--warn)">Arrivals beta sharing is off: people switched on for Arrivals can't open it until it's turned on.</div>` : ""}
-    ${arOn ? `<div class="person small muted"><span></span><span style="display:flex;gap:18px"><span>Research</span><span>Arrivals</span></span></div>` : ""}
-    <div>${list.map(m => `<div class="person"><span>${esc(m.name)}${m.admin ? ' <span class="small muted">· admin</span>' : ""}</span><span style="display:flex;gap:10px;align-items:center">${sw(m, "tc", m.access)}${arOn ? sw(m, "ar", m.arrivals) : ""}</span></div>`).join("") || `<div class="empty">No members yet.</div>`}</div>`);
+    <div class="small muted">People you turn on for Research can listen and rate on this page. Their ratings show next to yours by name; only yours change your scores, Review and Arrange.${arOn ? ` Arrivals is separate: people you turn on there review Beatport charts on their own; their picks never reach yours.${liveOn ? ` Arrivals Live Testing lets one person use the latest Arrivals now, even while beta sharing is off, with their own charts, picks and Wanted list. Turning it off locks them out at once.` : ""}` : ""}</div>
+    ${arOn && !arMe.sharing_on ? `<div class="small" style="color:var(--warn)">Arrivals beta sharing is off: people switched on for Arrivals can't open it until it's turned on${liveOn ? ". Arrivals Live Testing works now" : ""}.</div>` : ""}
+    ${arOn ? `<div class="person small muted"><span></span><span style="display:flex;gap:6px;align-items:flex-end">${col("Research")}${col("Arrivals")}${liveOn ? col("Arrivals Live Testing") : ""}</span></div>` : ""}
+    <div>${list.map(m => `<div class="person"><span>${esc(m.name)}${m.admin ? ' <span class="small muted">· admin</span>' : ""}</span><span style="display:flex;gap:6px;align-items:center">${sw(m, "tc", m.access)}${arOn ? sw(m, "ar", m.arrivals) : ""}${liveOn ? sw(m, "live", m.live) : ""}</span></div>`).join("") || `<div class="empty">No members yet.</div>`}</div>`);
   $("sheetRoot").querySelectorAll("[data-uid]").forEach(b => b.onclick = async () => {
     const on = b.getAttribute("aria-pressed") !== "true";
     b.disabled = true;
-    const { error } = await sb.rpc(b.dataset.app === "ar" ? "ar_set_access" : "tc_set_access", { p_user: b.dataset.uid, p_on: on });
+    const { error } = await sb.rpc({ ar: "ar_set_access", live: "ar_set_live_testing" }[b.dataset.app] || "tc_set_access", { p_user: b.dataset.uid, p_on: on });
     b.disabled = false;
     if (error) return toast("Couldn't change it: " + error.message);
     b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "On" : "Off";
-    if (b.dataset.app !== "ar") NAMES = (await sb.rpc("tc_names")).data || NAMES;
+    if (b.dataset.app === "tc") NAMES = (await sb.rpc("tc_names")).data || NAMES;
   });
 }
 $("peopleBtn").onclick = () => { ui.sheetReturn = $("peopleBtn"); people(); };
