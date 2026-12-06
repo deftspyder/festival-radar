@@ -15,8 +15,10 @@
   // Audition & Playback and Review settings members can change (keys and choices as in Tower Control's Arrivals Settings)
   const I = (key, label, kind, def, hint, choices, device) => ({ key, label, kind, default: def, hint: hint || "", choices: choices || [], device: !!device });
   const SCHEMA = [
-    I("aud_clip", "Clip length", "choice", "60", "", [["30", "30 s"], ["60", "60 s"], ["full", "Whole preview"]]),
+    I("aud_clip", "Clip length", "choice", "full", "Also the FULL / TOUR / 30s / 60s button on the Audition screen. Tour plays the opening, then a few seconds around each section change (a track without sections plays in full).",
+      [["full", "Whole preview"], ["tour", "Tour"], ["30", "30 s"], ["60", "60 s"]]),
     I("aud_start", "Start at", "choice", "0", "", [["0", "Start of preview"], ["15", "Skip 15 s"]]),
+    I("aud_loop", "Loop each track until I decide", "bool", true, "At the end of the clip it plays again. Also the loop button on the Audition screen. Autoplay only moves on when this is off."),
     I("aud_autoplay", "Autoplay next track", "bool", true, "Also the AUTOPLAY button on the Audition screen."),
     I("aud_after", "After Want or Pass", "choice", "next", "", [["next", "Next track"], ["stay", "Stay"]]),
     I("aud_fade", "Crossfade between clips", "choice", "0", "", [["0", "Off"], ["2", "2 s"], ["4", "4 s"]]),
@@ -153,6 +155,39 @@
     return next;
   }
 
+  // Smart Audition's Tour, as tower/sections/tour.py: the opening, then a few seconds around each section change.
+  // Sections come from the PC (ar_tracks.sections, preview time in ms, made from Beatport's preview only).
+  function tour(secs, dur, opening = 10, before = 3, after = 5) {
+    const MIN_PART = 1, JOIN = 0.5, r3 = x => Math.round(x * 1000) / 1000;
+    if (!secs.length) return { ok: false, segments: [], why: "Not analyzed yet", changes: 0 };
+    const segs = opening > 0 ? [[0, Math.min(dur, opening)]] : [];
+    let changes = 0;
+    for (const s of secs.slice(1)) {
+      const b = s.start_s;
+      if (b >= dur - MIN_PART) break;
+      const x = Math.max(0, b - before), y = Math.min(dur, b + after), last = segs[segs.length - 1];
+      if (last && b < last[1] + MIN_PART) continue;
+      if (last && x < last[1] + JOIN) last[1] = r3(y);
+      else if (y - x >= MIN_PART) segs.push([r3(x), r3(y)]);
+      else continue;
+      changes++;
+    }
+    const out = segs.filter(s => s[1] - s[0] >= MIN_PART);
+    return changes ? { ok: true, segments: out, why: "", changes } : { ok: false, segments: [], why: "No section changes found", changes: 0 };
+  }
+  function sectionsView(id) {
+    const t = st.tracks.get(Number(id)), raw = t && t.sections;
+    const list = Array.isArray(raw) ? raw : raw && Array.isArray(raw.sections) ? raw.sections : [];
+    const secs = list.filter(s => s && s.end_ms > s.start_ms).sort((a, b) => a.start_ms - b.start_ms)
+      .map(s => ({ label: s.label, start_s: s.start_ms / 1000, end_s: s.end_ms / 1000, conf: s.confidence }));
+    if (!secs.length) return { track_id: Number(id), source: "preview", state: "none", sections: [], plans: { tour: tour([], 0) } };
+    const win = t.preview_end_ms > t.preview_start_ms ? (t.preview_end_ms - t.preview_start_ms) / 1000 : 0;
+    const dur = Math.max(win, secs[secs.length - 1].end_s);
+    const n = (k, d) => { const v = Number(st.prefs[k]); return Number.isFinite(v) && v >= 0 ? v : d; };
+    return { track_id: Number(id), source: "preview", state: "ready", duration: dur, sections: secs,
+             plans: { tour: tour(secs, dur, n("tour_open", 10), n("tour_before", 3), n("tour_after", 5)) } };
+  }
+
   // The PC page's routes, answered from here
   async function api(path, body) {
     if (path === "/api/tower/arrivals/settings") return { categories: [{ items: SCHEMA }] };
@@ -162,6 +197,8 @@
       await setReview(body.track_id, body.verdict, body.chart);
       return { left: queue().length };
     }
+    if (path === "/api/tower/arrivals/sections/prefetch") return { ok: true };       // the PC analyzes; nothing to ask for here
+    if (path.startsWith("/api/tower/arrivals/sections/")) return sectionsView(path.split("/").pop().split("?")[0]);
     throw new Error("unknown route " + path);
   }
 

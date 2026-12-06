@@ -56,14 +56,32 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .mv.new { color: var(--new) } .mv.up { color: var(--up) } .mv.down { color: var(--muted) } .mv.back { color: var(--back) }
 .chip.own { border-color: var(--up); color: var(--up); flex: none } .chip.other { border-color: var(--back); color: var(--back); flex: none }
 .chip.maybe { border-color: var(--back); color: var(--back); flex: none }
-.mid { min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 8px; overflow: hidden }
+/* Title block and waveform share the free space evenly: the waveform sits halfway between the title and the tiles (Bill, 6 Dec) */
+.mid { min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; text-align: center; gap: 8px; overflow: hidden }
+.txt { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; overflow: hidden }
+.mid .wbox { align-self: stretch; flex: none; display: grid; gap: 6px }
+.mid .wave { margin-bottom: 0 }
+/* Mode lines (Bill, 6 Dec): one line per mode in its own colour over what it plays, stacked with no gaps just
+   above the waveform; the FULL / TOUR / 30s / 60s button sits on the same row, on the side with more free track. */
+:root { --m-full: #6ec3ff; --m-tour: #3fe0c5; --m-30: #e3a0ff; --m-60: #8a80ff }
+.modebar { position: relative; height: 28px; min-width: 0 }
+.modebar .ln { position: absolute; height: 3px; opacity: .4; pointer-events: none }
+.modebar .ln.on { opacity: 1 }
+.modebar .clip { position: absolute; top: 0 }
+.modebar .clip.left { left: 0 } .modebar .clip.right { right: 0 }
+.modebar .clip.cover { background: var(--panel) }
+.modelbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .title { font-size: clamp(24px, 8vw, 36px); line-height: 1.1; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; max-width: 100% }
 .mix { font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100% }
 .artists { font-size: 18px; color: #dfe1e4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100% }
 .foot { display: grid; gap: 8px }
 /* Beatport's whole-track waveform (light grey PNG): the preview's part is lit, a playhead moves along it */
-.wave { position: relative; height: 54px; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.03); cursor: pointer }
+.wave { position: relative; height: clamp(64px, 13dvh, 120px); margin-bottom: 8px; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.03); cursor: pointer }
 .wave img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; opacity: .32 }
+.wave .sl { position: absolute; top: 0; bottom: 0; overflow: hidden }
+.wave .sl img { inset: 0 auto 0 auto; max-width: none }
+.wave .sl.out { top: 25%; bottom: 25% }          /* outside the preview: half as tall too, dimmed, as it can't play */
+.wave .sl.out img { opacity: .18 }
 .wave .win { position: absolute; top: 0; bottom: 0; background: rgba(255,61,184,.16); border-left: 1px solid rgba(255,61,184,.6); border-right: 1px solid rgba(255,61,184,.6) }
 .wave .head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 6px rgba(255,255,255,.7); left: 0; display: none }
 .wave.on .head { display: block }
@@ -71,8 +89,8 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 @media (max-height: 720px) {                   /* small phones: keep every line whole, nothing cut mid-line */
   .title { font-size: clamp(22px, 6.5vw, 28px); -webkit-line-clamp: 2 }
   .artists { font-size: 16px; -webkit-line-clamp: 1 }
-  .mid { gap: 4px }
-  .wave { height: 44px }
+  .mid, .txt { gap: 4px }
+  .wave { height: clamp(52px, 9dvh, 72px); margin-bottom: 4px }
   .meta span { padding: 6px 4px 7px }
 }
 .card.art::before { content: ""; position: absolute; inset: -40px; z-index: -1; background: var(--art) center / cover no-repeat; filter: blur(30px) saturate(1.2) brightness(.32) }
@@ -92,7 +110,14 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .bar { display: flex; flex-direction: column; justify-content: center; gap: 6px }
 .track { position: relative; height: 8px; border-radius: 999px; background: var(--raised2); overflow: hidden; cursor: pointer }
 .track i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--new); border-radius: 999px }
-.times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
+.times { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
+.times > span { flex: none; min-width: 34px } .times > span:last-child { text-align: right }
+/* Section marks along the bottom of the waveform: drop pink, build amber, breakdown blue */
+.wave .sec { position: absolute; bottom: 0; height: 6px; opacity: .9; pointer-events: none }
+.wave .sec.drop { background: var(--new) } .wave .sec.build { background: var(--back) } .wave .sec.breakdown { background: #6fa8ff }
+/* What plays now: tinted in the mode's colour; in a Tour, the part playing now is stronger */
+.wave .seg { position: absolute; top: 0; bottom: 6px; min-width: 3px; border: 0; border-radius: 0; outline: 0; padding: 0; background: color-mix(in srgb, var(--c, var(--m-full)) 10%, transparent); pointer-events: none }
+.wave .seg.now { background: color-mix(in srgb, var(--c, var(--m-full)) 24%, transparent) }
 
 .transport { display: grid; grid-template-columns: 1fr 88px 1fr; align-items: center }
 .transport .play { width: 88px; height: 88px; border-radius: 14px; background: var(--ink); color: #0c0c0d; display: inline-flex; align-items: center; justify-content: center }
@@ -101,6 +126,15 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .transport .side.r { justify-content: flex-end }
 .auto { height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line2); font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap }
 .auto[aria-pressed="true"] { border-color: var(--up); color: var(--up) }
+/* Loop: the track starts again at the end of its clip, until you decide (Bill, 6 Dec: it moved on while he listened) */
+.loop { width: 40px; height: 36px; border-radius: 999px; border: 1px solid var(--line2); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; flex: none }
+.loop[aria-pressed="true"] { border-color: var(--up); color: var(--up); background: rgba(63,224,197,.10) }
+.loop:active, .auto:active { transform: scale(.97) }
+/* What to play: one tap cycles FULL, TOUR, 30 s, 60 s (setting aud_clip, remembered). TOUR = Smart Audition's
+   opening + each section change (Bill, 6 Dec); amber when this track can't tour yet and plays in full. */
+.clip { height: 28px; width: 52px; padding: 0; text-align: center; border-radius: 999px; border: 1.5px solid var(--c, var(--line2)); font-size: 12px; font-weight: 700; color: var(--c, #fff); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums }
+.clip.fallback { border-color: var(--back); color: var(--back) }
+@media (max-width: 400px) { .auto .long { display: none } .transport .side { gap: 2px } .transport .side.r .icon { width: 36px } }
 
 .decide { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; padding-top: 8px }
 .decide.three { grid-template-columns: 1fr 72px 1fr }
@@ -166,11 +200,11 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 
   <div class="bar">
     <div class="track" id="seek" role="slider" aria-label="Position in the clip" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><i id="fill"></i></div>
-    <div class="times"><span id="tNow">0:00</span><span id="tSrc"></span><span id="tEnd">0:00</span></div>
+    <div class="times"><span id="tNow">0:00</span><span id="tEnd">0:00</span></div>
   </div>
 
   <div class="transport">
-    <div class="side"><button type="button" class="auto" id="auto" aria-pressed="true">AUTOPLAY</button></div>
+    <div class="side"><button type="button" class="loop" id="loop" aria-pressed="true" aria-label="Loop this track until I decide" title="Loop: play this track again until you pick"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></button><button type="button" class="auto" id="auto" aria-pressed="true" aria-label="Autoplay next track">AUTO<span class="long">PLAY</span></button></div>
     <button type="button" class="play" id="play" aria-label="Play">
       <svg id="icoPlay" width="36" height="36" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>
       <svg id="icoPause" class="hidden" width="36" height="36" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
@@ -211,7 +245,8 @@ const api = (path, body) => AR.api(path, body);   // Supabase, through arrivals/
 
 // The Audition & Playback settings, plus the few others the sheet shows (keys and choices from arrivals_settings.py)
 let schema = [], S = {};
-const SHEET = ["aud_clip", "aud_start", "aud_autoplay", "aud_after", "aud_fade", "aud_maybe", "arrivals_review_order", "aud_swipe", "aud_vibrate"];
+const CLIP = Object.assign(document.createElement("button"), { type: "button", className: "clip", id: "clip", textContent: "FULL", title: "Tap for Full, Tour, 30 s or 60 s" });
+const SHEET = ["aud_clip", "aud_start", "aud_loop", "aud_autoplay", "aud_after", "aud_fade", "aud_maybe", "arrivals_review_order", "aud_swipe", "aud_vibrate"];
 const val = k => { const it = schema.find(i => i.key === k); return it ? (it.device ? dev.get(k, it.default) : (k in S ? S[k] : it.default)) : S[k]; };
 
 let queue = [], idx = 0, trail = [];   // trail: where Previous goes back to
@@ -235,6 +270,8 @@ async function load() {
   $("decide").classList.toggle("three", !!val("aud_maybe"));
   document.querySelector('[data-v="maybe"]').classList.toggle("hidden", !val("aud_maybe"));
   $("auto").setAttribute("aria-pressed", !!val("aud_autoplay"));
+  $("loop").setAttribute("aria-pressed", !!val("aud_loop"));
+  clipLabel();
   show(false);
 }
 
@@ -265,21 +302,24 @@ function show(autostart) {
     $("card").className = "card"; $("card").style.setProperty("--art", "none");   // undo the swipe-away of the last card
     $("card").innerHTML = doneHtml();
     $("again")?.addEventListener("click", () => { trail = []; idx = 0; show(false); });
-    $("fill").style.width = "0"; $("tNow").textContent = $("tEnd").textContent = "0:00"; $("tSrc").textContent = "";
+    $("fill").style.width = "0"; $("tNow").textContent = $("tEnd").textContent = "0:00";
     return;
   }
   const own = "";
   const src = source(r);
   $("card").className = "card" + (r.art_url ? " art" : "");
   $("card").style.setProperty("--art", r.art_url ? `url("${encodeURI(r.art_url)}")` : "none");
+  CLIP.remove();                                   // the FULL / TOUR button lives in the card, above the waveform
   $("card").innerHTML = `
     <div class="chips"><span class="chip pos">#${esc(r.position)}</span><span class="chip mv ${moveCls(r.movement)}">${esc(moveTxt(r.movement))}</span><span class="sp"></span>${own}${r.review === "maybe" ? '<span class="chip maybe">MAYBE</span>' : ""}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
-    <div class="mid"><div class="title">${esc(r.title)}</div><div class="mix">${esc(r.mix)}</div><div class="artists">${esc(r.artists)}</div></div>
-    <div class="foot">${waveHtml(r)}<div class="meta"><span><b>BPM</b>${esc(r.bpm || "-")}</span><span><b>KEY</b>${esc(r.camelot || r.key || "-")}</span><span><b>LENGTH</b>${esc(r.length || "-")}</span></div>
+    <div class="mid"><div class="txt"><div class="title">${esc(r.title)}</div><div class="mix">${esc(r.mix)}</div><div class="artists">${esc(r.artists)}</div></div><div class="wbox"><div class="modebar"><span class="modelbl" id="modelbl" aria-live="polite"></span><span id="lanes"></span></div>${waveHtml(r)}</div></div>
+    <div class="foot"><div class="meta"><span><b>BPM</b>${esc(r.bpm || "-")}</span><span><b>KEY</b>${esc(r.camelot || r.key || "-")}</span><span><b>LENGTH</b>${esc(r.length || "-")}</span></div>
     <div class="label">${esc(r.label)}${r.release_date ? " · " + esc(r.release_date) : ""}${AR.buyUrl(r) ? ` · <a href="${esc(AR.buyUrl(r))}" target="_blank" rel="noopener">Buy on Beatport</a>` : ""}</div>
     <div class="note">${src ? "" : "No preview for this track."}</div></div>`;
-  $("tSrc").textContent = src ? src.what : "";
+  $("card").querySelector(".modebar").append(CLIP);
   start(src, autostart);
+  smartFor(r, src);
+  prefetch();
 }
 
 // Where the preview sits in the whole track (seconds), from Beatport's sample window and the track length
@@ -288,11 +328,27 @@ function previewWin(r) {
   const len = songLen(r), a = Number(r.preview_start_ms) / 1000, b = Number(r.preview_end_ms) / 1000;
   return len && b > a ? { len, a, b } : null;
 }
+// Where a moment of the track (seconds) sits on the waveform, in %, and back. Playing a Beatport preview, the parts
+// outside it are drawn at half width so the preview itself gets more room (Bill, 6 Dec).
+const OUTSIDE = 0.5;
+function waveMap(r) {
+  const L = songLen(r), w = previewWin(r);
+  if (!L) return null;
+  if (!w || source(r)?.what !== "Beatport preview") return { x: t => t / L * 100, t: x => x / 100 * L, w };
+  const a = w.a, b = Math.min(w.b, L), S = OUTSIDE, tot = S * a + (b - a) + S * (L - b);
+  return { w,
+    x: t => (t <= a ? S * t : t <= b ? S * a + (t - a) : S * a + (b - a) + S * (t - b)) / tot * 100,
+    t: x => { const u = x / 100 * tot; return u <= S * a ? u / S : u <= S * a + (b - a) ? a + (u - S * a) : b + (u - S * a - (b - a)) / S; },
+    slices: [[0, a], [a, b], [b, L]] };
+}
 function waveHtml(r) {
   if (!r.waveform_url) return "";
-  const w = previewWin(r), img = `<img src="${esc(r.waveform_url)}" alt="" loading="eager" referrerpolicy="no-referrer">`;
-  const win = w ? `<i class="win" style="left:${(w.a / w.len * 100).toFixed(2)}%;width:${((w.b - w.a) / w.len * 100).toFixed(2)}%"></i>` : "";
-  return `<div class="wave" id="wave" title="The whole track. The lit part is the preview.">${img}${win}<i class="head" id="whead"></i></div>`;
+  const m = waveMap(r), w = previewWin(r), L = songLen(r), src = `src="${esc(r.waveform_url)}" alt="" loading="eager" referrerpolicy="no-referrer"`;
+  const img = m && m.slices
+    ? m.slices.map((x, i) => [x[0], x[1], i]).filter(([t0, t1]) => t1 - t0 > 0.05).map(([t0, t1, i]) => `<span class="sl${i === 1 ? "" : " out"}" style="left:${m.x(t0).toFixed(3)}%;width:${(m.x(t1) - m.x(t0)).toFixed(3)}%"><img ${src} style="width:${(L / (t1 - t0) * 100).toFixed(3)}%;left:${(-t0 / (t1 - t0) * 100).toFixed(3)}%"></span>`).join("")
+    : `<img ${src}>`;
+  const win = w && m ? `<i class="win" style="left:${m.x(w.a).toFixed(2)}%;width:${(m.x(w.b) - m.x(w.a)).toFixed(2)}%"></i>` : "";
+  return `<div class="wave" id="wave" title="The whole track. The lit part is the preview. Tap to play from anywhere.">${img}${win}<span id="wsecs"></span><i class="head" id="whead"></i></div>`;
 }
 function stop() { players.forEach(p => { p.pause(); }); playing = false; setIcon(); }
 function setIcon() { $("icoPlay").classList.toggle("hidden", playing); $("icoPause").classList.toggle("hidden", !playing); $("play").setAttribute("aria-label", playing ? "Pause" : "Play"); }
@@ -311,9 +367,8 @@ function start(src, autostart) {
     }, 50);
   } else { players.forEach(x => { if (x !== p) x.pause(); }); p.volume = 1; }
   if (!src) { p.removeAttribute("src"); p.load(); playing = false; setIcon(); return; }
-  clipStart = Number(val("aud_start")) || 0;
-  const len = val("aud_clip");
-  clipEnd = len === "full" ? null : clipStart + Number(len);
+  free = false; segs = null; segIdx = 0;
+  normalBounds();
   p.src = src.url;
   const begin = () => { try { p.currentTime = Math.min(clipStart, Math.max(0, (p.duration || 0) - 1)); } catch (e) {} };
   p.addEventListener("loadedmetadata", begin, { once: true });
@@ -322,22 +377,44 @@ function start(src, autostart) {
   else { playing = false; setIcon(); }
 }
 
+let shownSeg = -1;
 function tick() {
   const p = player();
-  if (p.src && !p.paused) {
-    const end = clipEnd && p.duration ? Math.min(clipEnd, p.duration) : (p.duration || 0);
-    const span = Math.max(1, end - clipStart), at = Math.max(0, p.currentTime - clipStart);
+  if (segs && segIdx !== shownSeg) { shownSeg = segIdx; markNow(); }      // the Tour moved on: light its next bracket
+  if (p.src && !p.paused && segs) {
+    const sg = segs[segIdx];
+    if (p.currentTime >= sg[1] - 0.02) {                   // end of this part: on to the next, or done
+      if (segIdx + 1 < segs.length) { segIdx++; p.currentTime = segs[segIdx][0]; }
+      else { clipOver(); requestAnimationFrame(tick); return; }
+    }
+  }
+  if (p.src && (!p.paused || p.duration > 0)) {      // paused too, so the length shows before you press play
+    let span, at;
+    if (segs) {
+      span = segs.reduce((t, x) => t + x[1] - x[0], 0);
+      at = segs.slice(0, segIdx).reduce((t, x) => t + x[1] - x[0], 0) + Math.max(0, p.currentTime - segs[segIdx][0]);
+    } else {
+      const end = clipEnd && p.duration ? Math.min(clipEnd, p.duration) : (p.duration || 0);
+      span = Math.max(1, end - clipStart); at = Math.min(span, Math.max(0, p.currentTime - clipStart));
+    }
     $("fill").style.width = Math.min(100, at / span * 100) + "%";
     $("seek").setAttribute("aria-valuenow", Math.round(at / span * 100));
     $("tNow").textContent = fmt(at); $("tEnd").textContent = fmt(span);
-    const r = row(), w = r && previewWin(r), wh = $("whead");
-    if (wh && w && source(r)?.what === "Beatport preview") { wh.style.left = Math.min(100, (w.a + p.currentTime) / w.len * 100) + "%"; $("wave").classList.add("on"); }
-    if (clipEnd && p.currentTime >= clipEnd) clipOver();
+    const r = row(), m = r && waveMap(r), wh = $("whead"), what = r && source(r)?.what;
+    if (wh && m && m.w && what === "Beatport preview") { wh.style.left = Math.min(100, m.x(m.w.a + p.currentTime)) + "%"; $("wave").classList.add("on"); }
+    if (!p.paused && !segs && clipEnd && p.currentTime >= clipEnd) clipOver();
   }
   requestAnimationFrame(tick);
 }
 function clipOver() {
-  const p = player(); p.pause(); playing = false; setIcon();
+  const p = player();
+  if (val("aud_loop") && row() && !p.paused) {          // Loop: start this track's clip (or preset) again
+    if (segs) { segIdx = 0; p.currentTime = segs[0][0]; }
+    else p.currentTime = clipStart;
+    p.play().catch(() => { playing = false; setIcon(); });
+    return;
+  }
+  p.pause(); playing = false; setIcon();
   if (val("aud_autoplay") && row()) go(1, true);
 }
 players.forEach(p => p.addEventListener("ended", () => { if (p === player()) clipOver(); }));
@@ -399,11 +476,46 @@ const swipeWantRight = () => dev.get("aud_swipe", "right-want") === "right-want"
 $("play").onclick = () => {
   const p = player();
   if (!p.getAttribute("src")) return;
-  if (p.paused) { if (clipEnd && p.currentTime >= clipEnd) p.currentTime = clipStart; p.play().then(() => { playing = true; setIcon(); }).catch(() => {}); }
+  if (p.paused) {
+    if (segs && segIdx === segs.length - 1 && p.currentTime >= segs[segIdx][1] - 0.05) { segIdx = 0; p.currentTime = segs[0][0]; }
+    else if (!segs && clipEnd && p.currentTime >= clipEnd) p.currentTime = clipStart;
+    p.play().then(() => { playing = true; setIcon(); }).catch(() => {});
+  }
   else { p.pause(); playing = false; setIcon(); }
 };
 $("next").onclick = () => go(1, playing || !!val("aud_autoplay"));
 $("prev").onclick = back;
+const CLIPS = ["full", "tour", "30", "60"];
+const MODE_COL = { full: "var(--m-full)", tour: "var(--m-tour)", "30": "var(--m-30)", "60": "var(--m-60)" };
+function clipLabel() {
+  const v = String(val("aud_clip")), b = CLIP, tour = v === "tour";
+  b.textContent = v === "full" ? "FULL" : tour ? "TOUR" : v + "s";
+  b.style.setProperty("--c", MODE_COL[v] || "");
+  b.classList.toggle("fallback", tour && !segs && !free);
+  $("modelbl")?.classList.toggle("fb", tour && !segs && !free);
+  if (!tour && $("modelbl")) $("modelbl").textContent = modeWords();
+  b.setAttribute("aria-label", "Playing " + (v === "full" ? "the whole preview" : tour ? "a tour of the sections" + (segs ? "" : " (not ready, playing in full)") : v + " seconds") + ". Tap to change.");
+}
+CLIP.onclick = async () => {
+  const v = CLIPS[(CLIPS.indexOf(String(val("aud_clip"))) + 1) % CLIPS.length];
+  S.aud_clip = v; free = false;
+  modeChanged();
+  if (v === "tour" && segs && !playing && player().getAttribute("src")) $("play").click();   // picking Tour plays it
+  try { await api("/api/settings", { aud_clip: v }); } catch (e) {}
+};
+function modeChanged() {          // FULL / TOUR / 30s / 60s changed: the new choice applies right away
+  if (val("aud_clip") !== "tour" && segs) { segs = null; segIdx = 0; }
+  if (!segs) {
+    normalBounds();
+    const p = player();
+    if (clipEnd && p.currentTime >= clipEnd) p.currentTime = clipStart;   // already past it: start the shorter clip
+  }
+  applyPreset(true);
+}
+$("loop").onclick = async () => {
+  const on = !val("aud_loop"); $("loop").setAttribute("aria-pressed", on); S.aud_loop = on;
+  try { await api("/api/settings", { aud_loop: on }); } catch (e) {}
+};
 $("auto").onclick = async () => {
   const on = !val("aud_autoplay"); $("auto").setAttribute("aria-pressed", on); S.aud_autoplay = on;
   try { await api("/api/settings", { aud_autoplay: on }); } catch (e) {}
@@ -411,7 +523,16 @@ $("auto").onclick = async () => {
 $("decide").addEventListener("click", e => { const b = e.target.closest("button"); if (b && !b.disabled) decide(b.dataset.v); });
 $("seek").addEventListener("click", e => {
   const p = player(); if (!p.duration) return;
-  const box = $("seek").getBoundingClientRect(), k = (e.clientX - box.left) / box.width;
+  const box = $("seek").getBoundingClientRect(), k = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+  if (segs) {                                   // a preset: the bar spans its parts end to end
+    let want = k * segs.reduce((t, x) => t + x[1] - x[0], 0);
+    for (let i = 0; i < segs.length; i++) {
+      const L = segs[i][1] - segs[i][0];
+      if (want <= L || i === segs.length - 1) { segIdx = i; p.currentTime = segs[i][0] + Math.min(want, L - 0.05); break; }
+      want -= L;
+    }
+    return;
+  }
   const end = clipEnd ? Math.min(clipEnd, p.duration) : p.duration;
   p.currentTime = clipStart + k * (end - clipStart);
 });
@@ -420,10 +541,15 @@ $("card").addEventListener("click", e => {
   const wv = e.target.closest("#wave"); if (!wv) return;
   const r = row(), p = player(), k = (e.clientX - wv.getBoundingClientRect().left) / wv.clientWidth;
   if (!r || !p.getAttribute("src")) return;
-  const at = k * songLen(r);
+  const m = waveMap(r); if (!m) return;
+  const at = m.t(k * 100);
+  if (val("aud_clip") === "tour") goFull();     // tapping the waveform during a Tour switches the mode to FULL (Bill, 6 Dec)
   const w = previewWin(r); if (!w || !p.duration) return;
   p.currentTime = Math.max(0, Math.min(p.duration - 0.5, at - w.a));      // outside the preview: nearest end of it
-  if (clipEnd && p.currentTime >= clipEnd) clipEnd = Math.min(p.duration, p.currentTime + (clipEnd - clipStart));
+  if (clipEnd && (p.currentTime >= clipEnd || p.currentTime < clipStart)) {   // 30s / 60s: the clip moves to where you tapped
+    const L = clipEnd - clipStart; clipStart = p.currentTime; clipEnd = Math.min(p.duration, clipStart + L);
+    drawSections(r, smart[srcKind(source(r)) + ":" + r.track_id], null);
+  }
   if (p.paused) $("play").click();
 });
 // Keyboard: Left = Pass, Right = Want (Down = Maybe), Space = play, Up = back
@@ -453,6 +579,133 @@ $("card").addEventListener("touchend", e => {
   decide(right === swipeWantRight() ? "want" : "pass");
 });
 
+// ---- Smart Audition's Tour (aud_clip "tour"): the opening, then around each section change (tower/sections/tour.py).
+let segs = null, segIdx = 0, free = false;
+const smart = {};          // "<src>:<track id>" -> what /api/tower/arrivals/sections/<id> said
+let smartTimer = null;
+const srcKind = () => "preview";        // the hosted beta only ever plays Beatport's preview
+const presetId = () => val("aud_clip") === "tour" ? "tour" : "normal";
+
+function normalBounds() {
+  clipStart = Number(val("aud_start")) || 0;
+  const len = val("aud_clip");
+  clipEnd = len === "full" || len === "tour" ? null : clipStart + Number(len);   // Tour not ready: in full
+}
+// What the waveform is playing, in words, beside the FULL / TOUR button (Bill, 6 Dec: the mode belongs by what it changes)
+function setNote(t) { const n = $("modelbl"); if (n) n.textContent = t || modeWords(); }
+function modeWords() {
+  const v = String(val("aud_clip")), r = row(), own = false, from = Number(val("aud_start")) ? " from 0:15" : "";
+  return v === "full" || v === "tour" ? (own ? "Whole track" : "Whole preview") + from : (from ? v + " s" : "First " + v + " s") + from;
+}
+
+// What the chosen preset does on this track: its parts, or (no clear sections, not analyzed yet) normal playback.
+function applyPreset(jump) { applyPreset0(jump); clipLabel(); }
+function applyPreset0(jump) {
+  const r = row(), src = r && source(r), p = player(), id = presetId();
+  if (!r || !src) return;
+  const v = smart[srcKind(src) + ":" + r.track_id];
+  if (id === "normal" || free) {
+    if (segs) { segs = null; normalBounds(); if (!free) clipEnd = null; }   // from a preset to Normal: carry on from here
+    setNote(free && id !== "normal" ? "Playing from where you tapped" : "");
+    drawSections(r, v, null);
+    return;
+  }
+  const plan = v && v.plans && v.plans[id];
+  if (!plan || !plan.ok) {
+    if (segs) { segs = null; normalBounds(); clipEnd = null; }
+    setNote(!v || v.state === "waiting" ? "Finding sections, playing in full" :
+            v.state === "unavailable" ? "Needs Smart Audition on the PC, playing in full" :
+            v.state === "failed" || v.state === "none" ? "No sections found, playing in full" :
+            (plan && plan.why ? "No section changes, playing in full" : "Playing in full."));
+    drawSections(r, v, null);
+    return;
+  }
+  const fresh = !segs || JSON.stringify(segs) !== JSON.stringify(plan.segments);
+  segs = plan.segments;
+  clipStart = segs[0][0]; clipEnd = null;            // where the clip starts once the audio has loaded
+  setNote(`Opening + ${plan.changes} section change${plan.changes === 1 ? "" : "s"}`);
+  drawSections(r, v, segs);
+  if (fresh && (jump || p.paused)) {        // start the preset from its first part
+    segIdx = 0;
+    if (p.readyState >= 1) p.currentTime = segs[0][0];
+    else p.addEventListener("loadedmetadata", () => { if (segs) { segIdx = 0; p.currentTime = segs[0][0]; } }, { once: true });
+  }
+}
+function goFull() {
+  S.aud_clip = "full"; free = false; segs = null; segIdx = 0;
+  normalBounds(); applyPreset(false);
+  api("/api/settings", { aud_clip: "full" }).catch(() => {});
+}
+
+async function smartFor(r, src) {
+  clearTimeout(smartTimer);
+  if (!src) { applyPreset(false); return; }
+  const key = srcKind(src) + ":" + r.track_id;
+  applyPreset(true);                                 // a new track starts at the preset's first part
+  if (smart[key] && smart[key].state !== "waiting") return;
+  try {
+    const v = await api(`/api/tower/arrivals/sections/${encodeURIComponent(r.track_id)}?src=${srcKind(src)}`);
+    const was = smart[key];
+    smart[key] = v;
+    if (row() !== r) return;                         // moved on meanwhile
+    applyPreset(!was || was.state === "waiting");    // sections just arrived: a chosen preset starts now
+    if (v.state === "waiting") smartTimer = setTimeout(() => { if (row() === r) smartFor(r, src); }, 3000);
+  } catch (e) { /* Runway busy: Normal playback carries on */ }
+}
+
+// Ask Runway to analyze the next few tracks now, so their sections are ready before you reach them.
+let prefetched = new Set();
+function prefetch() {
+  const ids = { preview: [] };
+  for (const r of queue.slice(idx, idx + 6)) {
+    const src = source(r); if (!src) continue;
+    const k = srcKind(src) + ":" + r.track_id;
+    if (prefetched.has(k) || smart[k]) continue;
+    prefetched.add(k); ids[srcKind(src)].push(r.track_id);
+  }
+  for (const s of ["preview"]) if (ids[s].length) api("/api/tower/arrivals/sections/prefetch", { src: s, ids: ids[s] }).catch(() => {});
+}
+
+// Coloured marks under the waveform (drops, builds, breakdowns), and a bracket over each part the Tour plays.
+function markNow() {
+  document.querySelectorAll("#wsecs .seg").forEach(el => el.classList.toggle("now", segs && +el.dataset.i === segIdx));
+}
+function drawSections(r, v, parts) {
+  const box = $("wsecs"); if (!box) return;
+  const src = source(r), own = false, w = previewWin(r), m = waveMap(r), len = own ? songLen(r) : w && w.len;
+  if (!len || !m) { box.innerHTML = ""; return; }
+  const off = own ? 0 : w.a, pct = t => Math.max(0, Math.min(100, m.x(off + t)));
+  const ready = v && v.state === "ready" && v.source === srcKind(src);
+  const marks = !ready || val("aud_sections") === false ? [] : v.sections.filter(s => ["drop", "build", "breakdown"].includes(s.label))
+    .map(s => `<i class="sec ${s.label}" style="left:${pct(s.start_s).toFixed(2)}%;width:${(pct(s.end_s) - pct(s.start_s)).toFixed(2)}%"></i>`);
+  if (!parts && !free) {                     // FULL / 30s / 60s (or a Tour that can't run): one bracket over the clip
+    const end = own ? len : w.b - w.a;
+    parts = [[Math.min(clipStart, end), clipEnd ? Math.min(clipEnd, end) : end]];
+  }
+  const segsHtml = (parts || []).map((x, i) => `<i class="seg${i === segIdx || !segs ? " now" : ""}" data-i="${i}" style="left:${pct(x[0]).toFixed(2)}%;width:${Math.max(.4, pct(x[1]) - pct(x[0])).toFixed(2)}%"></i>`);
+  box.innerHTML = marks.join("") + segsHtml.join("");
+  box.style.setProperty("--c", MODE_COL[String(val("aud_clip"))] || "");
+  drawLanes(r, v, ready, own ? len : w.b - w.a, pct, m, own);
+}
+// One line per mode over what it plays, stacked FULL, 60s, 30s, TOUR. The mode that's on uses where its clip is now
+// (a tapped 30s / 60s clip moves); the others show where they'd start. TOUR's line only when this track can tour.
+function drawLanes(r, v, ready, end, pct, m, own) {
+  const box = $("lanes"); if (!box) return;
+  const on = String(val("aud_clip")), s0 = Math.min(Number(val("aud_start")) || 0, end);
+  const span = k => k === on && k !== "tour" ? [[Math.min(clipStart, end), clipEnd ? Math.min(clipEnd, end) : end]]
+    : k === "full" ? [[s0, end]] : [[s0, Math.min(end, s0 + Number(k))]];
+  const plan = ready && v.plans && v.plans.tour;
+  const rows = [["full", span("full")], ["60", span("60")], ["30", span("30")], ["tour", plan && plan.ok ? plan.segments : []]];
+  let top = 6;                                  // the mode that's on: thick and bright; the others thin and dimmed (Bill, 6 Dec)
+  box.innerHTML = rows.map(([k, parts]) => { const h = k === on ? 7 : 3, y = top; top += h;
+    return parts.map(x => `<i class="ln${k === on ? " on" : ""}" data-k="${k}" style="top:${y}px;height:${h}px;left:${pct(x[0]).toFixed(2)}%;width:${Math.max(.4, pct(x[1]) - pct(x[0])).toFixed(2)}%;background:${MODE_COL[k]}"></i>`).join(""); }).join("");
+  // the button goes on the side of the preview with more free track; over the lines only if neither side has room
+  const w = previewWin(r), left = own || !w ? 0 : m.x(w.a), right = own || !w ? 0 : 100 - m.x(w.b);
+  const room = Math.max(left, right) / 100 * (box.parentElement.clientWidth || 0);
+  CLIP.classList.toggle("left", left >= right); CLIP.classList.toggle("right", left < right);
+  CLIP.classList.toggle("cover", room < 58);
+}
+
 // ---- settings sheet
 function sheetHtml() {
   return schema.map(it => {
@@ -481,6 +734,9 @@ $("shBody").addEventListener("click", async e => {
   $("shBody").innerHTML = sheetHtml();
   if (k === "aud_maybe") { $("decide").classList.toggle("three", !!v); document.querySelector('[data-v="maybe"]').classList.toggle("hidden", !v); }
   if (k === "aud_autoplay") $("auto").setAttribute("aria-pressed", !!v);
+  if (k === "aud_loop") $("loop").setAttribute("aria-pressed", !!v);
+  if (k === "aud_start" && !segs && !free) { normalBounds(); applyPreset(false); }
+  if (k === "aud_clip") { free = false; modeChanged(); }
   if (k === "arrivals_review_order") {   // the queue itself changes
     try { const keep = row()?.track_id; queue = (await api("/api/tower/arrivals/review")).tracks || []; idx = Math.max(0, queue.findIndex(r => r.track_id === keep)); trail = []; show(false); } catch (err) {}
   }
