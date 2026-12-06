@@ -36,6 +36,14 @@ header { position: sticky; top: 0; z-index: 5; background: rgba(12,12,13,.94); b
 .top h1 { margin: 0; font: 700 26px var(--display); letter-spacing: .04em; text-transform: uppercase; flex: 1 }
 .top h1 small { font: 700 12px var(--display); letter-spacing: .12em; color: #0c0c0d; background: var(--up); border-radius: 4px; padding: 1px 6px; vertical-align: middle; margin-left: 6px }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised2); text-decoration: none; color: var(--ink); font-weight: 600; white-space: nowrap }
+dialog#exp { width: min(92vw, 380px); padding: 22px 18px 16px; border: 1px solid var(--line2); border-radius: 16px; background: var(--raised, #17181a); color: var(--ink) }
+dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
+#exp h2 { margin: 0 0 16px; text-align: center; font: 700 22px var(--display); letter-spacing: .04em; text-transform: uppercase }
+#exp .opts { display: grid; gap: 10px }
+#exp .opts .btn { min-height: 54px; justify-content: flex-start; gap: 12px; padding: 0 16px; font-size: 16px }
+#exp .opts .btn svg { color: var(--up); flex: none }
+#exp .opts .n { color: var(--muted); font-weight: 500; margin-left: 4px }
+#exp .ghost { width: 100%; margin-top: 12px; background: transparent }
 .btn.primary { background: var(--new); color: #0c0c0d; border-color: var(--new) }
 .tabs { display: flex; gap: 4px; overflow-x: auto }
 .tabs button { white-space: nowrap; border: 0; background: none; padding: 10px 12px; font: 700 17px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 3px solid transparent }
@@ -75,10 +83,12 @@ header { position: sticky; top: 0; z-index: 5; background: rgba(12,12,13,.94); b
 .gate h2 { font: 700 28px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 8px }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #2a2c30; border: 1px solid var(--line2); border-radius: 10px; padding: 10px 14px; z-index: 30; max-width: calc(100vw - 24px) }
 .narrow { display: none }
+@media (max-width: 380px) { .top h1 small { display: none } }   /* smallest phones: room for Export, Audition and Back */
 @media (max-width: 560px) {
   .wide { display: none } .narrow { display: inline }
   .tabs button { padding: 10px 8px; font-size: 16px }
   .top h1 { font-size: 22px }
+  .top { gap: 6px } .top .btn { padding: 0 10px }
   .trk { grid-template-columns: 38px minmax(0, 1fr); }
   .acts { grid-column: 1 / -1; justify-content: stretch }
   .acts > * { flex: 1 }
@@ -90,6 +100,7 @@ header { position: sticky; top: 0; z-index: 5; background: rgba(12,12,13,.94); b
   <div class="wrap">
     <div class="top">
       <h1>Arrivals<small>BETA</small></h1>
+      <button type="button" class="btn" id="expBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/></svg><span class="wide">Export CSV</span><span class="narrow">CSV</span></button>
       <a class="btn primary" id="audBtn" href="audition.html" hidden>Audition</a>
       <a class="btn" href="../" aria-label="Back to Festival Radar"><span class="wide">Festival Radar</span><span class="narrow">←</span></a>
     </div>
@@ -100,6 +111,15 @@ header { position: sticky; top: 0; z-index: 5; background: rgba(12,12,13,.94); b
     </nav>
   </div>
 </header>
+<dialog id="exp" aria-labelledby="expH">
+  <h2 id="expH">What would you like to export?</h2>
+  <div class="opts">
+    <button type="button" class="btn" data-exp="review"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/></svg><span>To review <span class="n" id="expReview"></span></span></button>
+    <button type="button" class="btn" data-exp="wanted"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/></svg><span>Wanted <span class="n" id="expWanted"></span></span></button>
+    <button type="button" class="btn" data-exp="charts"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/></svg><span>Followed charts <span class="n" id="expCharts"></span></span></button>
+  </div>
+  <button type="button" class="btn ghost" id="expClose">Cancel</button>
+</dialog>
 <main class="wrap" id="main"><div class="empty">Loading…</div></main>
 <audio id="player" preload="none"></audio>
 
@@ -138,14 +158,14 @@ function render() {
   $("audBtn").hidden = !q.length; $("audBtn").textContent = `Audition (${q.length})`;
   let html = me.admin && !me.sharing_on ? `<div class="banner">Beta sharing is off: only admins can open Arrivals. Invited members get in once it's switched on in Festival Radar.</div>` : "";
   if (tab === "review") {
-    html += `<div class="bar"><span class="h">To review</span><button type="button" class="btn" data-act="csv" data-what="review"${q.length ? "" : " disabled"}>Export CSV</button></div>`
+    html += `<div class="bar"><span class="h">To review</span></div>`
       + list(q, "review", AR.st.subs.length ? "All reviewed. New tracks arrive when the charts you follow are next read (once a day)." : "Follow a few charts under Charts, and their tracks land here.");
   } else if (tab === "wanted") {
-    html += `<div class="bar"><span class="h">Wanted</span><button type="button" class="btn" data-act="csv" data-what="wanted"${w.length ? "" : " disabled"}>Export CSV</button></div>`
+    html += `<div class="bar"><span class="h">Wanted</span></div>`
       + list(w, "wanted", "Nothing wanted yet. Press Want on a track in To review or Audition.");
   } else if (view) {
     const rows = AR.chart(view), c = AR.st.charts.find(x => x.slug === view) || {};
-    html += `<div class="bar"><span class="h">${esc(AR.chartName(view))}</span><span><button type="button" class="btn" data-act="csv" data-what="chart"${rows.length ? "" : " disabled"}>Export CSV</button> <button type="button" class="btn" data-act="back">All charts</button></span></div>
+    html += `<div class="bar"><span class="h">${esc(AR.chartName(view))}</span><button type="button" class="btn" data-act="back">All charts</button></div>
       <p class="small muted">${esc(when(c.updated_at))}</p>` + list(rows, "chart", "No positions yet. A newly followed chart is read within a day.");
   } else {
     const n = AR.st.subs.length, full = n >= me.max_charts;
@@ -168,7 +188,6 @@ async function act(b) {
     else if (a === "follow") { b.disabled = true; await AR.follow(b.dataset.slug, b.getAttribute("aria-checked") !== "true"); render(); }
     else if (a === "view") { view = b.dataset.slug; render(); window.scrollTo(0, 0); }
     else if (a === "back") { view = null; render(); }
-    else if (a === "csv") AR.csv(b.dataset.what === "review" ? AR.queue() : b.dataset.what === "wanted" ? AR.wanted() : AR.chart(view), b.dataset.what === "chart" ? view : b.dataset.what);
     else if (a === "play") play(id);
   } catch (e) { toast(e.message || "Couldn't save that. Check your connection."); render(); }
 }
@@ -180,13 +199,28 @@ function play(id) {
   playingId = id; render();
 }
 $("player").addEventListener("ended", () => { playingId = null; render(); });
+function exportRows(what) {      // Followed charts: every followed chart's positions in one file (chart_name column tells them apart)
+  return what === "review" ? AR.queue() : what === "wanted" ? AR.wanted() : AR.st.subs.flatMap(slug => AR.chart(slug));
+}
+$("expBtn").addEventListener("click", () => {
+  for (const [what, id] of [["review", "expReview"], ["wanted", "expWanted"], ["charts", "expCharts"]]) {
+    const n = exportRows(what).length;
+    $(id).textContent = `(${n})`; document.querySelector(`[data-exp="${what}"]`).disabled = !n;
+  }
+  $("exp").showModal();
+});
+$("exp").addEventListener("click", e => {
+  const b = e.target.closest("[data-exp]");
+  if (b && !b.disabled) { AR.csv(exportRows(b.dataset.exp), b.dataset.exp === "charts" ? "followed-charts" : b.dataset.exp); $("exp").close(); }
+  else if (e.target === $("exp") || e.target.id === "expClose") $("exp").close();
+});
 $("main").addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) act(b); });
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (!b) return; tab = b.dataset.tab; view = null; history.replaceState(null, "", "#" + tab); render(); });
 
 async function start() {
   let g;
   try { g = await AR.boot(); } catch (e) { g = { gate: "error", msg: e.message }; }
-  if (g.ok) { $("tabs").hidden = false; if (!["review", "wanted", "charts"].includes(tab)) tab = "review"; render(); return; }
+  if (g.ok) { $("tabs").hidden = false; $("expBtn").hidden = false; if (!["review", "wanted", "charts"].includes(tab)) tab = "review"; render(); return; }
   const G = {
     signin: ["Sign in first", `Arrivals uses your Festival Radar account.</p><a class="btn primary" href="../">Sign in on Festival Radar</a><p class="small muted">Then come back to this page.`],
     invite: ["Invite only", `Arrivals is in a small private beta. Ask Bill to turn you on.</p><a href="../">Back to Festival Radar`],

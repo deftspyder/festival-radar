@@ -38,13 +38,13 @@ const fs = require('fs');
   await p.waitForTimeout(500);
   ok(await p.evaluate(() => !document.getElementById('player').paused), 'the preview plays from Beatport\'s URL');
   await p.click('.trk >> nth=0 >> [data-act=play]');
-  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=csv][data-what=review]')]);
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#expBtn').then(() => p.click('[data-exp=review]'))]);
   const csv = fs.readFileSync(await dl.path(), 'utf8');
   ok(csv.startsWith('\ufeffchart_name,position') && csv.trim().split('\n').length === 7, 'To review CSV made in the browser (header + 6 rows)');
   ok(!/owned|C:\\|Dropbox/i.test(csv), 'CSV has no Owned or file columns');
   await p.click('[data-tab=wanted]');
   ok(await p.locator('.trk').count() === 1, 'Wanted shows the one Want');
-  const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=csv][data-what=wanted]')]);
+  const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('#expBtn').then(() => p.click('[data-exp=wanted]'))]);
   ok(fs.readFileSync(await dl2.path(), 'utf8').includes(',want,https://www.beatport.com/'), 'Wanted CSV carries status and the Beatport link');
   {                                // the Wanted CSV, parsed back: exact fields for each wanted track
     const text = fs.readFileSync(await dl2.path(), 'utf8').replace(/^\ufeff/, '');
