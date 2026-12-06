@@ -18,13 +18,13 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   await p.click('#expBtn');
   ok(await p.isVisible('#exp'), 'it opens a popup');
   ok(await p.locator('#exp [data-exp] svg').count() === 3, 'three options, each with the export icon');
-  ok((await p.textContent('#expReview')) === '(8)' && (await p.textContent('#expWanted')) === '(0)' && await p.isDisabled('[data-exp=wanted]'), 'counts shown; Wanted greyed while empty');
+  ok((await p.textContent('#expReview')) === '(8 tracks)' && (await p.textContent('#expWanted')) === '(0 tracks)' && (await p.textContent('#expCharts')) === '(1 chart, 8 tracks)' && await p.isDisabled('[data-exp=wanted]'), 'counts shown; Wanted greyed while empty');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-export-popup.png' });
   let [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-exp=review]')]);
   ok(dl.suggestedFilename().startsWith('arrivals-review-') && await lines(dl) === 8 && !(await p.isVisible('#exp')), 'To review downloads 8 rows and closes the popup');
   for (let i = 0; i < 8; i++) { await p.click('.trk >> nth=0 >> [data-act=' + (i < 3 ? 'want' : 'pass') + ']'); await p.waitForTimeout(150); }
   await p.click('#expBtn');
-  ok(await p.isDisabled('[data-exp=review]') && (await p.textContent('#expWanted')) === '(3)', 'all reviewed: To review greyed, Wanted (3)');
+  ok(await p.isDisabled('[data-exp=review]') && (await p.textContent('#expWanted')) === '(3 tracks)', 'all reviewed: To review greyed, Wanted (3)');
   [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-exp=wanted]')]);
   ok(dl.suggestedFilename().startsWith('arrivals-wanted-') && await lines(dl) === 3, 'Wanted downloads 3 rows');
   await p.click('#expBtn');
