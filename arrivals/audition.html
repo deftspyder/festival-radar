@@ -258,7 +258,7 @@ const api = (path, body) => AR.api(path, body);   // Supabase, through arrivals/
 // The Audition & Playback settings, plus the few others the sheet shows (keys and choices from arrivals_settings.py)
 let schema = [], S = {};
 const CLIP = Object.assign(document.createElement("button"), { type: "button", className: "clip", id: "clip", textContent: "FULL", title: "Tap for Full, Tour, 30 s or 60 s" });
-const SHEET = ["aud_clip", "aud_start", "aud_loop", "aud_autoplay", "aud_after", "aud_fade", "aud_maybe", "arrivals_review_order", "aud_swipe", "aud_vibrate"];
+const SHEET = ["aud_clip", "aud_start", "aud_loop", "aud_autoplay", "aud_after", "aud_maybe", "arrivals_review_order", "aud_swipe", "aud_vibrate"];
 const val = k => { const it = schema.find(i => i.key === k); return it ? (it.device ? dev.get(k, it.default) : (k in S ? S[k] : it.default)) : S[k]; };
 
 let queue = [], idx = 0, trail = [];   // trail: where Previous goes back to
@@ -366,18 +366,9 @@ function stop() { players.forEach(p => { p.pause(); }); playing = false; setIcon
 function setIcon() { $("icoPlay").classList.toggle("hidden", playing); $("icoPause").classList.toggle("hidden", !playing); $("play").setAttribute("aria-label", playing ? "Pause" : "Play"); }
 
 function start(src, autostart) {
-  const fade = Number(val("aud_fade")) || 0, old = player();
-  clearInterval(fadeTimer);
-  cur = fade && !old.paused ? 1 - cur : cur;
+  clearInterval(fadeTimer);                // no crossfade (Bill, 6 Dec: option removed): the old clip just stops
   const p = player();
-  if (p !== old && !old.paused) {          // crossfade: the old clip fades out while the new one fades in
-    const t0 = Date.now();
-    fadeTimer = setInterval(() => {
-      const k = Math.min(1, (Date.now() - t0) / (fade * 1000));
-      old.volume = 1 - k; p.volume = k;
-      if (k >= 1) { clearInterval(fadeTimer); old.pause(); old.volume = 1; }
-    }, 50);
-  } else { players.forEach(x => { if (x !== p) x.pause(); }); p.volume = 1; }
+  players.forEach(x => { if (x !== p) x.pause(); }); p.volume = 1;
   if (!src) { p.removeAttribute("src"); p.load(); playing = false; setIcon(); return; }
   free = false; segs = null; segIdx = 0;
   normalBounds();
