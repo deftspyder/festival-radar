@@ -13,7 +13,7 @@
     calls: [],
   };
   if (!DB.ar_tracks.length) {
-    for (let i = 1; i <= 12; i++) DB.ar_tracks.push({ id: 900000 + i, title: "Synthetic " + i, mix: i % 2 ? "Extended Mix" : "Original Mix", artists: "Test Artist " + i,
+    for (let i = 1; i <= 12; i++) DB.ar_tracks.push({ id: 900000 + i, title: "Synthetic " + i, mix: i % 2 ? "Extended Mix" : "Original Mix", artists: i === 1 ? 'Test Artist 1, MC "Quote" Tester' : "Test Artist " + i, isrc: "ZZTST26" + String(i).padStart(5, "0"),
       label: "Test Label", bpm: 124 + i, key: "A Minor", camelot: "8A", length: "6:0" + (i % 10), release_date: "2026-11-2" + (i % 10),
       url: "https://www.beatport.com/track/synthetic-" + i + "/" + (900000 + i), preview_url: "https://geo-samples.beatport.com/track/" + i + ".LOFI.mp3",
       preview_start_ms: 40000, preview_end_ms: 160000, waveform_url: null, art_url: null, sections: null });
