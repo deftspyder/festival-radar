@@ -21,7 +21,6 @@
     I("aud_loop", "Loop each track until I decide", "bool", true, "At the end of the clip it plays again. Also the loop button on the Audition screen. Autoplay only moves on when this is off."),
     I("aud_autoplay", "Autoplay next track", "bool", true, "Also the AUTOPLAY button on the Audition screen."),
     I("aud_after", "After Want or Pass", "choice", "next", "", [["next", "Next track"], ["stay", "Stay"]]),
-    I("aud_fade", "Crossfade between clips", "choice", "0", "", [["0", "Off"], ["2", "2 s"], ["4", "4 s"]]),
     I("aud_maybe", "Show a Maybe button", "bool", false, "Holds a track without Want or Pass."),
     I("arrivals_review_order", "To review order", "choice", "newest", "", [["newest", "Newest first"], ["position", "Chart position"], ["chart", "By chart"]]),
     I("aud_swipe", "Swipe on phone", "choice", "right-want", "This device only.", [["right-want", "Right = Want"], ["right-pass", "Right = Pass"]], true),
