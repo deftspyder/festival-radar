@@ -574,9 +574,10 @@ let voiceOn = false, rec = null, wake = null, heardT = null;
 const voiceWhyNot = () => !SR ? "This browser can't listen for voice. Try Chrome or Safari."
   : !window.isSecureContext ? "Voice needs a secure (https) address, for example the Festival Radar beta. This address is plain http." : "";
 if (voiceWhyNot()) $("mic").classList.add("off");
-function heard(t, bad) {
-  const h = $("heard"); h.textContent = t; h.style.borderColor = h.style.color = bad ? "var(--back)" : "";
-  h.classList.remove("hidden"); clearTimeout(heardT); heardT = setTimeout(() => h.classList.add("hidden"), bad ? 4000 : 1200);
+function heard(t, bad) {          // bad: true = amber warning, "muted" = grey (words that aren't commands)
+  const h = $("heard"); h.textContent = t; h.style.borderColor = h.style.color = bad === "muted" ? "var(--line2)" : bad ? "var(--back)" : "";
+  if (bad === "muted") h.style.color = "var(--muted)";
+  h.classList.remove("hidden"); clearTimeout(heardT); heardT = setTimeout(() => h.classList.add("hidden"), bad === true ? 4000 : bad ? 2000 : 1200);
 }
 function chime(up) {          // a quiet tone so you know it heard you without looking
   try {
@@ -605,10 +606,20 @@ async function keepAwake(on) {
 }
 document.addEventListener("visibilitychange", () => { if (voiceOn) keepAwake(true); });
 function listen() {
-  rec = new SR(); rec.lang = navigator.language || "en-US"; rec.continuous = true; rec.interimResults = false; rec.maxAlternatives = 3;
-  rec.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) {
-    const alts = [...e.results[i]].map(a => a.transcript); voiceCommand(alts.find(a => VOICE.some(([re]) => re.test(a.toLowerCase()))) || alts[0]); } };
-  rec.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") { voiceStop(); heard("Microphone not allowed", true); } };
+  rec = new SR(); rec.lang = navigator.language || "en-US"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
+  const done = new Set(), alts = r => Array.from({ length: r.length || 0 }, (_, j) => (r[j] || r.item?.(j) || {}).transcript || "");
+  rec.onstart = () => { done.clear(); };
+  rec.onresult = e => {          // act on a command as soon as it's heard (partial guesses too), once per phrase
+    for (let i = e.resultIndex || 0; i < e.results.length; i++) {
+      const r = e.results[i], all = alts(r), hit = all.find(a => VOICE.some(([re]) => re.test(a.toLowerCase())));
+      if (hit && !done.has(i)) { done.add(i); voiceCommand(hit); }
+      else if (!hit && r.isFinal && all[0].trim()) heard("Heard: " + all[0].trim().slice(0, 40), "muted");   // shows what it hears
+    }
+  };
+  rec.onerror = e => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") { voiceStop(); heard("Microphone not allowed or not found", true); }
+    else if (e.error && e.error !== "no-speech" && e.error !== "aborted") heard("Voice: " + e.error, true);
+  };
   rec.onend = () => { if (voiceOn) setTimeout(() => { if (voiceOn) try { rec.start(); } catch (e) {} }, 250); };   // phones stop after a pause: start again
   try { rec.start(); } catch (e) {}
 }
