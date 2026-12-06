@@ -138,14 +138,14 @@ function render() {
   $("audBtn").hidden = !q.length; $("audBtn").textContent = `Audition (${q.length})`;
   let html = me.admin && !me.sharing_on ? `<div class="banner">Beta sharing is off: only admins can open Arrivals. Invited members get in once it's switched on in Festival Radar.</div>` : "";
   if (tab === "review") {
-    html += `<div class="bar"><span class="h">To review</span><button type="button" class="btn" data-act="csv" data-what="review"${q.length ? "" : " disabled"}>Export CSV</button></div>`
+    html += `<div class="bar"><span class="h">To review</span>${q.length ? `<button type="button" class="btn" data-act="csv" data-what="review">Export To review (${q.length})</button>` : w.length ? `<button type="button" class="btn" data-act="csv" data-what="wanted">Export Wanted (${w.length})</button>` : ""}</div>`
       + list(q, "review", AR.st.subs.length ? "All reviewed. New tracks arrive when the charts you follow are next read (once a day)." : "Follow a few charts under Charts, and their tracks land here.");
   } else if (tab === "wanted") {
-    html += `<div class="bar"><span class="h">Wanted</span><button type="button" class="btn" data-act="csv" data-what="wanted"${w.length ? "" : " disabled"}>Export CSV</button></div>`
+    html += `<div class="bar"><span class="h">Wanted</span>${w.length ? `<button type="button" class="btn" data-act="csv" data-what="wanted">Export Wanted (${w.length})</button>` : ""}</div>`
       + list(w, "wanted", "Nothing wanted yet. Press Want on a track in To review or Audition.");
   } else if (view) {
     const rows = AR.chart(view), c = AR.st.charts.find(x => x.slug === view) || {};
-    html += `<div class="bar"><span class="h">${esc(AR.chartName(view))}</span><span><button type="button" class="btn" data-act="csv" data-what="chart"${rows.length ? "" : " disabled"}>Export CSV</button> <button type="button" class="btn" data-act="back">All charts</button></span></div>
+    html += `<div class="bar"><span class="h">${esc(AR.chartName(view))}</span><span><button type="button" class="btn" data-act="csv" data-what="chart"${rows.length ? "" : " disabled"}>Export chart</button> <button type="button" class="btn" data-act="back">All charts</button></span></div>
       <p class="small muted">${esc(when(c.updated_at))}</p>` + list(rows, "chart", "No positions yet. A newly followed chart is read within a day.");
   } else {
     const n = AR.st.subs.length, full = n >= me.max_charts;
