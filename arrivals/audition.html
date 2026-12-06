@@ -213,7 +213,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
   </div>
 
   <div class="transport">
-    <div class="side"><button type="button" class="loop" id="loop" aria-pressed="true" aria-label="Loop this track until I decide" title="Loop: play this track again until you pick"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></button><button type="button" class="auto" id="auto" aria-pressed="true" aria-label="Autoplay next track">AUTO<span class="long">PLAY</span></button><button type="button" class="loop mic" id="mic" aria-pressed="false" aria-label="Voice: say want, pass or maybe" title="Voice: say want, pass, maybe, undo, next, back, play or pause">
+    <div class="side"><button type="button" class="loop" id="loop" aria-pressed="true" aria-label="Loop this track until I decide" title="Loop: play this track again until you pick"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></button><button type="button" class="auto" id="auto" aria-pressed="true" aria-label="Autoplay next track">AUTO<span class="long">PLAY</span></button><button type="button" class="loop mic" id="mic" aria-pressed="false" aria-label="Voice: say want, pass or maybe" title="Voice: say want, pass, maybe, undo, next, back, play or stop">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
     </button></div>
     <button type="button" class="play" id="play" aria-label="Play">
@@ -568,8 +568,9 @@ $("card").addEventListener("click", e => {
 // (Chrome sends audio to Google's speech service; Safari uses Apple's). Needs a secure address (https, or localhost on
 // the PC). The screen stays awake while it listens, because phones stop the microphone when the screen locks.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const VOICE = [[/\b(want|wanted|wants)\b/, "want"], [/\b(pass|passed)\b/, "pass"], [/\bmaybe\b/, "maybe"], [/\bundo\b/, "undo"],
-               [/\bnext\b/, "next"], [/\b(back|previous)\b/, "back"], [/\b(pause|stop)\b/, "pause"], [/\b(play|resume)\b/, "play"]];
+// Short words get misheard, so each command takes its common sound-alikes. "pause" isn't a command: it's too close to "pass".
+const VOICE = [[/\b(want|wanted|wants|wanna|won'?t)\b/, "want"], [/\b(pass|passed|past|path|pas|bass)\b/, "pass"], [/\bmaybe\b/, "maybe"], [/\bundo\b/, "undo"],
+               [/\bnext\b/, "next"], [/\b(back|previous)\b/, "back"], [/\bstop\b/, "pause"], [/\b(play|resume)\b/, "play"]];
 let voiceOn = false, rec = null, wake = null, heardT = null;
 const voiceWhyNot = () => !SR ? "This browser can't listen for voice. Try Chrome or Safari."
   : !window.isSecureContext ? "Voice needs a secure (https) address, for example the Festival Radar beta. This address is plain http." : "";
@@ -608,7 +609,8 @@ document.addEventListener("visibilitychange", () => { if (voiceOn) keepAwake(tru
 function listen() {
   rec = new SR(); rec.lang = navigator.language || "en-US"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
   const done = new Set(), alts = r => Array.from({ length: r.length || 0 }, (_, j) => (r[j] || r.item?.(j) || {}).transcript || "");
-  rec.onstart = () => { done.clear(); };
+  let quick = 0, began = Date.now();
+  rec.onstart = () => { done.clear(); began = Date.now(); };
   rec.onresult = e => {          // act on a command as soon as it's heard (partial guesses too), once per phrase
     for (let i = e.resultIndex || 0; i < e.results.length; i++) {
       const r = e.results[i], all = alts(r), hit = all.find(a => VOICE.some(([re]) => re.test(a.toLowerCase())));
@@ -620,7 +622,12 @@ function listen() {
     if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") { voiceStop(); heard("Microphone not allowed or not found", true); }
     else if (e.error && e.error !== "no-speech" && e.error !== "aborted") heard("Voice: " + e.error, true);
   };
-  rec.onend = () => { if (voiceOn) setTimeout(() => { if (voiceOn) try { rec.start(); } catch (e) {} }, 250); };   // phones stop after a pause: start again
+  rec.onend = () => {            // phones stop after a pause: start again, unless the mic keeps stopping straight away
+    if (!voiceOn) return;
+    quick = Date.now() - began < 1500 ? quick + 1 : 0;
+    if (quick >= 4) { voiceStop(); heard("Voice keeps stopping in this browser. Try Chrome or Edge.", true); return; }
+    setTimeout(() => { if (voiceOn) try { rec.start(); } catch (e) {} }, 250);
+  };
   try { rec.start(); } catch (e) {}
 }
 function voiceStop() { voiceOn = false; $("mic").setAttribute("aria-pressed", "false"); try { rec && rec.abort(); } catch (e) {} rec = null; keepAwake(false); }
