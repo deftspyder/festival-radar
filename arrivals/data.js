@@ -191,8 +191,21 @@
     const out = segs.filter(s => s[1] - s[0] >= MIN_PART);
     return changes ? { ok: true, segments: out, why: "", changes } : { ok: false, segments: [], why: "No section changes found", changes: 0 };
   }
+  // Sections not made yet (null): Tower Control is still analyzing this preview. Look again now and then
+  // (at most every 20 s per track), so Tour starts as soon as they arrive. [] = analyzed, no clear sections.
+  const lastLook = new Map();
+  async function freshSections(id) {
+    const t = st.tracks.get(Number(id));
+    if (!t || t.sections != null || Date.now() - (lastLook.get(t.id) || 0) < 20000) return;
+    lastLook.set(t.id, Date.now());
+    try {
+      const { data } = await sb.from("ar_tracks").select("sections").eq("id", t.id).maybeSingle();
+      if (data && data.sections != null) t.sections = data.sections;
+    } catch (e) {}
+  }
   function sectionsView(id) {
     const t = st.tracks.get(Number(id)), raw = t && t.sections;
+    if (t && raw == null) return { track_id: Number(id), source: "preview", state: "waiting", sections: [], plans: { tour: tour([], 0) } };
     const list = Array.isArray(raw) ? raw : raw && Array.isArray(raw.sections) ? raw.sections : [];
     const secs = list.filter(s => s && s.end_ms > s.start_ms).sort((a, b) => a.start_ms - b.start_ms)
       .map(s => ({ label: s.label, start_s: s.start_ms / 1000, end_s: s.end_ms / 1000, conf: s.confidence }));
@@ -214,7 +227,7 @@
       return { left: queue().length };
     }
     if (path === "/api/tower/arrivals/sections/prefetch") return { ok: true };       // the PC analyzes; nothing to ask for here
-    if (path.startsWith("/api/tower/arrivals/sections/")) return sectionsView(path.split("/").pop().split("?")[0]);
+    if (path.startsWith("/api/tower/arrivals/sections/")) { const id = path.split("/").pop().split("?")[0]; await freshSections(id); return sectionsView(id); }
     throw new Error("unknown route " + path);
   }
 
