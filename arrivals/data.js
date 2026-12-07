@@ -227,6 +227,7 @@
       await setReview(body.track_id, body.verdict, body.chart);
       return { left: queue().length };
     }
+    if (path === "/api/tower/arrivals/wanted") return { tracks: wanted().filter(r => !r.acquired_at) };
     if (path === "/api/tower/arrivals/sections/prefetch") return { ok: true };       // the PC analyzes; nothing to ask for here
     if (path.startsWith("/api/tower/arrivals/sections/")) { const id = path.split("/").pop().split("?")[0]; await freshSections(id); return sectionsView(id); }
     throw new Error("unknown route " + path);

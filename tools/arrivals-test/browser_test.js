@@ -24,28 +24,40 @@ const fs = require('fs');
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const ok = (c, msg) => { if (!c) { console.log('FAILED: ' + msg); process.exitCode = 1; } else console.log('ok  ' + msg); };
 
+  // Home (redesign, 7 Dec 2026): count, Start reviewing, followed charts with their counts
   await p.goto('http://127.0.0.1:8811/arrivals/');
+  await p.waitForSelector('.hero');
+  ok((await p.textContent('.hero .n')).trim() === '8', 'home: 8 tracks to review from the followed Top 100');
+  ok((await p.locator('.crow .nm').allInnerTexts()).join('|') === 'All charts|Top 100 (all genres)', 'home lists All charts, then each followed chart');
+  ok((await p.getAttribute('.crow >> nth=1 >> a.rev', 'href')) === 'audition.html?chart=top-100', 'tapping a chart reviews just that chart');
+  await p.screenshot({ path: require('os').tmpdir() + '/arrivals-1-home.png' });
+  await p.click('.crow >> nth=0 >> text=Open');
   await p.waitForSelector('.trk');
-  ok(await p.locator('.trk').count() === 8, 'To review lists the 8 tracks of the followed Top 100');
-  ok((await p.textContent('#nCharts')).trim() === '1/10', 'Charts tab shows 1 of 10 followed');
-  await p.screenshot({ path: require('os').tmpdir() + '/arrivals-1-review.png' });
+  ok(await p.locator('.trk').count() === 8, 'All charts lists the 8 tracks not yet rated');
   await p.click('.trk >> nth=0 >> [data-act=want]');
-  ok(await p.locator('.trk').count() === 7, 'Want takes a track off To review');
+  ok(await p.locator('.trk').count() === 7, 'Want takes a track off the list');
   await p.click('.trk >> nth=0 >> [data-act=pass]');
-  ok(await p.locator('.trk').count() === 6, 'Pass takes a track off To review');
-  ok(await p.locator('.trk >> nth=0 >> a', { hasText: 'Buy' }).getAttribute('href').then(h => h.startsWith('https://www.beatport.com/track/')), 'Buy links go to Beatport');
+  ok(await p.locator('.trk').count() === 6, 'Pass takes a track off the list');
+  ok(!(await p.locator('.trk >> nth=0 >> a', { hasText: 'Buy' }).count()), 'no Buy link on the lists');
   await p.click('.trk >> nth=0 >> [data-act=play]');
   await p.waitForTimeout(500);
   ok(await p.evaluate(() => !document.getElementById('player').paused), 'the preview plays from Beatport\'s URL');
   await p.click('.trk >> nth=0 >> [data-act=play]');
-  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#expBtn').then(() => p.click('[data-exp=charts]'))]);
+  // one chart: Not yet rated / All, and its CSV
+  await p.goto('http://127.0.0.1:8811/arrivals/#chart=top-100');
+  await p.waitForSelector('[data-mode=all]');
+  await p.click('[data-mode=all]');
+  ok(await p.locator('.trk').count() === 8, 'a chart\'s All shows every position');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=csv]')]);
   const csv = fs.readFileSync(await dl.path(), 'utf8');
-  ok(csv.startsWith('\ufeffchart_name,position') && csv.trim().split('\n').length === 9, 'Followed charts CSV made in the browser (header + 8 positions)');
+  ok(csv.startsWith('\ufeffchart_name,position') && csv.trim().split('\n').length === 9, 'chart CSV made in the browser (header + 8 positions)');
   ok(!/owned|C:\\|Dropbox/i.test(csv), 'CSV has no Owned or file columns');
-  await p.click('[data-tab=wanted]');
-  ok(await p.locator('.trk').count() === 1, 'Wanted shows the one Want');
-  const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('#expBtn').then(() => p.click('[data-exp=wanted]'))]);
-  ok(fs.readFileSync(await dl2.path(), 'utf8').includes(',want,https://www.beatport.com/'), 'Wanted CSV carries status and the Beatport link');
+  // Wanted: a checkout, Send = CSV
+  await p.goto('http://127.0.0.1:8811/arrivals/#wanted');
+  await p.waitForSelector('.wrow');
+  ok(await p.locator('.wrow').count() === 1, 'Wanted shows the one Want');
+  const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=send]')]);
+  ok(fs.readFileSync(await dl2.path(), 'utf8').includes(',want,https://www.beatport.com/'), 'Send: Wanted CSV carries status and the Beatport link');
   {                                // the Wanted CSV, parsed back: exact fields for each wanted track
     const text = fs.readFileSync(await dl2.path(), 'utf8').replace(/^\ufeff/, '');
     const rows = [], re = /("(?:[^"]|"")*"|[^,\r\n]*)(,|\r?\n|$)/g; let row = [], m;
@@ -56,20 +68,27 @@ const fs = require('fs');
     for (const [col, key] of [['artists', 'artists'], ['title', 'title'], ['mix', 'mix'], ['isrc', 'isrc'], ['track_id', 'id'], ['url', 'url']])
       ok(rec[col] === String(want[key]), `Wanted CSV ${col} is exact: ${rec[col]}`);
     ok(rec.url.startsWith('https://www.beatport.com/track/') && rec.url.endsWith('/' + rec.track_id), 'purchase URL is the Beatport page of that track ID');
-    // commas and quotes in names survive the export
     await p.evaluate(() => AR.setReview(900001, 'want', 'top-100'));
     const [dl3] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => AR.csv(AR.wanted(), 'wanted'))]);
     const t3 = fs.readFileSync(await dl3.path(), 'utf8');
     await p.evaluate(() => AR.setReview(900001, null, 'top-100'));
     ok(t3.includes(',"Test Artist 1, MC ""Quote"" Tester",Synthetic 1,Extended Mix,') && t3.includes(',ZZTST2600001'), 'names with commas and quotes are quoted correctly');
   }
+  ok((await p.getAttribute('.wrow a.ico', 'href')).startsWith('audition.html?track='), 'the headphones reopen the track in Audition');
+  ok(!(await p.locator('.wrow a', { hasText: /Buy|Beatport/ }).count()), 'no Beatport link on Wanted');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-2-wanted.png' });
-  await p.click('[data-tab=charts]');
-  await p.click('[data-act=follow][data-slug=tech-house]');
+  // Edit charts: follow Tech House, rows stay in place
+  await p.goto('http://127.0.0.1:8811/arrivals/#edit');
+  await p.waitForSelector('[data-act=fol][data-slug=tech-house]');
+  await p.click('[data-act=fol][data-slug=tech-house]');
   await p.waitForTimeout(200);
-  ok((await p.textContent('#nCharts')).trim() === '2/10', 'following Tech House');
-  ok((await p.textContent('#nReview')).trim() === '10', 'its tracks join To review, each track once (10)');
-  await p.click('[data-act=view][data-slug=tech-house]');
+  ok(await p.evaluate(() => AR.st.subs.includes('tech-house')), 'following Tech House');
+  ok((await p.getAttribute('[data-act=fol][data-slug=tech-house]', 'aria-pressed')) === 'true', 'its button now says Following');
+  await p.evaluate(() => { location.hash = ''; });
+  await p.waitForSelector('.hero');
+  ok((await p.textContent('.hero .n')).trim() === '10', 'its tracks join review, each track once (10)');
+  await p.evaluate(() => { location.hash = '#chart=tech-house'; });
+  await p.waitForSelector('[data-mode=all]'); await p.click('[data-mode=all]');
   ok(await p.locator('.trk').count() === 8, 'a followed chart shows its positions');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-3-chart.png' });
   const reviews = await p.evaluate(() => window.__DB.ar_reviews.map(r => r.verdict + ':' + r.user_id).join(','));
