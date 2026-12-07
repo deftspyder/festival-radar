@@ -1,0 +1,26 @@
+# Festival Radar
+
+Public GitHub Pages site (`index.html`, `festivals.json`, `f/`) plus the hosted **Arrivals beta** (`arrivals/`) and
+Research page (`research.html`) for Tower Control. Owner: Bill. Data and sign-in: Supabase project `festival-radar`
+(`supabase/`).
+
+## Where the requirements live
+Arrivals beta requirements, decisions and technical notes are kept in the Tower Control repo so there is one source:
+- `deftspyder/tower-control` `docs/README.md` (index), `docs/requirements/beta.md` (beta rules and Supabase objects),
+  `docs/decisions.md` (status of every decision), `docs/requirements/audition.md` (Audition behaviour the beta mirrors).
+Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here too.
+
+## Rules for this repo
+- This repo is **public**: never commit keys, tokens, account IDs, email addresses or other private data. The PC's
+  Supabase secret stays on the PC.
+- Arrivals beta V1 is complete (6 Dec 2026). Port PC Audition / Arrivals changes Bill asks for by diffing Tower
+  Control's `helper/ui/arrivals-audition.html` and patching `arrivals/audition.html`; no beta-only features.
+- General external access stays off (`ar_config.sharing_on = false`) until Beatport gives written permission.
+  Per-account Arrivals and Arrivals Live Testing switches live in Research's People list, enforced in the database.
+- The PC only sends data out; the only inbound path is the owner's own picks. Never route other members' picks to the PC.
+- Supabase migrations: apply live first (with a rollback script saved), then merge the PR that needs them; keep the
+  file name's version equal to the applied version. Tests: `supabase/tests/run_arrivals_tests.sh`.
+- Pages deploy by merging to `main`. Mobile layout: Audition must fit one screen with no scrolling (360-430 px).
+- When a beta decision is made, update Tower Control's `docs/decisions.md` and `docs/requirements/beta.md` in the same
+  piece of work.
+- No em dashes in anything written for Bill.
