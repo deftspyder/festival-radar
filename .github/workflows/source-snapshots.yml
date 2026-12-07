@@ -1,0 +1,61 @@
+name: Source snapshots
+
+# Loads the Festival Radar source sites (Framework, Proper NYE, ReUnite, OTBLA,
+# RA, Electric Forest) in a headless browser and saves their text and links to
+# the source-snapshots branch, where the scheduled refresh reads them.
+# Runs about an hour before each refresh (Mon and Thu 7:54 AM Pacific).
+
+on:
+  schedule:
+    - cron: '50 13 * * 1,4'   # 6:50 AM PDT / 5:50 AM PST
+    - cron: '50 14 * * 1,4'   # 7:50 AM PDT / 6:50 AM PST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: source-snapshots
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null
+          npm install playwright@1.48.2 >/dev/null
+          npx playwright install --with-deps chromium
+
+      - name: Take snapshots
+        run: |
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node main/tools/snapshot_sources.js "$RUNNER_TEMP/snap"
+
+      - name: Save to source-snapshots branch
+        run: |
+          cd "$RUNNER_TEMP"
+          git clone --quiet "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" store
+          cd store
+          if git ls-remote --exit-code --heads origin source-snapshots >/dev/null; then
+            git checkout --quiet source-snapshots
+          else
+            git checkout --quiet --orphan source-snapshots
+            git rm -rq . || true
+          fi
+          rm -rf snapshots && mkdir snapshots
+          cp -r "$RUNNER_TEMP/snap/." snapshots/
+          git add -A snapshots
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" \
+            commit -qm "Source snapshots $(date -u +%Y-%m-%dT%H:%MZ)" || echo "No changes"
+          git push --quiet origin source-snapshots
