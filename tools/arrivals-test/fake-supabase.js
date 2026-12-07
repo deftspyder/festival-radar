@@ -31,7 +31,7 @@
       select() { return q; }, order(k) { ord = k; return q; }, range() { return q; },
       in(k, vs) { f.push(r => vs.includes(r[k])); return q; }, eq(k, v) { f.push(r => r[k] === v); return q; },
       maybeSingle() { single = true; return q; },
-      insert(p) { op = "insert"; payload = p; return q; }, upsert(p) { op = "upsert"; payload = p; return q; }, delete() { op = "delete"; return q; },
+      insert(p) { op = "insert"; payload = p; return q; }, upsert(p) { op = "upsert"; payload = p; return q; }, delete() { op = "delete"; return q; }, update(p) { op = "update"; payload = p; return q; },
       then(res, rej) {
         DB.calls.push([op, table, JSON.stringify(payload)]);
         if (!DB.me.allowed) return Promise.resolve(op === "select" ? { data: [], error: null } : { data: null, error: { message: "new row violates row-level security policy" } }).then(res, rej);
@@ -39,9 +39,10 @@
         const items = [].concat(payload || []).map(p => Object.assign({ user_id: ME }, p));
         if (items.some(p => p.user_id !== ME)) return Promise.resolve({ error: { message: "row-level security" } }).then(res, rej);
         if (op === "insert" && table === "ar_subs" && rows().length >= DB.me.max_charts) return Promise.resolve({ error: { message: `You can follow up to ${DB.me.max_charts} charts. Unfollow one first.` } }).then(res, rej);
+        if (op === "update") { DB[table].forEach(r => { if (r.user_id === ME && f.every(g => g(r))) Object.assign(r, payload); }); return Promise.resolve({ error: null }).then(res, rej); }
         if (op === "delete") { DB[table] = DB[table].filter(r => !(r.user_id === ME && f.every(g => g(r)))); return Promise.resolve({ error: null }).then(res, rej); }
         const key = table === "ar_reviews" ? r => r.user_id + ":" + r.track_id : table === "ar_prefs" ? r => r.user_id : r => r.user_id + ":" + r.chart;
-        items.forEach(p => { DB[table] = DB[table].filter(r => key(r) !== key(p)); DB[table].push(p); });
+        items.forEach(p => { const old = DB[table].find(r => key(r) === key(p)); DB[table] = DB[table].filter(r => key(r) !== key(p)); DB[table].push(Object.assign({}, old, p)); });   // PostgREST upsert merges
         return Promise.resolve({ error: null }).then(res, rej);
       },
     };
