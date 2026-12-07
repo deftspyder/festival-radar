@@ -52,6 +52,7 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 .banner { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--back); background: #2b2112; color: #ffd9a0; font-size: 14px }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 14px 0 8px }
 .bar .h { font: 700 18px var(--display); letter-spacing: .06em; text-transform: uppercase }
+.bar select { background: var(--panel, #15171a); border: 1px solid var(--line, #2a2d31); border-radius: 8px; padding: 6px 8px; font-size: 14px }
 .list { display: grid; gap: 8px }
 .trk { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line) }
 .pos { text-align: center; font: 700 22px/1 var(--display) }
@@ -156,7 +157,8 @@ function render() {
   $("audBtn").hidden = !q.length; $("audBtn").textContent = `Audition (${q.length})`;
   let html = me.admin && !me.sharing_on ? `<div class="banner">Beta sharing is off: only admins can open Arrivals. Invited members get in once it's switched on in Festival Radar.</div>` : "";
   if (tab === "review") {
-    html += `<div class="bar"><span class="h">To review</span></div>`
+    const so = AR.pref("arrivals_review_order") || "newest";      // the sort; Audition plays in this order
+    html += `<div class="bar"><span class="h">To review</span><select id="sortSel" aria-label="Sort To review">${[["newest", "Newest first"], ["position", "Chart position"], ["chart", "By chart"]].map(([v, t]) => `<option value="${v}"${v === so ? " selected" : ""}>${t}</option>`).join("")}</select></div>`
       + list(q, "review", AR.st.subs.length ? "All reviewed. New tracks arrive when the charts you follow are next read (once a day)." : "Follow a few charts under Charts, and their tracks land here.");
   } else if (tab === "wanted") {
     html += `<div class="bar"><span class="h">Wanted</span></div>`
@@ -214,6 +216,11 @@ $("exp").addEventListener("click", e => {
   else if (e.target === $("exp") || e.target.id === "expClose") $("exp").close();
 });
 $("main").addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) act(b); });
+document.addEventListener("change", async e => {
+  if (e.target.id !== "sortSel") return;
+  try { await AR.setPrefs({ arrivals_review_order: e.target.value }); } catch (err) { toast(err.message || "Couldn't save that."); }
+  render();
+});
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (!b) return; tab = b.dataset.tab; view = null; history.replaceState(null, "", "#" + tab); render(); });
 
 async function start() {
