@@ -191,6 +191,8 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .sw[aria-checked="true"] { background: #12302b; border-color: var(--up) }
 .sw[aria-checked="true"]::after { left: 25px; background: var(--up) }
 .sheet .all { display: flex; align-items: center; justify-content: center; height: 44px; margin-top: 14px; border: 1px solid var(--line2); border-radius: 10px; text-decoration: none; font-weight: 600 }
+.keys { display: none }
+@media (hover: hover) and (pointer: fine) { .keys { display: block; text-align: center; font-size: 12px; color: #8b9198; margin-top: 6px } }
 </style>
 </head>
 <body>
@@ -229,6 +231,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
     <button type="button" class="pass" data-v="pass">Pass</button>
     <button type="button" class="want" data-v="want">Want</button>
   </div>
+  <div class="keys" aria-hidden="true">Keyboard: ← Pass · → Want · Space play · ↑ previous</div>
 </div>
 
 <div class="heard hidden" id="heard" role="status" aria-live="polite"></div>
@@ -256,8 +259,11 @@ const api = (path, body) => AR.api(path, body);   // Supabase, through arrivals/
 // The Audition & Playback settings, plus the few others the sheet shows (keys and choices from arrivals_settings.py)
 let schema = [], S = {};
 const CLIP = Object.assign(document.createElement("button"), { type: "button", className: "clip", id: "clip", textContent: "FULL", title: "Tap for Full, Tour, 30 s or 60 s" });
-const SHEET = ["aud_clip", "aud_start", "aud_loop", "aud_autoplay", "aud_swipe", "aud_vibrate"];
-const val = k => { const it = schema.find(i => i.key === k); return it ? (it.device ? dev.get(k, it.default) : (k in S ? S[k] : it.default)) : S[k]; };
+// The on-screen buttons set clip, loop and autoplay (remembered); the clip always starts at the start of the preview.
+// Only the per-device rows stay in the sheet (Bill, 7 Dec 2026: the same as the PC's Arrivals Settings).
+const SHEET = ["aud_swipe", "aud_vibrate"];
+const KEPT = { aud_clip: "full", aud_autoplay: true, aud_loop: false };   // set by the on-screen buttons, remembered
+const val = k => { const it = schema.find(i => i.key === k); return it ? (it.device ? dev.get(k, it.default) : (k in S ? S[k] : it.default)) : (k in S ? S[k] : KEPT[k]); };
 
 // ?chart=<slug>: review just that chart and its Hype add-on. ?track=<id>: reconsider one Wanted track (Wanted's
 // headphones): Want keeps it, Pass takes it out of Wanted. Both come back to the page they came from.
@@ -666,14 +672,14 @@ const srcKind = () => "preview";        // the hosted beta only ever plays Beatp
 const presetId = () => val("aud_clip") === "tour" ? "tour" : "normal";
 
 function normalBounds() {
-  clipStart = Number(val("aud_start")) || 0;
+  clipStart = 0;
   const len = val("aud_clip");
   clipEnd = len === "full" || len === "tour" ? null : clipStart + Number(len);   // Tour not ready: in full
 }
 // What the waveform is playing, in words, beside the FULL / TOUR button (Bill, 6 Dec: the mode belongs by what it changes)
 function setNote(t) { const n = $("modelbl"); if (n) n.textContent = t || modeWords(); }
 function modeWords() {
-  const v = String(val("aud_clip")), r = row(), own = false, from = Number(val("aud_start")) ? " from 0:15" : "";
+  const v = String(val("aud_clip")), r = row(), own = false, from = "";
   return v === "full" || v === "tour" ? (own ? "Whole track" : "Whole preview") + from : (from ? v + " s" : "First " + v + " s") + from;
 }
 
@@ -770,7 +776,7 @@ function drawSections(r, v, parts) {
 // (a tapped 30s / 60s clip moves); the others show where they'd start. TOUR's line only when this track can tour.
 function drawLanes(r, v, ready, end, pct, m, own) {
   const box = $("lanes"); if (!box) return;
-  const on = String(val("aud_clip")), s0 = Math.min(Number(val("aud_start")) || 0, end);
+  const on = String(val("aud_clip")), s0 = 0;
   const span = k => k === on && k !== "tour" ? [[Math.min(clipStart, end), clipEnd ? Math.min(clipEnd, end) : end]]
     : k === "full" ? [[s0, end]] : [[s0, Math.min(end, s0 + Number(k))]];
   const plan = ready && v.plans && v.plans.tour;
