@@ -1,4 +1,4 @@
-// Audition's end-of-list message: skipped tracks, Maybes still waiting, all done. Run: node tools/arrivals-test/audition_done_test.js
+// Audition's end-of-list message: skipped tracks, all done; an old Maybe is back in To review. Run: node tools/arrivals-test/audition_done_test.js
 const { chromium } = require('playwright'); const fs = require('fs');
 (async () => {
   const root = require('path').resolve(__dirname, '../..');
@@ -20,19 +20,20 @@ const { chromium } = require('playwright'); const fs = require('fs');
   ok((await txt()).includes(`${n} tracks you skipped are still to review`), 'skipping to the end says how many are left: ' + (await txt()).slice(0, 90));
   await p.click('#again'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => idx === 0 && !!row()), 'Go through them again starts at the first track');
-  // 2: Maybe on first two, Pass the rest -> caught up, 2 Maybes waiting
-  for (let i = 0; i < n; i++) { await p.evaluate(v => decide(v), i < 2 ? 'maybe' : 'pass'); await p.waitForTimeout(800); }
-  ok((await txt()).includes("You're all caught up") && (await txt()).includes('2 tracks you marked Maybe are still waiting'), 'only Maybes left: ' + (await txt()).slice(0, 120));
-  await p.screenshot({ path: require('os').tmpdir() + '/done-maybe.png' });
-  await p.click('#again'); await p.waitForTimeout(200);
-  ok(await p.evaluate(() => row() && row().review === 'maybe'), 'Review Maybes shows a Maybe track');
-  // 3: decide the Maybes -> fully done
-  for (let i = 0; i < 2; i++) { await p.evaluate(() => decide('want')); await p.waitForTimeout(800); }
+  // 2: Pass everything -> caught up
+  for (let i = 0; i < n; i++) { await p.evaluate(() => decide('pass')); await p.waitForTimeout(800); }
   ok((await txt()).includes("You're all caught up") && (await txt()).includes('every track'), 'all decided: caught up');
   ok(await p.getAttribute('.done a.go', 'href') === './', 'Return to Arrivals goes back to Arrivals');
   await p.waitForTimeout(6500); await p.screenshot({ path: require('os').tmpdir() + '/done-all.png' });
-  // 4: reload: the Maybes are gone from the queue now (wanted), queue empty
-  await p.goto('http://127.0.0.1:8812/arrivals/audition.html'); await p.waitForTimeout(1500);
+  // 4: an old Maybe (removed 7 Dec 2026) counts as not marked: the track is back in To review, no Maybe shown
+  const q = await ctx.newPage(); q.on('pageerror', e => errs.push(e.message));
+  await q.addInitScript(() => { window.__REVIEWS = [{ track_id: 900001, verdict: 'maybe', chart: 'top-100' }, { track_id: 900002, verdict: 'pass', chart: 'top-100' }]; });
+  await q.goto('http://127.0.0.1:8812/arrivals/audition.html'); await q.waitForTimeout(1500);
+  const ids = await q.evaluate(() => queue.map(r => r.track_id));
+  ok(ids.includes(900001) && !ids.includes(900002) && ids.length === n - 1, 'old Maybe back in To review, Pass still hidden: ' + ids.join(','));
+  ok(!/maybe/i.test(await q.textContent('body')), 'no Maybe shown');
+  await q.goto('http://127.0.0.1:8812/arrivals/'); await q.waitForTimeout(1500);
+  ok(!/maybe/i.test(await q.textContent('body')) && !(await q.$('[data-act=maybe]')), 'no Maybe on the Arrivals lists');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   await b.close(); srv.kill();
 })();

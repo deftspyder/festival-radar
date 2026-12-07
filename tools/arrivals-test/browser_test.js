@@ -87,8 +87,9 @@ const fs = require('fs');
   ok((await p.textContent('#left')).includes('of 7') && (await p.textContent('.title')) !== t1, 'Want in Audition moves to the next track');
   await p.click('#undo'); await p.waitForTimeout(300);
   ok((await p.textContent('#left')).includes('of 8'), 'Undo puts it back');
-  await p.click('#gear'); await p.click('[data-k=aud_maybe]'); await p.waitForTimeout(200);
-  ok(await p.evaluate(() => (window.__DB.ar_prefs[0] || {}).prefs?.aud_maybe === true), 'Audition settings save to the member\'s preferences');
+  await p.click('#gear'); await p.click('[data-k=aud_loop]'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => (window.__DB.ar_prefs[0] || {}).prefs?.aud_loop === true), 'Audition settings save to the member\'s preferences');
+  ok(!/maybe/i.test(await p.textContent('body')) && !(await p.$('[data-v=maybe]')), 'no Maybe anywhere in Audition');
   ok(!(await p.content()).includes('Your file') && !(await p.content()).includes('aud_source'), 'no own-file playback option');
 
   // gates

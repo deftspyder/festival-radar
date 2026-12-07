@@ -20,7 +20,6 @@
     I("aud_start", "Clip start", "choice", "0", "", [["0", "Start of preview"], ["15", "Skip 15 s"]]),
     I("aud_loop", "Loop each track until I decide", "bool", false, "At the end of the clip it plays again. Used when Autoplay is off. The AUTO / LOOP / OFF button on the Audition screen sets both."),
     I("aud_autoplay", "Autoplay next track", "bool", true, "At the end of the clip the next track plays. The AUTO / LOOP / OFF button on the Audition screen sets both."),
-    I("aud_maybe", "Show a Maybe button", "bool", false, "Holds a track without Want or Pass."),
     I("arrivals_review_order", "To review order", "choice", "newest", "", [["newest", "Newest first"], ["position", "Chart position"], ["chart", "By chart"]]),
     I("aud_swipe", "Swipe on phone", "choice", "right-want", "This device only.", [["right-want", "Right = Want"], ["right-pass", "Right = Pass"]], true),
     I("aud_vibrate", "Vibrate on a decision", "bool", true, "This device only.", null, true),
@@ -69,7 +68,8 @@
       sb.from("ar_prefs").select("prefs").maybeSingle(),
     ]);
     st.charts = charts; st.subs = subs.map(s => s.chart);
-    st.reviews = new Map(reviews.map(r => [r.track_id, r]));
+    // Maybe was removed (Bill, 7 Dec 2026): an old Maybe counts as not marked, so the track is back in To review
+    st.reviews = new Map(reviews.filter(r => r.verdict === "want" || r.verdict === "pass").map(r => [r.track_id, r]));
     st.prefs = (prefs && prefs.data && prefs.data.prefs) || {};
     await loadEntries();
   }
@@ -94,19 +94,19 @@
   }
   // To review: every track on a followed chart not yet marked Want or Pass (a newly followed chart: all of it)
   function queue() {
-    const out = [], held = [];
+    const out = [];
     best().forEach((e, id) => {
       const t = st.tracks.get(id); if (!t) return;
       const v = (st.reviews.get(id) || {}).verdict;
       if (v === "want" || v === "pass") return;
-      (v === "maybe" ? held : out).push(rowOf(t, e));
+      out.push(rowOf(t, e));
     });
     const order = pref("arrivals_review_order");
     const byPos = (a, b) => a.position - b.position;
     if (order === "position") out.sort(byPos);
     else if (order === "chart") out.sort((a, b) => (a.chart !== "top-100") - (b.chart !== "top-100") || a.chart_name.localeCompare(b.chart_name) || byPos(a, b));
     else out.sort((a, b) => String(b.first_seen || "").localeCompare(String(a.first_seen || "")) || byPos(a, b));
-    return out.concat(held.sort(byPos));
+    return out;
   }
   // Wanted: still-wanted first (newest first), then the ones marked acquired. Each shows the chart it was picked on.
   function wanted() {
