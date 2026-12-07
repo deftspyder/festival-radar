@@ -17,10 +17,9 @@
   const SCHEMA = [
     I("aud_clip", "Clip playback", "choice", "full", "Also the FULL / TOUR / 30s / 60s button on the Audition screen. Tour plays the opening, then a few seconds around each section change (a track without sections plays in full).",
       [["full", "Whole preview"], ["tour", "Tour"], ["30", "30 s"], ["60", "60 s"]]),
-    I("aud_start", "Start at", "choice", "0", "", [["0", "Start of preview"], ["15", "Skip 15 s"]]),
+    I("aud_start", "Clip start", "choice", "0", "", [["0", "Start of preview"], ["15", "Skip 15 s"]]),
     I("aud_loop", "Loop each track until I decide", "bool", false, "At the end of the clip it plays again. Used when Autoplay is off. The AUTO / LOOP / OFF button on the Audition screen sets both."),
     I("aud_autoplay", "Autoplay next track", "bool", true, "At the end of the clip the next track plays. The AUTO / LOOP / OFF button on the Audition screen sets both."),
-    I("aud_after", "After Want or Pass", "choice", "next", "", [["next", "Next track"], ["stay", "Stay"]]),
     I("aud_maybe", "Show a Maybe button", "bool", false, "Holds a track without Want or Pass."),
     I("arrivals_review_order", "To review order", "choice", "newest", "", [["newest", "Newest first"], ["position", "Chart position"], ["chart", "By chart"]]),
     I("aud_swipe", "Swipe on phone", "choice", "right-want", "This device only.", [["right-want", "Right = Want"], ["right-pass", "Right = Pass"]], true),
