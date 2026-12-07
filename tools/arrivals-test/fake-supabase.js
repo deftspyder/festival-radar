@@ -5,6 +5,7 @@
   const DB = window.__DB = window.__DB || {
     ar_charts: [{ slug: "top-100", name: "Top 100 (all genres)", sort: 0, updated_at: new Date(Date.now() - 3 * 36e5).toISOString() },
                 { slug: "tech-house", name: "Tech House", sort: 2, updated_at: new Date(Date.now() - 5 * 36e5).toISOString() },
+                { slug: "tech-house-hype", name: "Tech House (Hype)", sort: 3, updated_at: null },
                 { slug: "techno", name: "Techno", sort: 4, updated_at: null }],
     ar_tracks: [], ar_entries: [], ar_subs: [{ user_id: ME, chart: "top-100" }], ar_prefs: [], ar_reviews: [],
     me: { allowed: true, admin: false, invited: true, sharing_on: true, max_charts: 10 },
