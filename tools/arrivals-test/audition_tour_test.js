@@ -31,7 +31,10 @@ function wav(secs = 20, rate = 8000) {
   await p.mouse.click(box.x + box.width * 0.5, box.y + box.height / 2); await p.waitForTimeout(400);
   ok((await p.textContent('#clip')).trim() === 'FULL', 'tapping the waveform in Tour switches to FULL');
   await p.click('#clip'); await p.waitForTimeout(300); await p.click('#next'); await p.waitForTimeout(600);
-  ok(/playing in full/i.test(await p.textContent('#modelbl')), 'a track without sections plays in full: ' + await p.textContent('#modelbl'));
+  ok(/Finding sections, playing in full/i.test(await p.textContent('#modelbl')), 'a track not analyzed yet says so and plays in full: ' + await p.textContent('#modelbl'));
+  await p.evaluate(() => { const t = window.__DB.ar_tracks.find(x => x.id === row().track_id); t.sections = [{ label: "build", start_ms: 0, end_ms: 14000 }, { label: "drop", start_ms: 14000, end_ms: 20000 }]; });
+  await p.waitForTimeout(3800);
+  ok(/Opening \+ \d+ section change/.test(await p.textContent('#modelbl')), 'sections arriving later start the Tour: ' + await p.textContent('#modelbl'));
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   await b.close(); srv.kill();
 })();

@@ -14,7 +14,7 @@
 /* Arrivals beta on Festival Radar: Audition, ported from Tower Control's helper/ui/arrivals-audition.html.
    Data comes from Supabase through arrivals/data.js (AR.api answers the PC page's routes). Beta members play
    Beatport's own preview (never anyone's files: no Owned, no Mornye here).
-   Audition: To review one track at a time, made for the phone. Plays the Beatport preview, then Want, Pass or Maybe. The screen NEVER scrolls: a fixed grid that fits 360 x 640 and up;
+   Audition: To review one track at a time, made for the phone. Plays the Beatport preview, then Want or Pass. The screen NEVER scrolls: a fixed grid that fits 360 x 640 and up;
    long names are cut, never wrapped past two lines. The settings sheet (gear) may scroll. Settings are
    the member's own (ar_prefs); swipe direction and vibration are per device. */
 :root {
@@ -40,7 +40,7 @@ header .back svg { width: 26px; height: 26px }
 header .back:active { background: var(--raised) }
 header h1 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
-/* Voice (Bill, 6 Dec): the mic button, beside loop and AUTO, listens for "want", "pass", "maybe" and a few more; teal while listening */
+/* Voice (Bill, 6 Dec): the mic button, beside loop and AUTO, listens for "want", "pass" and a few more; teal while listening */
 .mic { color: var(--muted); position: relative }
 .mic[aria-pressed="true"] { color: var(--up); background: rgba(63,224,197,.12) }
 .mic[aria-pressed="true"]::after { content: ""; position: absolute; top: 5px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--up); animation: micpulse 1.4s ease-in-out infinite }
@@ -63,7 +63,6 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .chips .sp { flex: 1 }
 .mv.new { color: var(--new) } .mv.up { color: var(--up) } .mv.down { color: var(--muted) } .mv.back { color: var(--back) }
 .chip.own { border-color: var(--up); color: var(--up); flex: none } .chip.other { border-color: var(--back); color: var(--back); flex: none }
-.chip.maybe { border-color: var(--back); color: var(--back); flex: none }
 /* Title block and waveform share the free space evenly: the waveform sits halfway between the title and the tiles (Bill, 6 Dec) */
 .mid { min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; text-align: center; gap: 8px; overflow: hidden }
 .txt { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; overflow: hidden }
@@ -150,11 +149,9 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
   .transport .loop { width: 34px } .auto { padding: 0 7px; font-size: 11px } }
 
 .decide { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; padding-top: 8px }
-.decide.three { grid-template-columns: 1fr 72px 1fr }
 .decide button { border-radius: 14px; font: 700 20px var(--skin-label, "Barlow Condensed", sans-serif); letter-spacing: .08em; text-transform: uppercase }
 .decide .pass { background: var(--raised2); border: 1px solid var(--line2) }
 .decide .want { background: var(--new); color: #0c0c0d }
-.decide .maybe { border: 1px solid var(--back); color: var(--back); font-size: 15px }
 .decide button:disabled { opacity: .35 }
 .decide button:active { transform: scale(.98) }
 
@@ -163,15 +160,15 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
   padding: 10px 22px; border: 4px solid; border-radius: 12px; font: 800 clamp(34px, 11vw, 52px)/1 var(--skin-label, "Barlow Condensed", sans-serif);
   letter-spacing: .08em; background: rgba(12,12,13,.72); transition: transform .16s ease-out, opacity .16s; pointer-events: none; white-space: nowrap }
 .stamp.on { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(1) }
-.stamp.want { color: var(--new); border-color: var(--new) } .stamp.pass { color: #c9ced4; border-color: #c9ced4 } .stamp.maybe { color: var(--back); border-color: var(--back) }
+.stamp.want { color: var(--new); border-color: var(--new) } .stamp.pass { color: #c9ced4; border-color: #c9ced4 }
 @media (prefers-reduced-motion: reduce) { .stamp { transition: none } }
 .decide button.hit { outline: 3px solid #fff; outline-offset: 2px }
 .picked { position: fixed; left: 50%; transform: translateX(-50%); top: calc(4px + env(safe-area-inset-top)); z-index: 15; width: min(488px, calc(100vw - 24px));
   display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 8px 8px 16px; border-radius: 14px; overflow: hidden;
   background: #2a2c30; border: 2px solid var(--line2); box-shadow: 0 10px 30px rgba(0,0,0,.6); font-size: 15px }
-.picked.want { background: #3a1830; border-color: var(--new) } .picked.pass { background: #2a2c30; border-color: #c9ced4 } .picked.maybe { background: #3a2c14; border-color: var(--back) }
+.picked.want { background: #3a1830; border-color: var(--new) } .picked.pass { background: #2a2c30; border-color: #c9ced4 }
 .picked .v { font: 800 18px var(--skin-label, "Barlow Condensed", sans-serif); letter-spacing: .08em; flex: none }
-.picked .v.want { color: var(--new) } .picked .v.pass { color: #e9eaec } .picked .v.maybe { color: var(--back) }
+.picked .v.want { color: var(--new) } .picked .v.pass { color: #e9eaec }
 .picked .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff }
 .picked button { flex: none; height: 44px; padding: 0 18px; border-radius: 10px; background: #fff; color: #0c0c0d; font: 800 17px var(--skin-label, "Barlow Condensed", sans-serif); letter-spacing: .1em; display: inline-flex; align-items: center; gap: 6px }
 .picked button:active { transform: scale(.97) }
@@ -217,7 +214,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
   </div>
 
   <div class="transport">
-    <div class="side"><button type="button" class="auto" id="mode" aria-pressed="true" data-mode="auto" aria-label="At the end of the clip: autoplay the next track. Tap for loop, then off" title="End of clip: AUTO plays the next track, LOOP plays this one again, OFF stops">AUTO</button><button type="button" class="loop mic" id="mic" aria-pressed="false" aria-label="Voice: say want, pass or maybe" title="Voice: say want, pass, maybe, undo, next, back, play or stop">
+    <div class="side"><button type="button" class="auto" id="mode" aria-pressed="true" data-mode="auto" aria-label="At the end of the clip: autoplay the next track. Tap for loop, then off" title="End of clip: AUTO plays the next track, LOOP plays this one again, OFF stops">AUTO</button><button type="button" class="loop mic" id="mic" aria-pressed="false" aria-label="Voice: say want or pass" title="Voice: say want, pass, undo, next, back, play or stop">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
     </button></div>
     <button type="button" class="play" id="play" aria-label="Play">
@@ -232,7 +229,6 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 
   <div class="decide" id="decide">
     <button type="button" class="pass" data-v="pass">Pass</button>
-    <button type="button" class="maybe hidden" data-v="maybe">Maybe</button>
     <button type="button" class="want" data-v="want">Want</button>
   </div>
 </div>
@@ -262,7 +258,7 @@ const api = (path, body) => AR.api(path, body);   // Supabase, through arrivals/
 // The Audition & Playback settings, plus the few others the sheet shows (keys and choices from arrivals_settings.py)
 let schema = [], S = {};
 const CLIP = Object.assign(document.createElement("button"), { type: "button", className: "clip", id: "clip", textContent: "FULL", title: "Tap for Full, Tour, 30 s or 60 s" });
-const SHEET = ["aud_clip", "aud_start", "aud_loop", "aud_autoplay", "aud_after", "aud_maybe", "arrivals_review_order", "aud_swipe", "aud_vibrate"];
+const SHEET = ["aud_clip", "aud_start", "aud_loop", "aud_autoplay", "arrivals_review_order", "aud_swipe", "aud_vibrate"];
 const val = k => { const it = schema.find(i => i.key === k); return it ? (it.device ? dev.get(k, it.default) : (k in S ? S[k] : it.default)) : S[k]; };
 
 let queue = [], idx = 0, trail = [];   // trail: where Previous goes back to
@@ -283,22 +279,18 @@ async function load() {
     schema = d.categories.flatMap(c => c.items).filter(i => SHEET.includes(i.key));
     S = st; queue = q.tracks || []; idx = 0;
   } catch (e) { $("card").innerHTML = `<div class="done"><h2>Couldn't load</h2>Check your connection and reload.</div>`; return; }
-  $("decide").classList.toggle("three", !!val("aud_maybe"));
-  document.querySelector('[data-v="maybe"]').classList.toggle("hidden", !val("aud_maybe"));
   modeLabel();
   clipLabel();
   show(false);
 }
 
-// the end of the list: says plainly whether anything is left (skipped tracks, or Maybes still to decide)
+// the end of the list: says plainly whether anything is left (skipped tracks)
 function doneHtml() {
-  const maybes = queue.filter(r => r.review === "maybe").length, open = queue.length - maybes;
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   const tick = `<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>`;
   const back = `<a class="go" href="./">Return to Arrivals</a>`;
   if (!queue.length) return `<div class="done">${tick}<h2>You're all caught up!</h2><p>You've reviewed every track in To review. New tracks arrive with the next chart refresh.</p>${back}</div>`;
-  if (!open) return `<div class="done">${tick}<h2>You're all caught up!</h2><p>No new tracks left. ${n(maybes, "track you marked Maybe is", "tracks you marked Maybe are")} still waiting for a decision.</p>${back}<button type="button" class="again" id="again">Review ${maybes === 1 ? "the Maybe" : "Maybes"}</button></div>`;
-  return `<div class="done"><h2>End of the list</h2><p>${n(open, "track you skipped is", "tracks you skipped are")} still to review${maybes ? `, plus ${n(maybes, "Maybe", "Maybes")}` : ""}.</p>${back}<button type="button" class="again" id="again">Go through them again</button></div>`;
+  return `<div class="done"><h2>End of the list</h2><p>${n(queue.length, "track you skipped is", "tracks you skipped are")} still to review.</p>${back}<button type="button" class="again" id="again">Go through them again</button></div>`;
 }
 
 function source(r) {
@@ -326,7 +318,7 @@ function show(autostart) {
   $("card").style.setProperty("--art", r.art_url ? `url("${encodeURI(r.art_url)}")` : "none");
   CLIP.remove();                                   // the FULL / TOUR button lives in the card, above the waveform
   $("card").innerHTML = `
-    <div class="chips"><span class="chip pos">#${esc(r.position)}</span><span class="chip mv ${moveCls(r.movement)}">${esc(moveTxt(r.movement))}</span><span class="sp"></span>${own}${r.review === "maybe" ? '<span class="chip maybe">MAYBE</span>' : ""}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
+    <div class="chips"><span class="chip pos">#${esc(r.position)}</span><span class="chip mv ${moveCls(r.movement)}">${esc(moveTxt(r.movement))}</span><span class="sp"></span>${own}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
     <div class="mid"><div class="txt"><div class="title">${esc(r.title)}</div><div class="mix">${esc(r.mix)}</div><div class="artists">${esc(r.artists)}</div></div><div class="wbox"><div class="modebar"><span class="modelbl" id="modelbl" aria-live="polite"></span><span id="lanes"></span></div>${waveHtml(r)}</div></div>
     <div class="foot"><div class="meta"><span><b>BPM</b>${esc(r.bpm || "-")}</span><span><b>KEY</b>${esc(r.camelot || r.key || "-")}</span><span><b>LENGTH</b>${esc(r.length || "-")}</span></div>
     <div class="label">${esc(r.label)}${r.release_date ? " · " + esc(r.release_date) : ""}${AR.buyUrl(r) ? ` · <a href="${esc(AR.buyUrl(r))}" target="_blank" rel="noopener">Buy on Beatport</a>` : ""}</div>
@@ -433,7 +425,7 @@ function go(step, autostart) {
 }
 function back() { if (!trail.length) return; idx = trail.pop(); show(playing); }
 
-const DONE = { want: "WANTED", pass: "PASSED", maybe: "MAYBE" };
+const DONE = { want: "WANTED", pass: "PASSED" };
 let busyPick = false, last = null, pickedT = null;
 async function decide(v) {
   const r = row(); if (!r || busyPick) return;
@@ -447,16 +439,14 @@ async function decide(v) {
   try { await api("/api/tower/arrivals/review", { track_id: r.track_id, verdict: v, chart: r.chart }); }
   catch (e) { stamp.remove(); card.querySelector(".note").textContent = "Couldn't save that. Check your connection."; busyPick = false; return; }
   const keepPlaying = playing || !!val("aud_autoplay"), at = idx;
-  last = { r, v, at, prev: r.review };
+  last = { r, v, at };
   showPicked(v, r);
   setTimeout(() => {
-    card.classList.add(v === "want" ? (swipeWantRight() ? "gone-r" : "gone-l") : v === "pass" ? (swipeWantRight() ? "gone-l" : "gone-r") : "gone-r");
+    card.classList.add(v === "want" ? (swipeWantRight() ? "gone-r" : "gone-l") : (swipeWantRight() ? "gone-l" : "gone-r"));
     setTimeout(() => {
-      if (v === "maybe") { r.review = "maybe"; trail.push(idx); idx++; }   // a Maybe stays in the list; move on to the next track
-      else { queue.splice(idx, 1); trail = trail.filter(i => i < idx); }
+      queue.splice(idx, 1); trail = trail.filter(i => i < idx);
       busyPick = false;
-      if (val("aud_after") === "stay" && v !== "maybe") { idx = Math.min(idx, queue.length); show(false); }
-      else show(keepPlaying);
+      show(keepPlaying);                   // a pick always moves on ("After Want or Pass" removed, Bill 7 Dec)
     }, 170);
   }, 420);
 }
@@ -470,10 +460,9 @@ function showPicked(v, r) {
 $("undo").onclick = async () => {
   const u = last; if (!u || busyPick) return;
   last = null; clearTimeout(pickedT); $("picked").classList.add("hidden");
-  try { await api("/api/tower/arrivals/review", { track_id: u.r.track_id, verdict: u.prev === "maybe" && u.v !== "maybe" ? "maybe" : null, chart: u.r.chart }); }
+  try { await api("/api/tower/arrivals/review", { track_id: u.r.track_id, verdict: null, chart: u.r.chart }); }
   catch (e) { return; }
   const i = queue.indexOf(u.r); if (i >= 0) queue.splice(i, 1);
-  if (u.prev) u.r.review = u.prev; else delete u.r.review;
   queue.splice(Math.min(u.at, queue.length), 0, u.r);
   idx = Math.min(u.at, queue.length - 1); show(playing);
 };
@@ -566,12 +555,12 @@ $("card").addEventListener("click", e => {
   }
   if (p.paused) $("play").click();
 });
-// ---- Voice: say "want", "pass" or "maybe" with earbuds in (Bill, 6 Dec). Uses the browser's own speech recognition
+// ---- Voice: say "want" or "pass" with earbuds in (Bill, 6 Dec). Uses the browser's own speech recognition
 // (Chrome sends audio to Google's speech service; Safari uses Apple's). Needs a secure address (https, or localhost on
 // the PC). The screen stays awake while it listens, because phones stop the microphone when the screen locks.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 // Short words get misheard, so each command takes its common sound-alikes. "pause" isn't a command: it's too close to "pass".
-const VOICE = [[/\b(want|wanted|wants|wanna|won'?t)\b/, "want"], [/\b(pass|passed|past|path|pas|bass)\b/, "pass"], [/\bmaybe\b/, "maybe"], [/\bundo\b/, "undo"],
+const VOICE = [[/\b(want|wanted|wants|wanna|won'?t)\b/, "want"], [/\b(pass|passed|past|path|pas|bass)\b/, "pass"], [/\bundo\b/, "undo"],
                [/\bnext\b/, "next"], [/\b(back|previous)\b/, "back"], [/\bstop\b/, "pause"], [/\b(play|resume)\b/, "play"]];
 let voiceOn = false, rec = null, wake = null, heardT = null;
 const voiceWhyNot = () => !SR ? "This browser can't listen for voice. Try Chrome or Safari."
@@ -592,9 +581,8 @@ function chime(up) {          // a quiet tone so you know it heard you without l
 function voiceCommand(text) {
   const t = String(text).toLowerCase(), hit = VOICE.find(([re]) => re.test(t)); if (!hit) return;
   const c = hit[1];
-  if (c === "maybe" && !val("aud_maybe")) return;
   heard(c.toUpperCase()); chime(c !== "pass");
-  if (c === "want" || c === "pass" || c === "maybe") decide(c);
+  if (c === "want" || c === "pass") decide(c);
   else if (c === "undo") { if (!$("picked").classList.contains("hidden")) $("undo").click(); }
   else if (c === "next") $("next").click();
   else if (c === "back") back();
@@ -639,14 +627,13 @@ $("mic").onclick = () => {
   voiceOn = true; $("mic").setAttribute("aria-pressed", "true"); heard("SAY WANT OR PASS"); keepAwake(true); listen();
 };
 
-// Keyboard: Left = Pass, Right = Want (Down = Maybe), Space = play, Up = back
+// Keyboard: Left = Pass, Right = Want, Space = play, Up = back
 document.addEventListener("keydown", e => {
   if (!$("sheet").classList.contains("hidden")) { if (e.key === "Escape") closeSheet(); return; }
   if (e.target.closest && e.target.closest("input, textarea")) return;
   if (e.key === " ") { e.preventDefault(); $("play").click(); }
   else if (e.key === "ArrowRight") { e.preventDefault(); decide("want"); }
   else if (e.key === "ArrowLeft") { e.preventDefault(); decide("pass"); }
-  else if (e.key === "ArrowDown" && val("aud_maybe")) { e.preventDefault(); decide("maybe"); }
   else if (e.key === "ArrowUp") { e.preventDefault(); back(); }
 });
 
@@ -819,7 +806,6 @@ $("shBody").addEventListener("click", async e => {
     try { const out = await api("/api/settings", { [k]: v }); S = out; } catch (err) {}
   }
   $("shBody").innerHTML = sheetHtml();
-  if (k === "aud_maybe") { $("decide").classList.toggle("three", !!v); document.querySelector('[data-v="maybe"]').classList.toggle("hidden", !v); }
   if (k === "aud_autoplay" || k === "aud_loop") modeLabel();
   if (k === "aud_start" && !segs && !free) { normalBounds(); applyPreset(false); }
   if (k === "aud_clip") { free = false; modeChanged(); }

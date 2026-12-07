@@ -15,13 +15,11 @@
   // Audition & Playback and Review settings members can change (keys and choices as in Tower Control's Arrivals Settings)
   const I = (key, label, kind, def, hint, choices, device) => ({ key, label, kind, default: def, hint: hint || "", choices: choices || [], device: !!device });
   const SCHEMA = [
-    I("aud_clip", "Clip length", "choice", "full", "Also the FULL / TOUR / 30s / 60s button on the Audition screen. Tour plays the opening, then a few seconds around each section change (a track without sections plays in full).",
+    I("aud_clip", "Clip playback", "choice", "full", "Also the FULL / TOUR / 30s / 60s button on the Audition screen. Tour plays the opening, then a few seconds around each section change (a track without sections plays in full).",
       [["full", "Whole preview"], ["tour", "Tour"], ["30", "30 s"], ["60", "60 s"]]),
-    I("aud_start", "Start at", "choice", "0", "", [["0", "Start of preview"], ["15", "Skip 15 s"]]),
+    I("aud_start", "Clip start", "choice", "0", "", [["0", "Start of preview"], ["15", "Skip 15 s"]]),
     I("aud_loop", "Loop each track until I decide", "bool", false, "At the end of the clip it plays again. Used when Autoplay is off. The AUTO / LOOP / OFF button on the Audition screen sets both."),
     I("aud_autoplay", "Autoplay next track", "bool", true, "At the end of the clip the next track plays. The AUTO / LOOP / OFF button on the Audition screen sets both."),
-    I("aud_after", "After Want or Pass", "choice", "next", "", [["next", "Next track"], ["stay", "Stay"]]),
-    I("aud_maybe", "Show a Maybe button", "bool", false, "Holds a track without Want or Pass."),
     I("arrivals_review_order", "To review order", "choice", "newest", "", [["newest", "Newest first"], ["position", "Chart position"], ["chart", "By chart"]]),
     I("aud_swipe", "Swipe on phone", "choice", "right-want", "This device only.", [["right-want", "Right = Want"], ["right-pass", "Right = Pass"]], true),
     I("aud_vibrate", "Vibrate on a decision", "bool", true, "This device only.", null, true),
@@ -70,7 +68,8 @@
       sb.from("ar_prefs").select("prefs").maybeSingle(),
     ]);
     st.charts = charts; st.subs = subs.map(s => s.chart);
-    st.reviews = new Map(reviews.map(r => [r.track_id, r]));
+    // Maybe was removed (Bill, 7 Dec 2026): an old Maybe counts as not marked, so the track is back in To review
+    st.reviews = new Map(reviews.filter(r => r.verdict === "want" || r.verdict === "pass").map(r => [r.track_id, r]));
     st.prefs = (prefs && prefs.data && prefs.data.prefs) || {};
     await loadEntries();
   }
@@ -95,19 +94,19 @@
   }
   // To review: every track on a followed chart not yet marked Want or Pass (a newly followed chart: all of it)
   function queue() {
-    const out = [], held = [];
+    const out = [];
     best().forEach((e, id) => {
       const t = st.tracks.get(id); if (!t) return;
       const v = (st.reviews.get(id) || {}).verdict;
       if (v === "want" || v === "pass") return;
-      (v === "maybe" ? held : out).push(rowOf(t, e));
+      out.push(rowOf(t, e));
     });
     const order = pref("arrivals_review_order");
     const byPos = (a, b) => a.position - b.position;
     if (order === "position") out.sort(byPos);
     else if (order === "chart") out.sort((a, b) => (a.chart !== "top-100") - (b.chart !== "top-100") || a.chart_name.localeCompare(b.chart_name) || byPos(a, b));
     else out.sort((a, b) => String(b.first_seen || "").localeCompare(String(a.first_seen || "")) || byPos(a, b));
-    return out.concat(held.sort(byPos));
+    return out;
   }
   // Wanted: still-wanted first (newest first), then the ones marked acquired. Each shows the chart it was picked on.
   function wanted() {
@@ -192,8 +191,21 @@
     const out = segs.filter(s => s[1] - s[0] >= MIN_PART);
     return changes ? { ok: true, segments: out, why: "", changes } : { ok: false, segments: [], why: "No section changes found", changes: 0 };
   }
+  // Sections not made yet (null): Tower Control is still analyzing this preview. Look again now and then
+  // (at most every 20 s per track), so Tour starts as soon as they arrive. [] = analyzed, no clear sections.
+  const lastLook = new Map();
+  async function freshSections(id) {
+    const t = st.tracks.get(Number(id));
+    if (!t || t.sections != null || Date.now() - (lastLook.get(t.id) || 0) < 20000) return;
+    lastLook.set(t.id, Date.now());
+    try {
+      const { data } = await sb.from("ar_tracks").select("sections").eq("id", t.id).maybeSingle();
+      if (data && data.sections != null) t.sections = data.sections;
+    } catch (e) {}
+  }
   function sectionsView(id) {
     const t = st.tracks.get(Number(id)), raw = t && t.sections;
+    if (t && raw == null) return { track_id: Number(id), source: "preview", state: "waiting", sections: [], plans: { tour: tour([], 0) } };
     const list = Array.isArray(raw) ? raw : raw && Array.isArray(raw.sections) ? raw.sections : [];
     const secs = list.filter(s => s && s.end_ms > s.start_ms).sort((a, b) => a.start_ms - b.start_ms)
       .map(s => ({ label: s.label, start_s: s.start_ms / 1000, end_s: s.end_ms / 1000, conf: s.confidence }));
@@ -215,7 +227,7 @@
       return { left: queue().length };
     }
     if (path === "/api/tower/arrivals/sections/prefetch") return { ok: true };       // the PC analyzes; nothing to ask for here
-    if (path.startsWith("/api/tower/arrivals/sections/")) return sectionsView(path.split("/").pop().split("?")[0]);
+    if (path.startsWith("/api/tower/arrivals/sections/")) { const id = path.split("/").pop().split("?")[0]; await freshSections(id); return sectionsView(id); }
     throw new Error("unknown route " + path);
   }
 
