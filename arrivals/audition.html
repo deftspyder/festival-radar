@@ -59,9 +59,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .chips { display: flex; gap: 8px; align-items: center; min-width: 0; flex-wrap: nowrap; overflow: hidden }
 .chip { height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line2); font-size: 12px; font-weight: 600; color: #c9ced4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0 }
 .chip.pos { font: 700 18px var(--skin-label, "Barlow Condensed", sans-serif); border: 0; padding: 0; color: #fff; flex: none }
-.chip.mv { border: 0; padding: 0; font: 700 15px var(--skin-label, "Barlow Condensed", sans-serif); flex: none }
 .chips .sp { flex: 1 }
-.mv.new { color: var(--new) } .mv.up { color: var(--up) } .mv.down { color: var(--muted) } .mv.back { color: var(--back) }
 .chip.own { border-color: var(--up); color: var(--up); flex: none } .chip.other { border-color: var(--back); color: var(--back); flex: none }
 /* Title block and waveform share the free space evenly: the waveform sits halfway between the title and the tiles (Bill, 6 Dec) */
 .mid { min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; text-align: center; gap: 8px; overflow: hidden }
@@ -267,8 +265,6 @@ let cur = 0, playing = false, clipEnd = null, clipStart = 0, fadeTimer = null, w
 const player = () => players[cur];
 
 function fmt(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
-function moveCls(m) { return m === "NEW" ? "new" : m === "RE-ENTRY" ? "back" : m && m.startsWith("+") ? "up" : "down"; }
-function moveTxt(m) { return m === "RE-ENTRY" ? "BACK" : m && m.startsWith("+") ? "▲ " + m.slice(1) : m && m.startsWith("-") ? "▼ " + m.slice(1) : (m || ""); }
 const row = () => queue[idx];
 
 async function load() {
@@ -318,7 +314,7 @@ function show(autostart) {
   $("card").style.setProperty("--art", r.art_url ? `url("${encodeURI(r.art_url)}")` : "none");
   CLIP.remove();                                   // the FULL / TOUR button lives in the card, above the waveform
   $("card").innerHTML = `
-    <div class="chips"><span class="chip pos">#${esc(r.position)}</span><span class="chip mv ${moveCls(r.movement)}">${esc(moveTxt(r.movement))}</span><span class="sp"></span>${own}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
+    <div class="chips"><span class="chip pos">#${esc(r.position)}</span><span class="sp"></span>${own}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
     <div class="mid"><div class="txt"><div class="title">${esc(r.title)}</div><div class="mix">${esc(r.mix)}</div><div class="artists">${esc(r.artists)}</div></div><div class="wbox"><div class="modebar"><span class="modelbl" id="modelbl" aria-live="polite"></span><span id="lanes"></span></div>${waveHtml(r)}</div></div>
     <div class="foot"><div class="meta"><span><b>BPM</b>${esc(r.bpm || "-")}</span><span><b>KEY</b>${esc(r.camelot || r.key || "-")}</span><span><b>LENGTH</b>${esc(r.length || "-")}</span></div>
     <div class="label">${esc(r.label)}${r.release_date ? " · " + esc(r.release_date) : ""}${AR.buyUrl(r) ? ` · <a href="${esc(AR.buyUrl(r))}" target="_blank" rel="noopener">Buy on Beatport</a>` : ""}</div>

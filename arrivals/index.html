@@ -56,8 +56,6 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 .list { display: grid; gap: 8px }
 .trk { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line) }
 .pos { text-align: center; font: 700 22px/1 var(--display) }
-.pos .mv { display: block; font-size: 13px; margin-top: 3px; color: var(--muted) }
-.mv.new { color: var(--new) !important } .mv.up { color: var(--up) !important } .mv.back { color: var(--back) !important }
 .t { min-width: 0 }
 .t .ti { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .t .ti span { font-weight: 400; color: var(--muted) }
@@ -131,8 +129,6 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let tab = (location.hash.slice(1) || "review"), view = null, playingId = null;   // view: a chart slug open under Charts
 function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
-function moveCls(m) { return m === "NEW" ? "new" : m === "RE-ENTRY" ? "back" : m && m.startsWith("+") ? "up" : ""; }
-function moveTxt(m) { return m === "RE-ENTRY" ? "BACK" : m && m.startsWith("+") ? "▲" + m.slice(1) : m && m.startsWith("-") ? "▼" + m.slice(1) : (m || ""); }
 function when(ts) { if (!ts) return "not read yet"; const h = (Date.now() - new Date(ts)) / 36e5; return h < 1 ? "updated just now" : h < 36 ? `updated ${Math.round(h)} h ago` : `updated ${new Date(ts).toLocaleDateString()}`; }
 
 function trk(r, mode) {
@@ -142,7 +138,7 @@ function trk(r, mode) {
     ? `<button type="button" class="got${r.acquired_at ? " on" : ""}" data-act="got" data-id="${r.track_id}" aria-pressed="${!!r.acquired_at}" title="${r.acquired_at ? "Acquired. Tap to mark it still wanted" : "Mark as acquired (bought or got it)"}">${r.acquired_at ? "Got ✓" : "Got it"}</button><button type="button" data-act="clear" data-id="${r.track_id}" title="Take it off Wanted">Remove</button>`
     : `<button type="button" class="pass${v === "pass" ? " on" : ""}" data-act="pass" data-id="${r.track_id}" data-chart="${esc(r.chart)}">Pass</button>`
       + `<button type="button" class="want${v === "want" ? " on" : ""}" data-act="want" data-id="${r.track_id}" data-chart="${esc(r.chart)}">Want</button>`;
-  return `<div class="trk${mode === "wanted" && r.acquired_at ? " acq" : ""}"><div class="pos">${r.position ? "#" + esc(r.position) : "–"}<span class="mv ${moveCls(r.movement)}">${esc(moveTxt(r.movement))}</span></div>
+  return `<div class="trk${mode === "wanted" && r.acquired_at ? " acq" : ""}"><div class="pos">${r.position ? "#" + esc(r.position) : "–"}</div>
     <div class="t"><div class="ti">${esc(r.title)} <span>${esc(r.mix)}</span></div><div class="ar">${esc(r.artists)}</div><div class="me">${esc(meta)}${mode === "chart" && v ? ` <span class="tag ${v}">${v.toUpperCase()}</span>` : ""}</div></div>
     <div class="acts">${r.preview_url ? `<button type="button" class="play" data-act="play" data-id="${r.track_id}" aria-pressed="${playingId === r.track_id}" aria-label="Play preview">${playingId === r.track_id ? "■" : "▶"}</button>` : ""}
       ${buy ? `<a href="${esc(buy)}" target="_blank" rel="noopener" title="Buy on Beatport">Buy</a>` : ""}${decide}</div></div>`;
