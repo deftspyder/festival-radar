@@ -127,13 +127,17 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .wave .seg { position: absolute; top: 0; bottom: 6px; min-width: 3px; border: 0; border-radius: 0; outline: 0; padding: 0; background: color-mix(in srgb, var(--c, var(--m-full)) 10%, transparent); pointer-events: none }
 .wave .seg.now { background: color-mix(in srgb, var(--c, var(--m-full)) 24%, transparent) }
 
-.transport { display: grid; grid-template-columns: minmax(max-content, 1fr) 88px 1fr; align-items: center; column-gap: 6px }
+.transport { display: grid; grid-template-columns: 1fr 88px 1fr; align-items: center; column-gap: 6px }
 .transport .play { width: 88px; height: 88px; border-radius: 14px; background: var(--ink); color: #0c0c0d; display: inline-flex; align-items: center; justify-content: center }
 .transport .play:disabled { opacity: .35 }
 .transport .side { display: flex; align-items: center; gap: 4px }
 .transport .side.r { justify-content: flex-end }
 .auto { height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line2); font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap }
 .auto[aria-pressed="true"] { border-color: var(--up); color: var(--up) }
+/* One button for what happens at the end of a clip (Bill, 7 Dec: loop + AUTOPLAY pushed Play off centre):
+   AUTO (next track), LOOP (this track again), OFF (stop). Tap cycles; default AUTO. */
+#mode { width: 62px; padding: 0; text-align: center; flex: none; font-variant-numeric: tabular-nums }
+#mode[data-mode="loop"] { background: rgba(63,224,197,.10) }
 /* Loop: the track starts again at the end of its clip, until you decide (Bill, 6 Dec: it moved on while he listened) */
 .loop { width: 40px; height: 36px; border-radius: 999px; border: 1px solid var(--line2); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; flex: none }
 .loop[aria-pressed="true"] { border-color: var(--up); color: var(--up); background: rgba(63,224,197,.10) }
@@ -142,7 +146,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
    opening + each section change (Bill, 6 Dec); amber when this track can't tour yet and plays in full. */
 .clip { height: 28px; width: 52px; padding: 0; text-align: center; border-radius: 999px; border: 1.5px solid var(--c, var(--line2)); font-size: 12px; font-weight: 700; color: var(--c, #fff); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums }
 .clip.fallback { border-color: var(--back); color: var(--back) }
-@media (max-width: 400px) { .auto .long { display: none } .transport .side { gap: 3px } .transport .side.r .icon { width: 36px }
+@media (max-width: 400px) { .transport .side { gap: 3px } .transport .side.r .icon { width: 36px }
   .transport .loop { width: 34px } .auto { padding: 0 7px; font-size: 11px } }
 
 .decide { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; padding-top: 8px }
@@ -213,7 +217,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
   </div>
 
   <div class="transport">
-    <div class="side"><button type="button" class="loop" id="loop" aria-pressed="true" aria-label="Loop this track until I decide" title="Loop: play this track again until you pick"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></button><button type="button" class="auto" id="auto" aria-pressed="true" aria-label="Autoplay next track">AUTO<span class="long">PLAY</span></button><button type="button" class="loop mic" id="mic" aria-pressed="false" aria-label="Voice: say want, pass or maybe" title="Voice: say want, pass, maybe, undo, next, back, play or stop">
+    <div class="side"><button type="button" class="auto" id="mode" aria-pressed="true" data-mode="auto" aria-label="At the end of the clip: autoplay the next track. Tap for loop, then off" title="End of clip: AUTO plays the next track, LOOP plays this one again, OFF stops">AUTO</button><button type="button" class="loop mic" id="mic" aria-pressed="false" aria-label="Voice: say want, pass or maybe" title="Voice: say want, pass, maybe, undo, next, back, play or stop">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
     </button></div>
     <button type="button" class="play" id="play" aria-label="Play">
@@ -281,8 +285,7 @@ async function load() {
   } catch (e) { $("card").innerHTML = `<div class="done"><h2>Couldn't load</h2>Check your connection and reload.</div>`; return; }
   $("decide").classList.toggle("three", !!val("aud_maybe"));
   document.querySelector('[data-v="maybe"]').classList.toggle("hidden", !val("aud_maybe"));
-  $("auto").setAttribute("aria-pressed", !!val("aud_autoplay"));
-  $("loop").setAttribute("aria-pressed", !!val("aud_loop"));
+  modeLabel();
   clipLabel();
   show(false);
 }
@@ -411,14 +414,14 @@ function tick() {
 }
 function clipOver() {
   const p = player();
-  if (val("aud_loop") && row() && !p.paused) {          // Loop: start this track's clip (or preset) again
+  if (endMode() === "loop" && row() && !p.paused) {          // Loop: start this track's clip (or preset) again
     if (segs) { segIdx = 0; p.currentTime = segs[0][0]; }
     else p.currentTime = clipStart;
     p.play().catch(() => { playing = false; setIcon(); });
     return;
   }
   p.pause(); playing = false; setIcon();
-  if (val("aud_autoplay") && row()) go(1, true);
+  if (endMode() === "auto" && row()) go(1, true);
 }
 players.forEach(p => p.addEventListener("ended", () => { if (p === player()) clipOver(); }));
 players.forEach(p => p.addEventListener("error", () => { if (p === player() && p.getAttribute("src")) { $("card").querySelector(".note").textContent = "Couldn't play this one."; playing = false; setIcon(); } }));
@@ -515,13 +518,21 @@ function modeChanged() {          // FULL / TOUR / 30s / 60s changed: the new ch
   }
   applyPreset(true);
 }
-$("loop").onclick = async () => {
-  const on = !val("aud_loop"); $("loop").setAttribute("aria-pressed", on); S.aud_loop = on;
-  try { await api("/api/settings", { aud_loop: on }); } catch (e) {}
-};
-$("auto").onclick = async () => {
-  const on = !val("aud_autoplay"); $("auto").setAttribute("aria-pressed", on); S.aud_autoplay = on;
-  try { await api("/api/settings", { aud_autoplay: on }); } catch (e) {}
+// End of clip: AUTO (next track), LOOP (this one again) or OFF, kept in the aud_autoplay / aud_loop settings.
+// Both on (older settings) counts as AUTO.
+function endMode() { return val("aud_autoplay") ? "auto" : val("aud_loop") ? "loop" : "off"; }
+const MODE_LABEL = { auto: ["AUTO", "At the end of the clip: autoplay the next track. Tap for loop"],
+  loop: ["LOOP", "At the end of the clip: play this track again. Tap for off"],
+  off: ["OFF", "At the end of the clip: stop. Tap for autoplay"] };
+function modeLabel() {
+  const m = endMode(), b = $("mode");
+  b.textContent = MODE_LABEL[m][0]; b.dataset.mode = m; b.setAttribute("aria-label", MODE_LABEL[m][1]);
+  b.setAttribute("aria-pressed", m !== "off");
+}
+$("mode").onclick = async () => {
+  const m = { auto: "loop", loop: "off", off: "auto" }[endMode()];
+  S.aud_autoplay = m === "auto"; S.aud_loop = m === "loop"; modeLabel();
+  try { await api("/api/settings", { aud_autoplay: S.aud_autoplay, aud_loop: S.aud_loop }); } catch (e) {}
 };
 $("decide").addEventListener("click", e => { const b = e.target.closest("button"); if (b && !b.disabled) decide(b.dataset.v); });
 $("seek").addEventListener("click", e => {
@@ -809,8 +820,7 @@ $("shBody").addEventListener("click", async e => {
   }
   $("shBody").innerHTML = sheetHtml();
   if (k === "aud_maybe") { $("decide").classList.toggle("three", !!v); document.querySelector('[data-v="maybe"]').classList.toggle("hidden", !v); }
-  if (k === "aud_autoplay") $("auto").setAttribute("aria-pressed", !!v);
-  if (k === "aud_loop") $("loop").setAttribute("aria-pressed", !!v);
+  if (k === "aud_autoplay" || k === "aud_loop") modeLabel();
   if (k === "aud_start" && !segs && !free) { normalBounds(); applyPreset(false); }
   if (k === "aud_clip") { free = false; modeChanged(); }
   if (k === "arrivals_review_order") {   // the queue itself changes
