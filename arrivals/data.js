@@ -15,7 +15,7 @@
   // Audition & Playback and Review settings members can change (keys and choices as in Tower Control's Arrivals Settings)
   const I = (key, label, kind, def, hint, choices, device) => ({ key, label, kind, default: def, hint: hint || "", choices: choices || [], device: !!device });
   const SCHEMA = [
-    I("aud_clip", "Clip length", "choice", "full", "Also the FULL / TOUR / 30s / 60s button on the Audition screen. Tour plays the opening, then a few seconds around each section change (a track without sections plays in full).",
+    I("aud_clip", "Clip playback", "choice", "full", "Also the FULL / TOUR / 30s / 60s button on the Audition screen. Tour plays the opening, then a few seconds around each section change (a track without sections plays in full).",
       [["full", "Whole preview"], ["tour", "Tour"], ["30", "30 s"], ["60", "60 s"]]),
     I("aud_start", "Start at", "choice", "0", "", [["0", "Start of preview"], ["15", "Skip 15 s"]]),
     I("aud_loop", "Loop each track until I decide", "bool", false, "At the end of the clip it plays again. Used when Autoplay is off. The AUTO / LOOP / OFF button on the Audition screen sets both."),
