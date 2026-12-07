@@ -66,7 +66,7 @@
     const [charts, subs, reviews, prefs] = await Promise.all([
       all(() => sb.from("ar_charts").select("*").order("sort")),
       all(() => sb.from("ar_subs").select("chart,created_at")),
-      all(() => sb.from("ar_reviews").select("track_id,verdict,chart,decided_at")),
+      all(() => sb.from("ar_reviews").select("track_id,verdict,chart,decided_at,acquired_at")),
       sb.from("ar_prefs").select("prefs").maybeSingle(),
     ]);
     st.charts = charts; st.subs = subs.map(s => s.chart);
@@ -109,11 +109,28 @@
     else out.sort((a, b) => String(b.first_seen || "").localeCompare(String(a.first_seen || "")) || byPos(a, b));
     return out.concat(held.sort(byPos));
   }
+  // Wanted: still-wanted first (newest first), then the ones marked acquired. Each shows the chart it was picked on.
   function wanted() {
     const b = best();
     return [...st.reviews.values()].filter(r => r.verdict === "want")
-      .sort((x, y) => String(y.decided_at).localeCompare(String(x.decided_at)))
-      .map(r => st.tracks.get(r.track_id) && rowOf(st.tracks.get(r.track_id), b.get(r.track_id))).filter(Boolean);
+      .sort((x, y) => !!x.acquired_at - !!y.acquired_at || String(y.decided_at).localeCompare(String(x.decided_at)))
+      .map(r => {
+        const t = st.tracks.get(r.track_id); if (!t) return null;
+        const e = (r.chart && st.entries.find(x => x.chart === r.chart && x.track_id === r.track_id)) || b.get(r.track_id);
+        const row = rowOf(t, e);
+        if (r.chart) Object.assign(row, { chart: r.chart, chart_name: chartName(r.chart) });
+        if (r.chart && (!e || e.chart !== r.chart)) Object.assign(row, { position: "", movement: "OFF" });
+        row.acquired_at = r.acquired_at || null;
+        return row;
+      }).filter(Boolean);
+  }
+  async function setAcquired(trackId, on) {
+    const id = Number(trackId), r = st.reviews.get(id);
+    if (!r || r.verdict !== "want") return;
+    const acquired_at = on ? new Date().toISOString() : null;
+    const { error } = await sb.from("ar_reviews").update({ acquired_at }).eq("track_id", id);
+    if (error) throw new Error(error.message);
+    r.acquired_at = acquired_at;
   }
   function chart(slug) {
     return st.entries.filter(e => e.chart === slug).sort((a, b) => a.position - b.position)
@@ -124,9 +141,10 @@
     const id = Number(trackId);
     if (verdict) {
       const row = { user_id: st.me.user.id, track_id: id, verdict, chart: chartSlug || null, decided_at: new Date().toISOString() };
+      if (verdict !== "want") row.acquired_at = null;          // only a Want can be acquired
       const { error } = await sb.from("ar_reviews").upsert(row);
       if (error) throw new Error(error.message);
-      st.reviews.set(id, row);
+      st.reviews.set(id, Object.assign(row, { acquired_at: verdict === "want" ? ((st.reviews.get(id) || {}).acquired_at || null) : null }));
     } else {
       const { error } = await sb.from("ar_reviews").delete().eq("track_id", id);
       if (error) throw new Error(error.message);
@@ -206,7 +224,7 @@
     "key", "camelot", "genre", "release", "release_date", "length", "status", "url", "chart", "track_id", "isrc"];
   function csv(rows, name) {
     const cell = v => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const lines = [CSV_COLS.join(",")].concat(rows.map(r => CSV_COLS.map(c => cell(c === "status" ? (r.review || "") : r[c])).join(",")));
+    const lines = [CSV_COLS.join(",")].concat(rows.map(r => CSV_COLS.map(c => cell(c === "status" ? (r.acquired_at ? "acquired" : (r.review || "")) : r[c])).join(",")));
     const blob = new Blob(["﻿" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -216,5 +234,5 @@
   }
   const buyUrl = r => (typeof r.url === "string" && r.url.startsWith("https://www.beatport.com/") ? r.url : null);
 
-  window.AR = { sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
+  window.AR = { sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
 })();

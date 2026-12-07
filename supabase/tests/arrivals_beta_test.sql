@@ -192,6 +192,17 @@ select public.ar_set_live_testing('44444444-4444-4444-4444-444444444444', false)
 :as_olly
 select t_ok(not public.ar_allowed() and t_count('select * from public.ar_reviews') = 0, 'live testing revoked: locked out on the very next call');
 
+-- ---------------------------------------------------------------- Got it: a member marks their own Want acquired
+:as_bill
+select public.ar_set_live_testing('44444444-4444-4444-4444-444444444444', true);
+:as_olly
+update public.ar_reviews set acquired_at = now() where track_id = 900001;
+select t_ok(t_count('select * from public.ar_reviews where acquired_at is not null') = 1, 'a member can mark their own Want acquired');
+:as_ben
+select t_refused('update public.ar_reviews set acquired_at = now()', 'nobody else can mark it');
+:as_bill
+select public.ar_set_live_testing('44444444-4444-4444-4444-444444444444', false);
+
 -- ---------------------------------------------------------------- the PC only ever reads which charts are followed
 :as_pc
 select t_ok(t_count('select distinct chart from public.ar_subs') = 2, 'the PC can read the union of followed charts');
