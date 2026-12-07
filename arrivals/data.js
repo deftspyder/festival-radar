@@ -20,6 +20,7 @@
     I("aud_start", "Clip start", "choice", "0", "", [["0", "Start of preview"], ["15", "Skip 15 s"]]),
     I("aud_loop", "Loop each track until I decide", "bool", false, "At the end of the clip it plays again. Used when Autoplay is off. The AUTO / LOOP / OFF button on the Audition screen sets both."),
     I("aud_autoplay", "Autoplay next track", "bool", true, "At the end of the clip the next track plays. The AUTO / LOOP / OFF button on the Audition screen sets both."),
+    // set by the sort on the To review list (Audition follows it), not shown in the Audition sheet (Bill, 7 Dec 2026)
     I("arrivals_review_order", "To review order", "choice", "newest", "", [["newest", "Newest first"], ["position", "Chart position"], ["chart", "By chart"]]),
     I("aud_swipe", "Swipe on phone", "choice", "right-want", "This device only.", [["right-want", "Right = Want"], ["right-pass", "Right = Pass"]], true),
     I("aud_vibrate", "Vibrate on a decision", "bool", true, "This device only.", null, true),

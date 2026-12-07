@@ -52,11 +52,10 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 .banner { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--back); background: #2b2112; color: #ffd9a0; font-size: 14px }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 14px 0 8px }
 .bar .h { font: 700 18px var(--display); letter-spacing: .06em; text-transform: uppercase }
+.bar select { background: var(--panel, #15171a); border: 1px solid var(--line, #2a2d31); border-radius: 8px; padding: 6px 8px; font-size: 14px }
 .list { display: grid; gap: 8px }
 .trk { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line) }
 .pos { text-align: center; font: 700 22px/1 var(--display) }
-.pos .mv { display: block; font-size: 13px; margin-top: 3px; color: var(--muted) }
-.mv.new { color: var(--new) !important } .mv.up { color: var(--up) !important } .mv.back { color: var(--back) !important }
 .t { min-width: 0 }
 .t .ti { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .t .ti span { font-weight: 400; color: var(--muted) }
@@ -130,8 +129,6 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let tab = (location.hash.slice(1) || "review"), view = null, playingId = null;   // view: a chart slug open under Charts
 function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
-function moveCls(m) { return m === "NEW" ? "new" : m === "RE-ENTRY" ? "back" : m && m.startsWith("+") ? "up" : ""; }
-function moveTxt(m) { return m === "RE-ENTRY" ? "BACK" : m && m.startsWith("+") ? "▲" + m.slice(1) : m && m.startsWith("-") ? "▼" + m.slice(1) : (m || ""); }
 function when(ts) { if (!ts) return "not read yet"; const h = (Date.now() - new Date(ts)) / 36e5; return h < 1 ? "updated just now" : h < 36 ? `updated ${Math.round(h)} h ago` : `updated ${new Date(ts).toLocaleDateString()}`; }
 
 function trk(r, mode) {
@@ -141,7 +138,7 @@ function trk(r, mode) {
     ? `<button type="button" class="got${r.acquired_at ? " on" : ""}" data-act="got" data-id="${r.track_id}" aria-pressed="${!!r.acquired_at}" title="${r.acquired_at ? "Acquired. Tap to mark it still wanted" : "Mark as acquired (bought or got it)"}">${r.acquired_at ? "Got ✓" : "Got it"}</button><button type="button" data-act="clear" data-id="${r.track_id}" title="Take it off Wanted">Remove</button>`
     : `<button type="button" class="pass${v === "pass" ? " on" : ""}" data-act="pass" data-id="${r.track_id}" data-chart="${esc(r.chart)}">Pass</button>`
       + `<button type="button" class="want${v === "want" ? " on" : ""}" data-act="want" data-id="${r.track_id}" data-chart="${esc(r.chart)}">Want</button>`;
-  return `<div class="trk${mode === "wanted" && r.acquired_at ? " acq" : ""}"><div class="pos">${r.position ? "#" + esc(r.position) : "–"}<span class="mv ${moveCls(r.movement)}">${esc(moveTxt(r.movement))}</span></div>
+  return `<div class="trk${mode === "wanted" && r.acquired_at ? " acq" : ""}"><div class="pos">${r.position ? "#" + esc(r.position) : "–"}</div>
     <div class="t"><div class="ti">${esc(r.title)} <span>${esc(r.mix)}</span></div><div class="ar">${esc(r.artists)}</div><div class="me">${esc(meta)}${mode === "chart" && v ? ` <span class="tag ${v}">${v.toUpperCase()}</span>` : ""}</div></div>
     <div class="acts">${r.preview_url ? `<button type="button" class="play" data-act="play" data-id="${r.track_id}" aria-pressed="${playingId === r.track_id}" aria-label="Play preview">${playingId === r.track_id ? "■" : "▶"}</button>` : ""}
       ${buy ? `<a href="${esc(buy)}" target="_blank" rel="noopener" title="Buy on Beatport">Buy</a>` : ""}${decide}</div></div>`;
@@ -156,7 +153,8 @@ function render() {
   $("audBtn").hidden = !q.length; $("audBtn").textContent = `Audition (${q.length})`;
   let html = me.admin && !me.sharing_on ? `<div class="banner">Beta sharing is off: only admins can open Arrivals. Invited members get in once it's switched on in Festival Radar.</div>` : "";
   if (tab === "review") {
-    html += `<div class="bar"><span class="h">To review</span></div>`
+    const so = AR.pref("arrivals_review_order") || "newest";      // the sort; Audition plays in this order
+    html += `<div class="bar"><span class="h">To review</span><select id="sortSel" aria-label="Sort To review">${[["newest", "Newest first"], ["position", "Chart position"], ["chart", "By chart"]].map(([v, t]) => `<option value="${v}"${v === so ? " selected" : ""}>${t}</option>`).join("")}</select></div>`
       + list(q, "review", AR.st.subs.length ? "All reviewed. New tracks arrive when the charts you follow are next read (once a day)." : "Follow a few charts under Charts, and their tracks land here.");
   } else if (tab === "wanted") {
     html += `<div class="bar"><span class="h">Wanted</span></div>`
@@ -214,6 +212,11 @@ $("exp").addEventListener("click", e => {
   else if (e.target === $("exp") || e.target.id === "expClose") $("exp").close();
 });
 $("main").addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) act(b); });
+document.addEventListener("change", async e => {
+  if (e.target.id !== "sortSel") return;
+  try { await AR.setPrefs({ arrivals_review_order: e.target.value }); } catch (err) { toast(err.message || "Couldn't save that."); }
+  render();
+});
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (!b) return; tab = b.dataset.tab; view = null; history.replaceState(null, "", "#" + tab); render(); });
 
 async function start() {
