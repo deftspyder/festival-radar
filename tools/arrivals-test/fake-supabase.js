@@ -53,6 +53,8 @@
   window.supabase = { createClient() { return {
     auth: { getSession: async () => ({ data: { session: DB.signedOut ? null : { user: { id: ME } } } }) },
     from: Q,
+    // Realtime (data.js watchMine): never connects here, so the page uses its 5 s fallback
+    channel() { const c = { on: () => c, subscribe: cb => { if (cb) cb("CLOSED"); return c; } }; return c; },
     rpc: async (name, args) => {
       DB.calls.push(["rpc", name, JSON.stringify(args || {})]);
       if (name === "ar_me") return { data: DB.me, error: null };

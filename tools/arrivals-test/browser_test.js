@@ -24,14 +24,16 @@ const fs = require('fs');
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const ok = (c, msg) => { if (!c) { console.log('FAILED: ' + msg); process.exitCode = 1; } else console.log('ok  ' + msg); };
 
-  // Home (redesign, 7 Dec 2026): count, Start reviewing, followed charts with their counts
+  // Home (dashboard, 8 Dec 2026): a card per chart with its count on the same line, then Wanted
   await p.goto('http://127.0.0.1:8811/arrivals/');
-  await p.waitForSelector('.hero');
-  ok((await p.textContent('.hero .n')).trim() === '8', 'home: 8 tracks to review from the followed Top 100');
-  ok((await p.locator('.crow .nm').allInnerTexts()).join('|') === 'All charts|Top 100 (all genres)', 'home lists All charts, then each followed chart');
-  ok((await p.getAttribute('.crow >> nth=1 >> a.rev', 'href')) === 'audition.html?chart=top-100', 'tapping a chart reviews just that chart');
+  await p.waitForSelector('.acard');
+  ok((await p.textContent('.acard.all .an')).trim() === '8', 'home: 8 tracks to review from the followed Top 100');
+  ok((await p.locator('.acard .anm').allInnerTexts()).join('|') === 'All Charts|Top 100 (all genres)', 'home lists All Charts, then each followed chart');
+  ok((await p.getAttribute('.acard >> nth=1', 'href')) === 'audition.html?chart=top-100', 'tapping a chart reviews just that chart');
+  ok(await p.locator('#audSec .linkish', { hasText: 'Open' }).count() === 0 && await p.locator('text=START REVIEWING').count() === 0, 'no Open links or Start reviewing button');
+  ok(await p.locator('#wantedSec').count() === 1 && await p.locator('#unsubSec').count() === 1, 'Wanted is on the same page');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-1-home.png' });
-  await p.click('.crow >> nth=0 >> text=Open');
+  await p.goto('http://127.0.0.1:8811/arrivals/#all');
   await p.waitForSelector('.trk');
   ok(await p.locator('.trk').count() === 8, 'All charts lists the 8 tracks not yet rated');
   await p.click('.trk >> nth=0 >> [data-act=want]');
@@ -54,8 +56,8 @@ const fs = require('fs');
   ok(!/owned|C:\\|Dropbox/i.test(csv), 'CSV has no Owned or file columns');
   // Wanted: a checkout, Send = CSV
   await p.goto('http://127.0.0.1:8811/arrivals/#wanted');
-  await p.waitForSelector('.wrow');
-  ok(await p.locator('.wrow').count() === 1, 'Wanted shows the one Want');
+  await p.waitForSelector('#unsubSec .tr');
+  ok(await p.locator('#unsubSec .tr').count() === 1, 'Wanted shows the one Want');
   const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=send]')]);
   ok(fs.readFileSync(await dl2.path(), 'utf8').includes(',want,https://www.beatport.com/'), 'Send: Wanted CSV carries status and the Beatport link');
   {                                // the Wanted CSV, parsed back: exact fields for each wanted track
@@ -74,8 +76,8 @@ const fs = require('fs');
     await p.evaluate(() => AR.setReview(900001, null, 'top-100'));
     ok(t3.includes(',"Test Artist 1, MC ""Quote"" Tester",Synthetic 1,Extended Mix,') && t3.includes(',ZZTST2600001'), 'names with commas and quotes are quoted correctly');
   }
-  ok((await p.getAttribute('.wrow a.ico', 'href')).startsWith('audition.html?track='), 'the headphones reopen the track in Audition');
-  ok(!(await p.locator('.wrow a', { hasText: /Buy|Beatport/ }).count()), 'no Beatport link on Wanted');
+  ok((await p.getAttribute('.tr a.ph', 'href')).startsWith('audition.html?track='), 'the headphones reopen the track in Audition');
+  ok(!(await p.locator('.tr a', { hasText: /Buy|Beatport/ }).count()), 'no Beatport link on Wanted');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-2-wanted.png' });
   // Edit charts: follow Tech House, rows stay in place
   await p.goto('http://127.0.0.1:8811/arrivals/#edit');
@@ -85,8 +87,8 @@ const fs = require('fs');
   ok(await p.evaluate(() => AR.st.subs.includes('tech-house')), 'following Tech House');
   ok((await p.getAttribute('[data-act=fol][data-slug=tech-house]', 'aria-pressed')) === 'true', 'its button now says Following');
   await p.evaluate(() => { location.hash = ''; });
-  await p.waitForSelector('.hero');
-  ok((await p.textContent('.hero .n')).trim() === '10', 'its tracks join review, each track once (10)');
+  await p.waitForSelector('.acard');
+  ok((await p.textContent('.acard.all .an')).trim() === '10', 'its tracks join review, each track once (10)');
   await p.evaluate(() => { location.hash = '#chart=tech-house'; });
   await p.waitForSelector('[data-mode=all]'); await p.click('[data-mode=all]');
   ok(await p.locator('.trk').count() === 8, 'a followed chart shows its positions');
@@ -97,15 +99,15 @@ const fs = require('fs');
   // Audition
   await p.goto('http://127.0.0.1:8811/arrivals/audition.html');
   await p.waitForSelector('.title');
-  ok((await p.textContent('#left')).includes('of 8'), 'Audition opens the To review queue (fresh test data: 8)');
+  ok((await p.textContent('#remain')) === '8/8', 'Audition opens the To review queue (fresh test data: 8), shown as 8/8');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-4-audition.png' });
   await p.click('#play'); await p.waitForTimeout(400);
   ok(await p.evaluate(() => [...document.querySelectorAll('audio')].some(a => !a.paused)), 'Audition plays the Beatport preview');
   const t1 = await p.textContent('.title');
   await p.click('#decide [data-v=want]'); await p.waitForTimeout(900);
-  ok((await p.textContent('#left')).includes('of 7') && (await p.textContent('.title')) !== t1, 'Want in Audition moves to the next track');
+  ok((await p.textContent('#remain')) === '7/8' && (await p.textContent('.title')) !== t1, 'Want in Audition moves to the next track');
   await p.click('#undo'); await p.waitForTimeout(300);
-  ok((await p.textContent('#left')).includes('of 8'), 'Undo puts it back');
+  ok((await p.textContent('#remain')) === '8/8', 'Undo puts it back');
   await p.click('#mode'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => (window.__DB.ar_prefs[0] || {}).prefs?.aud_loop === true), 'the AUTO / LOOP / OFF button saves to the member\'s preferences');
   await p.click('#gear');

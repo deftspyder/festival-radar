@@ -13,7 +13,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   const ok = (c, m) => console.log((c ? 'ok  ' : (process.exitCode = 1, 'FAILED: ')) + m);
   const lines = async dl => fs.readFileSync(await dl.path(), 'utf8').trim().split('\n').length - 1;
   // Edit charts (redesign, Bill 7 Dec 2026): first visit shows the call to action; + HYPE is an add-on to its genre
-  await p.goto('http://127.0.0.1:8813/arrivals/'); await p.waitForSelector('.hero');
+  await p.goto('http://127.0.0.1:8813/arrivals/'); await p.waitForSelector('.acard');
   await p.evaluate(async () => { await AR.follow('top-100', false); location.hash = '#x'; location.hash = ''; });
   await p.waitForSelector('.lead');
   ok((await p.textContent('.lead h1')).includes('Pick the charts'), 'nothing followed: call to action and the full list');
@@ -21,8 +21,8 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   ok((await p.locator('.ec h2').allInnerTexts()).map(s => s.toUpperCase()).join('|') === 'ALL GENRES|HOUSE|TECHNO', 'charts grouped: ' + (await p.locator('.ec h2').allInnerTexts()).join('|'));
   await p.click('[data-act=hype][data-slug=tech-house]'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => AR.st.subs.includes('tech-house') && AR.st.subs.includes('tech-house-hype')), '+ HYPE follows the genre and its Hype chart');
-  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.hero');
-  ok((await p.locator('.crow .nm').allInnerTexts()).join('|') === 'All charts|Tech House' && await p.locator('.crow .hype').count() === 1, 'home: one Tech House row with + HYPE');
+  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.acard');
+  ok((await p.locator('.acard .anm').allInnerTexts()).join('|') === 'All Charts|Tech House + Hype', 'home: one Tech House card, + Hype in its name');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-home-hype.png' });
   await p.evaluate(() => { location.hash = '#edit'; }); await p.waitForSelector('[data-act=fol]');
   await p.click('[data-act=fol][data-slug=top-100]'); await p.waitForTimeout(200);
