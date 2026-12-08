@@ -256,8 +256,38 @@
   }
   const buyUrl = r => (typeof r.url === "string" && r.url.startsWith("https://www.beatport.com/") ? r.url : null);
 
+  // Your own picks as your linked Tower Control PC updates them (Wanted progress, completed, picks made on the PC),
+  // within seconds (Bill, 8 Dec 2026). Supabase Realtime says when one of your rows changed; while it isn't connected,
+  // the page looks every 5 s while it is open and on screen. onChange runs only when something actually changed.
+  const mineKey = m => JSON.stringify([...m.values()].map(r => [r.track_id, r.verdict, r.chart, r.acquired_at, r.pc_status]).sort());
+  async function refreshMine() {
+    const rows = await all(() => sb.from("ar_reviews").select("track_id,verdict,chart,decided_at,acquired_at,pc_status,pc_status_at"));
+    const next = new Map(rows.filter(r => r.verdict === "want" || r.verdict === "pass").map(r => [r.track_id, r]));
+    if (mineKey(next) === mineKey(st.reviews)) return false;
+    await loadTracks([...next.keys()]);
+    st.reviews = next;
+    return true;
+  }
+  function watchMine(onChange) {
+    if (!sb || !st.me) return;
+    let live = false, busy = false, again = false;
+    const look = async () => {
+      if (busy) { again = true; return; }
+      if (document.hidden) return;
+      busy = true;
+      try { if (await refreshMine()) onChange(); } catch (e) { /* the next look tries again */ }
+      busy = false;
+      if (again) { again = false; look(); }
+    };
+    sb.channel("ar-mine")
+      .on("postgres_changes", { event: "*", schema: "public", table: "ar_reviews", filter: "user_id=eq." + st.me.user.id }, look)
+      .subscribe(status => { const was = live; live = status === "SUBSCRIBED"; if (live && !was) look(); });
+    setInterval(() => { if (!live) look(); }, 5000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
+  }
+
   // True once a Tower Control PC linked to this account has reported on any of its Wants (ar_reviews.pc_status):
   // that PC fetches Wanted tracks itself, so there's nothing to send from here (Bill, 8 Dec 2026)
   const pcLinked = () => [...st.reviews.values()].some(r => r.pc_status_at || r.pc_status);
-  window.AR = { pcLinked, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
+  window.AR = { pcLinked, watchMine, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
 })();

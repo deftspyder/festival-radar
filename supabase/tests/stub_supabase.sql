@@ -62,3 +62,6 @@ end; $$;
 revoke execute on function public.tc_members() from public, anon;
 revoke execute on function public.tc_set_access(uuid, boolean) from public, anon;
 revoke execute on function public.tc_allowed() from public, anon;
+
+-- Supabase creates this publication for Realtime (empty until tables are added)
+create publication supabase_realtime;
