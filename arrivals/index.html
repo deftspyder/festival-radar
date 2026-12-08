@@ -237,9 +237,13 @@ function renderEdit(first) {
 function renderWanted() {
   head("Wanted", true);
   const w = cart();
-  return `<div class="send"><div style="flex:1;min-width:0"><span class="lab">SEND TO</span><div style="font-weight:700;font-size:17px">CSV file</div>
+  const top = AR.pcLinked()
+    ? `<div class="send"><div style="flex:1;min-width:0"><span class="lab">AUTOMATIC</span><div style="font-weight:700;font-size:17px">Your Tower Control PC</div>
+      <div class="small muted">Every Want goes to your PC within about 10 minutes and it gets the track for you. Its progress shows under each track.</div></div></div>`
+    : `<div class="send"><div style="flex:1;min-width:0"><span class="lab">SEND TO</span><div style="font-weight:700;font-size:17px">CSV file</div>
       <div class="small muted">A file you can open in Excel. Downloading by extension or Beatport isn't available on the web.</div></div>
-      <button type="button" class="go sm" data-act="send"${w.length ? "" : " disabled"}>SEND ${w.length}</button></div>
+      <button type="button" class="go sm" data-act="send"${w.length ? "" : " disabled"}>SEND ${w.length}</button></div>`;
+  return `${top}
     <p style="font-weight:700;margin:14px 0 6px">${w.length} track${w.length === 1 ? "" : "s"}</p>
     ${w.length ? `<div class="clist" style="margin-top:0">${w.map(r => `<div class="wrow"><div class="t"><div class="ti">${esc(r.title)} <span>${esc(r.mix)}</span></div><div class="me">${esc(r.artists)} · ${esc(r.chart_name)}</div>${r.pc_label ? `<div class="me pc">On your PC: ${esc(r.pc_label)}</div>` : ""}</div>
       <button type="button" class="ico got" data-act="got" data-id="${r.track_id}" title="Got it: you bought or downloaded it, so it leaves the list" aria-label="Got it">✓</button>
