@@ -196,12 +196,21 @@ select t_ok(not public.ar_allowed() and t_count('select * from public.ar_reviews
 :as_bill
 select public.ar_set_live_testing('44444444-4444-4444-4444-444444444444', true);
 :as_olly
-update public.ar_reviews set acquired_at = now() where track_id = 900001;
+update public.ar_reviews set acquired_at = now() where track_id = 900001 and user_id = '44444444-4444-4444-4444-444444444444';
 select t_ok(t_count('select * from public.ar_reviews where acquired_at is not null') = 1, 'a member can mark their own Want acquired');
 :as_ben
 select t_refused('update public.ar_reviews set acquired_at = now()', 'nobody else can mark it');
 :as_bill
 select public.ar_set_live_testing('44444444-4444-4444-4444-444444444444', false);
+
+-- ---------------------------------------------------------------- the owner's PC reports Wanted progress (8 Dec 2026)
+reset role;
+select count(*) as n_log from public.ar_review_log \gset
+-- (as the table owner: the PC's secret key bypasses row level security)
+update public.ar_reviews set pc_status = 'downloading', pc_status_at = now() where track_id = 900001 and user_id = '44444444-4444-4444-4444-444444444444';
+select t_ok(t_count('select * from public.ar_reviews where pc_status = ''downloading'' and user_id = ''44444444-4444-4444-4444-444444444444''') = 1, 'the PC (secret key) can set Wanted progress');
+select t_ok(t_count('select * from public.ar_review_log') = :n_log, 'progress alone adds nothing to the pick log');
+select t_refused('update public.ar_reviews set pc_status = ''C:\\Music'' where track_id = 900001', 'progress is a short key, never text or a path');
 
 -- ---------------------------------------------------------------- the PC only ever reads which charts are followed
 :as_pc
