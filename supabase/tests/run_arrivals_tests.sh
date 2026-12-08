@@ -12,4 +12,5 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261205234616_ar
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261206224614_arrivals_live_testing.sql"
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261207000000_arrivals_acquired.sql"
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261208071542_arrivals_pc_status.sql"
+psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261208170000_arrivals_realtime.sql"
 psql -X -q -t -o /dev/null -v ON_ERROR_STOP=1 -d "$db" -f "$here/arrivals_beta_test.sql" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'

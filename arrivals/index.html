@@ -239,7 +239,7 @@ function renderWanted() {
   const w = cart();
   const top = AR.pcLinked()
     ? `<div class="send"><div style="flex:1;min-width:0"><span class="lab">AUTOMATIC</span><div style="font-weight:700;font-size:17px">Your Tower Control PC</div>
-      <div class="small muted">Every Want goes to your PC within about 10 minutes and it gets the track for you. Its progress shows under each track.</div></div></div>`
+      <div class="small muted">Every Want goes to your PC within seconds and it gets the track for you. Its progress shows under each track as it happens.</div></div></div>`
     : `<div class="send"><div style="flex:1;min-width:0"><span class="lab">SEND TO</span><div style="font-weight:700;font-size:17px">CSV file</div>
       <div class="small muted">A file you can open in Excel. Downloading by extension or Beatport isn't available on the web.</div></div>
       <button type="button" class="go sm" data-act="send"${w.length ? "" : " disabled"}>SEND ${w.length}</button></div>`;
@@ -307,7 +307,7 @@ $("main").addEventListener("change", async e => {
 async function start() {
   let g;
   try { g = await AR.boot(); } catch (e) { g = { gate: "error", msg: e.message }; }
-  if (g.ok) { $("wantBtn").hidden = false; render(); return; }
+  if (g.ok) { $("wantBtn").hidden = false; render(); AR.watchMine(render); return; }
   const G = {
     signin: ["Sign in first", `Arrivals uses your Festival Radar account.</p><a class="btn primary" href="../">Sign in on Festival Radar</a><p class="small muted">Then come back to this page.`],
     invite: ["Invite only", `Arrivals is in a small private beta. Ask Bill to turn you on.</p><a href="../">Back to Festival Radar`],

@@ -216,5 +216,7 @@ select t_refused('update public.ar_reviews set pc_status = ''C:\\Music'' where t
 :as_pc
 select t_ok(t_count('select distinct chart from public.ar_subs') = 2, 'the PC can read the union of followed charts');
 reset role;
+select t_ok(t_count($$select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
+  and tablename in ('ar_review_log', 'ar_reviews')$$) = 2, 'picks and Wanted progress are published for Realtime');
 \o
 \echo 'All Arrivals beta access tests passed.'
