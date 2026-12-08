@@ -256,5 +256,8 @@
   }
   const buyUrl = r => (typeof r.url === "string" && r.url.startsWith("https://www.beatport.com/") ? r.url : null);
 
-  window.AR = { sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
+  // True once a Tower Control PC linked to this account has reported on any of its Wants (ar_reviews.pc_status):
+  // that PC fetches Wanted tracks itself, so there's nothing to send from here (Bill, 8 Dec 2026)
+  const pcLinked = () => [...st.reviews.values()].some(r => r.pc_status_at || r.pc_status);
+  window.AR = { pcLinked, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
 })();
