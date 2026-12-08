@@ -27,6 +27,11 @@
   ];
   const PREF_KEYS = new Set(SCHEMA.filter(i => !i.device).map(i => i.key));
 
+  // Wanted progress your linked Tower Control PC reports (ar_reviews.pc_status): the PC's own words for each step
+  const PC_STATUS = { waiting: "Waiting", submitted: "Submitted", verification: "Verification required", downloading: "Downloading",
+    checking: "Checking", filing: "Filing", completed: "Completed", failed: "Failed", review: "Needs you", paused: "Paused",
+    cancelled: "Cancelled" };
+
   const st = { me: null, gate: null, charts: [], subs: [], entries: [], tracks: new Map(), reviews: new Map(), prefs: {} };
 
   async function all(q) {          // a select, paged past PostgREST's 1,000-row cap
@@ -65,7 +70,7 @@
     const [charts, subs, reviews, prefs] = await Promise.all([
       all(() => sb.from("ar_charts").select("*").order("sort")),
       all(() => sb.from("ar_subs").select("chart,created_at")),
-      all(() => sb.from("ar_reviews").select("track_id,verdict,chart,decided_at,acquired_at")),
+      all(() => sb.from("ar_reviews").select("track_id,verdict,chart,decided_at,acquired_at,pc_status,pc_status_at")),
       sb.from("ar_prefs").select("prefs").maybeSingle(),
     ]);
     st.charts = charts; st.subs = subs.map(s => s.chart);
@@ -113,14 +118,17 @@
   function wanted() {
     const b = best();
     return [...st.reviews.values()].filter(r => r.verdict === "want")
-      .sort((x, y) => !!x.acquired_at - !!y.acquired_at || String(y.decided_at).localeCompare(String(x.decided_at)))
+      .sort((x, y) => !!(x.acquired_at || x.pc_status === "completed") - !!(y.acquired_at || y.pc_status === "completed") || String(y.decided_at).localeCompare(String(x.decided_at)))
       .map(r => {
         const t = st.tracks.get(r.track_id); if (!t) return null;
         const e = (r.chart && st.entries.find(x => x.chart === r.chart && x.track_id === r.track_id)) || b.get(r.track_id);
         const row = rowOf(t, e);
         if (r.chart) Object.assign(row, { chart: r.chart, chart_name: chartName(r.chart) });
         if (r.chart && (!e || e.chart !== r.chart)) Object.assign(row, { position: "", movement: "OFF" });
-        row.acquired_at = r.acquired_at || null;
+        // Completed on your Tower Control PC counts as got it, the same as the check mark here (Bill, 8 Dec 2026)
+        row.acquired_at = r.acquired_at || (r.pc_status === "completed" ? (r.pc_status_at || r.decided_at) : null);
+        row.pc_status = r.pc_status || null;
+        row.pc_label = PC_STATUS[r.pc_status] || "";
         return row;
       }).filter(Boolean);
   }
