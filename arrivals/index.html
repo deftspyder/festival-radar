@@ -54,6 +54,7 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 .bar .h { font: 700 18px var(--display); letter-spacing: .06em; text-transform: uppercase }
 .bar select { background: var(--panel, #15171a); border: 1px solid var(--line, #2a2d31); border-radius: 8px; padding: 6px 8px; font-size: 14px }
 .list { display: grid; gap: 8px }
+.trk .pos .age { display: block; font-size: 11px; font-weight: 600; color: var(--muted); font-family: var(--body); margin-top: 2px }
 .trk { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line) }
 .pos { text-align: center; font: 700 22px/1 var(--display) }
 .t { min-width: 0 }
@@ -251,8 +252,8 @@ const cart = () => AR.wanted().filter(r => !r.acquired_at);
 
 function trk(r, withChart) {
   const v = r.review;
-  const meta = [withChart ? r.chart_name : "", r.bpm ? Math.round(r.bpm) + " BPM" : "", r.camelot || r.key, r.label].filter(Boolean).join(" · ");
-  return `<div class="trk"><div class="pos">${r.position ? "#" + esc(r.position) : "–"}</div>
+  const meta = [withChart ? r.chart_name : "", r.position ? "" : "Off the chart", r.bpm ? Math.round(r.bpm) + " BPM" : "", r.camelot || r.key, r.label].filter(Boolean).join(" · ");
+  return `<div class="trk"><div class="pos">${r.position ? "#" + esc(r.position) : "–"}<span class="age" title="Age: days since it joined the chart">${r.age === "" ? "-" : esc(r.age) + " d"}</span></div>
     <div class="t"><div class="ti">${esc(r.title)} <span>${esc(r.mix)}</span></div><div class="ar">${esc(r.artists)}</div><div class="me">${esc(meta)}</div></div>
     <div class="acts">${r.preview_url ? `<button type="button" class="play" data-act="play" data-id="${r.track_id}" aria-pressed="${playingId === r.track_id}" aria-label="Play preview">${playingId === r.track_id ? "■" : "▶"}</button>` : ""}
       <button type="button" class="pass${v === "pass" ? " on" : ""}" data-act="pass" data-id="${r.track_id}" data-chart="${esc(r.chart)}">Pass</button><button type="button" class="want${v === "want" ? " on" : ""}" data-act="want" data-id="${r.track_id}" data-chart="${esc(r.chart)}">Want</button></div></div>`;

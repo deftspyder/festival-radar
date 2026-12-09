@@ -89,14 +89,19 @@
   const pref = k => (k in st.prefs ? st.prefs[k] : (SCHEMA.find(i => i.key === k) || {}).default);
   function rowOf(t, e) {           // the same row shape the PC pages use
     return Object.assign({}, t, {
-      track_id: t.id, chart: e ? e.chart : "", chart_name: e ? chartName(e.chart) : "", position: e ? e.position : "",
-      movement: e ? (e.movement || "") : "OFF", peak: e ? e.peak : "", first_seen: e ? e.first_seen : "",
+      track_id: t.id, chart: e ? e.chart : "", chart_name: e ? chartName(e.chart) : "", position: e && e.position != null ? e.position : "",
+      movement: e && e.position != null ? (e.movement || "") : "OFF", peak: e ? (e.peak ?? "") : "", first_seen: e ? (e.first_seen || "") : "",
+      age: e && e.first_seen ? Math.max(0, Math.round((Date.parse(today()) - Date.parse(e.first_seen)) / 864e5)) : "",
       review: (st.reviews.get(t.id) || {}).verdict,
     });
   }
+  // Days since the track was first seen on the chart, as the PC's Age column (empty: already there at the first read)
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  // An entry with no position has dropped off the chart but stays up for review until rated (Bill, 9 Dec 2026)
+  const posOf = e => (e && e.position != null ? e.position : Infinity);
   function best() {                // each track once, on the followed chart where it places highest
     const m = new Map();
-    st.entries.forEach(e => { const b = m.get(e.track_id); if (!b || e.position < b.position) m.set(e.track_id, e); });
+    st.entries.forEach(e => { const b = m.get(e.track_id); if (!b || posOf(e) < posOf(b)) m.set(e.track_id, e); });
     return m;
   }
   // To review: every track on a followed chart not yet marked Want or Pass (a newly followed chart: all of it)
@@ -109,7 +114,7 @@
       out.push(rowOf(t, e));
     });
     const order = pref("arrivals_review_order");
-    const byPos = (a, b) => a.position - b.position;
+    const byPos = (a, b) => (a.position === "" ? Infinity : a.position) - (b.position === "" ? Infinity : b.position) || 0;
     if (order === "position") out.sort(byPos);
     else if (order === "chart") out.sort((a, b) => (a.chart !== "top-100") - (b.chart !== "top-100") || a.chart_name.localeCompare(b.chart_name) || byPos(a, b));
     else out.sort((a, b) => String(b.first_seen || "").localeCompare(String(a.first_seen || "")) || byPos(a, b));
@@ -142,7 +147,8 @@
     r.acquired_at = acquired_at;
   }
   function chart(slug) {
-    return st.entries.filter(e => e.chart === slug).sort((a, b) => a.position - b.position)
+    // the chart as it is now, then tracks that dropped off it and aren't rated yet
+    return st.entries.filter(e => e.chart === slug && (e.position != null || !st.reviews.has(e.track_id))).sort((a, b) => posOf(a) - posOf(b) || 0)
       .map(e => st.tracks.get(e.track_id) && rowOf(st.tracks.get(e.track_id), e)).filter(Boolean);
   }
 

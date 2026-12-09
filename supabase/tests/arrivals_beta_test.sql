@@ -218,6 +218,8 @@ select t_ok(t_count('select distinct chart from public.ar_subs') = 2, 'the PC ca
 reset role;
 select t_ok(t_count($$select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
   and tablename in ('ar_review_log', 'ar_reviews')$$) = 2, 'picks and Wanted progress are published for Realtime');
+select t_ok((select is_nullable = 'YES' from information_schema.columns where table_schema = 'public'
+  and table_name = 'ar_entries' and column_name = 'position'), 'a track off the chart keeps its entry with no position');
 
 -- ---------------------------------------------------------------- phone Retry / Auto for the owner's PC (9 Dec 2026)
 :as_bill
