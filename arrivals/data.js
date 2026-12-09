@@ -105,12 +105,15 @@
     return m;
   }
   // To review: every track on a followed chart not yet marked Want or Pass (a newly followed chart: all of it)
+  // Tracks your linked PC says you already own by exact ISRC or Beatport ID: never up for review, as on the PC
+  // (ar_pc.owned, your own account only; Bill, 9 Dec 2026)
+  const ownedIds = () => new Set((st.pc && st.pc.owned) || []);
   function queue() {
-    const out = [];
+    const out = [], own = ownedIds();
     best().forEach((e, id) => {
       const t = st.tracks.get(id); if (!t) return;
       const v = (st.reviews.get(id) || {}).verdict;
-      if (v === "want" || v === "pass") return;
+      if (v === "want" || v === "pass" || own.has(id)) return;
       out.push(rowOf(t, e));
     });
     const order = pref("arrivals_review_order");
@@ -148,7 +151,8 @@
   }
   function chart(slug) {
     // the chart as it is now, then tracks that dropped off it and aren't rated yet
-    return st.entries.filter(e => e.chart === slug && (e.position != null || !st.reviews.has(e.track_id))).sort((a, b) => posOf(a) - posOf(b) || 0)
+    const own = ownedIds();
+    return st.entries.filter(e => e.chart === slug && (e.position != null || !(st.reviews.has(e.track_id) || own.has(e.track_id)))).sort((a, b) => posOf(a) - posOf(b) || 0)
       .map(e => st.tracks.get(e.track_id) && rowOf(st.tracks.get(e.track_id), e)).filter(Boolean);
   }
 
@@ -277,7 +281,7 @@
   }
   // Your linked PC's Retry / Auto / countdown (ar_pc, Bill 9 Dec 2026): the PC writes its mode, next retry and how many
   // tracks wait; this page writes only its requests. No row (or no table yet) = nothing from a PC: st.pc stays null.
-  const PC_COLS = "auto,mode,next_retry_at,waiting,pc_at,want_auto,want_auto_at,retry_req_at";
+  const PC_COLS = "auto,mode,next_retry_at,waiting,pc_at,want_auto,want_auto_at,retry_req_at,owned";
   async function loadPc() {
     const { data, error } = await sb.from("ar_pc").select(PC_COLS).maybeSingle();
     const next = error ? null : data || null, changed = JSON.stringify(next) !== JSON.stringify(st.pc);
