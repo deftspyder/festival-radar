@@ -33,6 +33,12 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
     rs[0].pc_status = 'downloading'; rs[0].pc_status_at = new Date().toISOString(); location.hash = '#edit'; });
   await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('#subSec');
   ok(await p.locator('#subSec .tr[data-k=downloading] .sti.c-ok').count() === 1, 'PC linked: a downloading track shows the green download icon in Submitted');
+  await p.evaluate(() => { const r = [...AR.st.reviews.values()].find(r => r.pc_status === 'downloading'); r.pc_status = 'failed'; r.pc_label = 'Failed'; location.hash = '#edit'; });
+  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('#subSec');
+  ok(await p.locator('#subSec .tr[data-k=failed] .sti.c-mut').getAttribute('title') === 'Waiting' && await p.locator('#subSec .c-bad').count() === 0,
+     'a failed send on the PC shows the grey Waiting clock, not a red Failed (Bill, 9 Dec)');
+  await p.evaluate(() => { const r = [...AR.st.reviews.values()].find(r => r.pc_status === 'failed'); r.pc_status = 'downloading'; r.pc_label = ''; location.hash = '#edit'; });
+  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('#subSec');
   ok(await p.locator('#unsubSec .tr').count() === 1 && await p.locator('[data-act=got]').count() === 0, 'the rest wait in Not submitted; no Got it when the PC gets them');
   const order = await p.evaluate(() => [...document.querySelectorAll('main section')].map(x => x.id).join(','));
   ok(order === 'audSec,wantedSec,subSec,unsubSec', 'order: Audition, Wanted, Submitted, Not submitted');

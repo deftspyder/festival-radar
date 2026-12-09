@@ -272,7 +272,7 @@ const ICON = {
 };
 // the PC's status key (Tower Control wanted_queue.status_of) as an icon; the beta has no retry times, so no countdown
 const PCI = { downloading: ["c-ok", "download"], checking: ["c-ok", "shield"], filing: ["c-ok", "shield"], completed: ["c-ok", "check"],
-  verification: ["c-amb", "key"], review: ["c-amb", "ask"], failed: ["c-bad", "x"], waiting: ["c-mut", "clock"], submitted: ["c-mut", "clock"], paused: ["c-mut", "clock"] };
+  verification: ["c-amb", "key"], review: ["c-amb", "ask"], failed: ["c-mut", "clock"], waiting: ["c-mut", "clock"], submitted: ["c-mut", "clock"], paused: ["c-mut", "clock"] };
 let doneOpen = false;
 function renderHome() {
   if (!followed().length && !AR.wanted().length) return renderEdit(true);
@@ -291,7 +291,7 @@ function renderHome() {
 function wrow(r) {
   const pc = AR.pcLinked(), k = r.acquired_at ? "completed" : r.pc_status;
   const [cls, ic] = PCI[k] || (pc ? ["c-mut", "dot"] : ["c-mut", "dot"]);
-  const label = r.acquired_at && !r.pc_status ? "Got it" : r.pc_label || (pc ? "Not on your PC yet" : "Not sent yet");
+  const label = r.acquired_at && !r.pc_status ? "Got it" : k === "failed" ? "Waiting" : r.pc_label || (pc ? "Not on your PC yet" : "Not sent yet");
   const got = !r.acquired_at && !pc ? `<button type="button" class="thumb got" data-act="got" data-id="${r.track_id}" title="Got it: you bought or downloaded it, so it leaves the list" aria-label="Got it">✓</button>` : "";
   return `<div class="tr" data-id="${r.track_id}" data-k="${esc(k || "none")}"><span class="sti ${cls}" title="${esc(label)}" aria-label="${esc(label)}">${ICON[ic]}</span>
     <span class="wt"><span class="tt">${esc(r.title)}${r.mix ? ` <span class="mix">(${esc(r.mix)})</span>` : ""}</span><span class="art">${esc(r.artists)}</span></span>${got}
