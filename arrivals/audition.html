@@ -335,7 +335,7 @@ function show(autostart) {
   $("card").style.setProperty("--art", r.art_url ? `url("${encodeURI(r.art_url)}")` : "none");
   CLIP.remove();                                   // the FULL / TOUR button lives in the card, above the waveform
   $("card").innerHTML = `
-    <div class="chips"><span class="chip pos" title="Chart position; headphones: tracks left to review">${CHART_ICON}#${esc(r.position)}<span class="rem" title="Left to review">${REMAIN_ICON}<span id="remain">${queue.length}</span></span></span><span class="sp"></span>${own}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
+    <div class="chips"><span class="chip pos" title="Chart position; headphones: tracks left to review">${CHART_ICON}${r.position ? "#" + esc(r.position) : "Off"}<span class="rem" title="Left to review">${REMAIN_ICON}<span id="remain">${queue.length}</span></span></span><span class="sp"></span>${own}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
     <div class="mid"><div class="txt"><div class="title">${esc(r.title)}</div><div class="mix">${esc(r.mix)}</div><div class="artists">${esc(r.artists)}</div></div><div class="wbox"><div class="modebar"><span class="modelbl" id="modelbl" aria-live="polite"></span><span id="lanes"></span></div>${waveHtml(r)}</div></div>
     <div class="foot"><div class="meta"><span><b>BPM</b>${esc(r.bpm || "-")}</span><span><b>KEY</b>${esc(r.camelot || r.key || "-")}</span><span><b>LENGTH</b>${esc(r.length || "-")}</span></div>
     <div class="label">${esc(r.label)}${r.release_date ? " · " + esc(r.release_date) : ""}${AR.buyUrl(r) ? ` · <a href="${esc(AR.buyUrl(r))}" target="_blank" rel="noopener">Buy on Beatport</a>` : ""}</div>
