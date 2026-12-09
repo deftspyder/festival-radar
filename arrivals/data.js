@@ -32,7 +32,7 @@
     checking: "Checking", filing: "Filing", completed: "Completed", failed: "Failed", review: "Needs you", paused: "Paused",
     cancelled: "Cancelled" };
 
-  const st = { me: null, gate: null, charts: [], subs: [], entries: [], tracks: new Map(), reviews: new Map(), prefs: {} };
+  const st = { me: null, gate: null, charts: [], subs: [], entries: [], tracks: new Map(), reviews: new Map(), prefs: {}, pc: null };
 
   async function all(q) {          // a select, paged past PostgREST's 1,000-row cap
     const out = [];
@@ -77,6 +77,7 @@
     // Maybe was removed (Bill, 7 Dec 2026): an old Maybe counts as not marked, so the track is back in To review
     st.reviews = new Map(reviews.filter(r => r.verdict === "want" || r.verdict === "pass").map(r => [r.track_id, r]));
     st.prefs = (prefs && prefs.data && prefs.data.prefs) || {};
+    await loadPc();
     await loadEntries();
   }
   async function loadEntries() {
@@ -268,6 +269,22 @@
     st.reviews = next;
     return true;
   }
+  // Your linked PC's Retry / Auto / countdown (ar_pc, Bill 9 Dec 2026): the PC writes its mode, next retry and how many
+  // tracks wait; this page writes only its requests. No row (or no table yet) = nothing from a PC: st.pc stays null.
+  const PC_COLS = "auto,mode,next_retry_at,waiting,pc_at,want_auto,want_auto_at,retry_req_at";
+  async function loadPc() {
+    const { data, error } = await sb.from("ar_pc").select(PC_COLS).maybeSingle();
+    const next = error ? null : data || null, changed = JSON.stringify(next) !== JSON.stringify(st.pc);
+    st.pc = next;
+    return changed;
+  }
+  async function pcAsk(patch) {          // { want_auto: bool } or { retry: true }
+    const now = new Date().toISOString();
+    const row = patch.retry ? { retry_req_at: now } : { want_auto: !!patch.want_auto, want_auto_at: now };
+    const { error } = await sb.from("ar_pc").upsert(Object.assign({ user_id: st.me.user.id }, row));
+    if (error) throw new Error("Couldn't reach your PC's settings. Check your connection.");
+    st.pc = Object.assign({}, st.pc, row);
+  }
   function watchMine(onChange) {
     if (!sb || !st.me) return;
     let live = false, busy = false, again = false;
@@ -275,12 +292,13 @@
       if (busy) { again = true; return; }
       if (document.hidden) return;
       busy = true;
-      try { if (await refreshMine()) onChange(); } catch (e) { /* the next look tries again */ }
+      try { const a = await refreshMine(), b = await loadPc(); if (a || b) onChange(); } catch (e) { /* the next look tries again */ }
       busy = false;
       if (again) { again = false; look(); }
     };
     sb.channel("ar-mine")
       .on("postgres_changes", { event: "*", schema: "public", table: "ar_reviews", filter: "user_id=eq." + st.me.user.id }, look)
+      .on("postgres_changes", { event: "*", schema: "public", table: "ar_pc", filter: "user_id=eq." + st.me.user.id }, look)
       .subscribe(status => { const was = live; live = status === "SUBSCRIBED"; if (live && !was) look(); });
     setInterval(() => { if (!live) look(); }, 5000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
@@ -289,5 +307,5 @@
   // True once a Tower Control PC linked to this account has reported on any of its Wants (ar_reviews.pc_status):
   // that PC fetches Wanted tracks itself, so there's nothing to send from here (Bill, 8 Dec 2026)
   const pcLinked = () => [...st.reviews.values()].some(r => r.pc_status_at || r.pc_status);
-  window.AR = { pcLinked, watchMine, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
+  window.AR = { pcLinked, pcAsk, watchMine, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
 })();

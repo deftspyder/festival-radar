@@ -7,7 +7,7 @@
                 { slug: "tech-house", name: "Tech House", sort: 2, updated_at: new Date(Date.now() - 5 * 36e5).toISOString() },
                 { slug: "tech-house-hype", name: "Tech House (Hype)", sort: 3, updated_at: null },
                 { slug: "techno", name: "Techno", sort: 4, updated_at: null }],
-    ar_tracks: [], ar_entries: [], ar_subs: [{ user_id: ME, chart: "top-100" }], ar_prefs: [], ar_reviews: [],
+    ar_tracks: [], ar_entries: [], ar_subs: [{ user_id: ME, chart: "top-100" }], ar_prefs: [], ar_reviews: [], ar_pc: [],
     me: { allowed: true, admin: false, invited: true, sharing_on: true, max_charts: 10 },
     members: [{ id: "1", name: "Bill", admin: true, access: true, arrivals: true, live: false }, { id: ME, name: "Ana", admin: false, access: false, arrivals: true, live: false },
               { id: "3", name: "Olly", admin: false, access: true, arrivals: false, live: false }],
@@ -25,7 +25,7 @@
     for (let i = 1; i <= 8; i++) DB.ar_entries.push({ chart: "top-100", track_id: 900000 + i, position: i, movement: i < 3 ? "NEW" : "+" + i, peak: i, first_seen: "2026-12-0" + (i % 5 + 1) });
     for (let i = 5; i <= 12; i++) DB.ar_entries.push({ chart: "tech-house", track_id: 900000 + i, position: i - 4, movement: "-1", peak: 1, first_seen: "2026-12-01" });
   }
-  const mine = t => ["ar_subs", "ar_prefs", "ar_reviews"].includes(t);
+  const mine = t => ["ar_subs", "ar_prefs", "ar_reviews", "ar_pc"].includes(t);
   function Q(table) {
     let rows = () => DB[table].filter(r => DB.me.allowed && (!mine(table) || r.user_id === ME));
     const f = []; let single = false, op = "select", payload = null, ord = null;
@@ -43,7 +43,7 @@
         if (op === "insert" && table === "ar_subs" && rows().length >= DB.me.max_charts) return Promise.resolve({ error: { message: `You can follow up to ${DB.me.max_charts} charts. Unfollow one first.` } }).then(res, rej);
         if (op === "update") { DB[table].forEach(r => { if (r.user_id === ME && f.every(g => g(r))) Object.assign(r, payload); }); return Promise.resolve({ error: null }).then(res, rej); }
         if (op === "delete") { DB[table] = DB[table].filter(r => !(r.user_id === ME && f.every(g => g(r)))); return Promise.resolve({ error: null }).then(res, rej); }
-        const key = table === "ar_reviews" ? r => r.user_id + ":" + r.track_id : table === "ar_prefs" ? r => r.user_id : r => r.user_id + ":" + r.chart;
+        const key = table === "ar_reviews" ? r => r.user_id + ":" + r.track_id : table === "ar_prefs" || table === "ar_pc" ? r => r.user_id : r => r.user_id + ":" + r.chart;
         items.forEach(p => { const old = DB[table].find(r => key(r) === key(p)); DB[table] = DB[table].filter(r => key(r) !== key(p)); DB[table].push(Object.assign({}, old, p)); });   // PostgREST upsert merges
         return Promise.resolve({ error: null }).then(res, rej);
       },
