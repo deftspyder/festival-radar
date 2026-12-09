@@ -145,6 +145,7 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 .shrow.audh { align-items: center; flex-wrap: wrap; margin-bottom: 12px } .shrow.audh .sh { margin: 0 }
 .wctl2 { position: relative; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px 12px; margin-left: auto }
 .wctl2 .mword { font-weight: 700; color: var(--up) } .wctl2 .mword.man { color: var(--muted) }
+.wctl2 .nx { font-size: 13px; color: var(--muted) } .wctl2 .nx .cd { color: var(--back); font-weight: 700; font-variant-numeric: tabular-nums }
 .wctl2 .btn.icon { width: 44px; min-height: 44px; padding: 0 }
 .wctl2 .dmenu { left: auto; right: 0; top: calc(100% + 6px); width: min(360px, 92vw) }
 .dmh { padding: 6px 10px 8px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
@@ -304,17 +305,31 @@ function wrow(r) {
     <span class="wt"><span class="tt">${esc(r.title)}${r.mix ? ` <span class="mix">(${esc(r.mix)})</span>` : ""}</span><span class="art">${esc(r.artists)}</span></span>${got}
     <a class="thumb ph" href="audition.html?track=${r.track_id}" title="Listen in Audition" aria-label="Listen in Audition">${PHONES}</a></div>`;
 }
-// Next to the Audition heading (Bill, 9 Dec 2026, as on the PC): how Wanted tracks are submitted, and a pencil that
-// shows it. A linked PC submits them (its Retry / Auto are on the PC page); without one it's a CSV you save.
+// Next to the Audition heading (Bill, 9 Dec 2026, as on the PC): how Wanted tracks are submitted, the next retry,
+// Retry, Auto and a pencil. With a linked PC, Retry and Auto control that PC (ar_pc; Bill chose "phone controls PC");
+// without one it's a CSV you save.
 let menuOpen = false;
+const cdText = at => { const s = Math.max(0, Math.ceil((at - Date.now()) / 1000)); return s < 60 ? s + "s" : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+setInterval(() => document.querySelectorAll(".cd[data-at]").forEach(el => { el.textContent = cdText(+el.dataset.at); }), 1000);
 function wctlHtml() {
   const pc = AR.pcLinked(), unsent = AR.wanted().filter(r => !r.acquired_at && !r.pc_status);
-  const opt = pc ? `<div class="dopt" aria-pressed="true">${ICON.download.replace(/26/g, "22")}<span><b>Your Tower Control PC</b><small>Automatic: every Want goes to your PC within seconds. Retry, Auto and the other ways to submit are on the PC's Arrivals page.</small></span></div>`
+  const P = AR.st.pc && AR.st.pc.pc_at ? AR.st.pc : null;          // what the PC last reported
+  const opt = pc ? `<div class="dopt" aria-pressed="true">${ICON.download.replace(/26/g, "22")}<span><b>Your Tower Control PC</b><small>Every Want goes to your PC within seconds. Retry and Auto here control it; the other ways to submit (Mornye Background, Mornye Desktop, CSV) are chosen on the PC's Arrivals page.</small></span></div>`
     : `<div class="dopt" aria-pressed="true"><span><b>CSV file</b><small>A file you open in Excel. Downloading isn't available on the web.</small></span></div>`;
   const menu = `<div class="dmenu${menuOpen ? "" : " hidden"}" id="dmenu"><div class="dmh">How Wanted tracks are submitted</div>${opt}</div>`;
   const pencil = `<button type="button" class="btn icon" data-act="dmenu" aria-expanded="${menuOpen}" aria-label="How Wanted tracks are submitted" title="How Wanted tracks are submitted">${ICON.edit}</button>`;
-  return `<div class="wctl2"><span class="mword${pc ? "" : " man"}" id="mword">${pc ? "Automatic" : "CSV"}</span>
-    ${pc ? "" : `<button type="button" class="go sm" data-act="send"${unsent.length ? "" : " disabled"}>SAVE CSV</button>`}${pencil}${menu}</div>`;
+  if (!pc) return `<div class="wctl2"><span class="mword man" id="mword">CSV</span>
+    <button type="button" class="go sm" data-act="send"${unsent.length ? "" : " disabled"}>SAVE CSV</button>${pencil}${menu}</div>`;
+  if (!P) return `<div class="wctl2"><span class="mword" id="mword">Automatic</span>${pencil}${menu}</div>`;   // PC not reporting yet
+  // Auto as you last set it here until the PC has caught up, then as the PC says
+  const pend = P.want_auto_at && (!P.pc_at || new Date(P.want_auto_at) > new Date(P.pc_at));
+  const on = pend ? !!P.want_auto : !!P.auto, mode = P.mode === "csv" ? "csv" : on ? "automatic" : "manual";
+  const nx = P.next_retry_at && on ? new Date(P.next_retry_at).getTime() : 0, n = Number(P.waiting) || 0;
+  if (mode === "csv") return `<div class="wctl2"><span class="mword man" id="mword" title="Your PC saves a CSV file">CSV</span>${pencil}${menu}</div>`;
+  return `<div class="wctl2"><span class="mword${on ? "" : " man"}" id="mword">${on ? "Automatic" : "Manual"}</span>
+    ${nx > Date.now() ? `<span class="nx" id="nextRetry">Next retry <span class="cd" data-at="${nx}">${cdText(nx)}</span></span>` : ""}
+    <button type="button" class="go sm" data-act="pcretry"${n ? "" : " disabled"} title="${n ? `Send ${n} waiting track${n === 1 ? "" : "s"} now` : "Nothing waiting to send"}">RETRY</button>
+    <label class="tog"><span>Auto</span><input type="checkbox" role="switch" id="pcAuto"${on ? " checked" : ""}><i></i></label>${pencil}${menu}</div>`;
 }
 function wantedHtml() {
   const pc = AR.pcLinked(), all = AR.wanted(), now = Date.now();
@@ -402,6 +417,7 @@ async function act(b) {
       await AR.follow(s + "-hype", !on); render();
     } else if (a === "send") AR.csv(cart(), "wanted");
     else if (a === "dmenu") { menuOpen = !menuOpen; render(); }
+    else if (a === "pcretry") { b.disabled = true; await AR.pcAsk({ retry: true }); toast("Retry sent to your PC."); }
     else if (a === "csv") AR.csv(AR.chart(side === "hype" ? base(arg) + "-hype" : base(arg)), base(arg));
     else if (a === "play") play(id);
   } catch (e) { toast(e.message || "Couldn't save that. Check your connection."); render(); }
@@ -422,6 +438,12 @@ $("main").addEventListener("click", e => {
 });
 $("main").addEventListener("input", e => { if (e.target.id === "ecFind") render(); });
 $("main").addEventListener("change", async e => {
+  if (e.target.id === "pcAuto") {                        // Auto controls your PC: off = Manual there too
+    const on = e.target.checked;
+    try { await AR.pcAsk({ want_auto: on }); toast(on ? "Auto on: your PC sends what's waiting." : "Auto off: your PC sends only when you press Retry."); }
+    catch (err) { e.target.checked = !on; toast(err.message); }
+    render(); return;
+  }
   if (e.target.id !== "sortSel") return;
   try { await AR.setPrefs({ arrivals_review_order: e.target.value }); } catch (err) { toast(err.message || "Couldn't save that."); }
   render();

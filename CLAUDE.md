@@ -17,7 +17,8 @@ Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here 
   Control's `helper/ui/arrivals-audition.html` and patching `arrivals/audition.html`; no beta-only features.
 - General external access stays off (`ar_config.sharing_on = false`) until Beatport gives written permission.
   Per-account Arrivals and Arrivals Live Testing switches live in Research's People list, enforced in the database.
-- The PC only sends data out; the only inbound path is the owner's own picks. Never route other members' picks to the PC.
+- The PC only sends data out; the only inbound paths are the owner's own picks and the owner's Retry / Auto (`ar_pc`,
+  Bill 9 Dec 2026). Never route other members' picks or requests to the PC.
 - Supabase migrations: apply live first (with a rollback script saved), then merge the PR that needs them; keep the
   file name's version equal to the applied version. Tests: `supabase/tests/run_arrivals_tests.sh`.
 - Pages deploy by merging to `main`. Mobile layout: Audition must fit one screen with no scrolling (360-430 px).

@@ -220,5 +220,30 @@ select t_ok(t_count($$select 1 from pg_publication_tables where pubname = 'supab
   and tablename in ('ar_review_log', 'ar_reviews')$$) = 2, 'picks and Wanted progress are published for Realtime');
 select t_ok((select is_nullable = 'YES' from information_schema.columns where table_schema = 'public'
   and table_name = 'ar_entries' and column_name = 'position'), 'a track off the chart keeps its entry with no position');
+
+-- ---------------------------------------------------------------- phone Retry / Auto for the owner's PC (9 Dec 2026)
+:as_bill
+insert into public.ar_pc (want_auto, want_auto_at) values (false, now());
+insert into public.ar_pc (user_id, retry_req_at) values ('11111111-1111-1111-1111-111111111111', now())
+  on conflict (user_id) do update set user_id = excluded.user_id, retry_req_at = excluded.retry_req_at;   -- the phone's upsert
+update public.ar_pc set want_auto = true, want_auto_at = now();
+select t_refused('update public.ar_pc set user_id = ''22222222-2222-2222-2222-222222222222''', 'a member can''t hand their row to someone else');
+select t_ok(t_count('select * from public.ar_pc where want_auto and retry_req_at is not null') = 1, 'the owner''s phone asks for Retry and Auto on its own row');
+select t_refused('update public.ar_pc set auto = true', 'a member can''t write the PC''s half (auto)');
+select t_refused('update public.ar_pc set mode = ''automatic'', next_retry_at = now()', 'a member can''t write the PC''s half (mode, countdown)');
+:as_ben
+select t_ok(t_count('select * from public.ar_pc') = 0, 'another member never sees it');
+:as_ana
+select t_ok(t_count('select * from public.ar_pc') = 0, 'nor does an allowed member');
+:as_pc
+update public.ar_pc set auto = true, mode = 'automatic', next_retry_at = now() + interval '40 seconds', waiting = 3, pc_at = now()
+  where user_id = '11111111-1111-1111-1111-111111111111';
+select t_ok(t_count('select * from public.ar_pc where mode = ''automatic'' and waiting = 3') = 1, 'the PC (secret key) writes its mode, countdown and waiting count');
+select t_refused('update public.ar_pc set mode = ''C:\\Music''', 'the mode is one of three words, never text or a path');
+:as_bill
+select t_ok(t_count('select * from public.ar_pc where auto and next_retry_at is not null') = 1, 'the owner''s phone reads what the PC wrote');
+reset role;
+select t_ok(t_count($$select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
+  and tablename = 'ar_pc'$$) = 1, 'the PC controls row is published for Realtime');
 \o
 \echo 'All Arrivals beta access tests passed.'
