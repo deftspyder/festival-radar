@@ -59,7 +59,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .chips { display: flex; gap: 8px; align-items: center; min-width: 0; flex-wrap: nowrap; overflow: hidden }
 .chip { height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line2); font-size: 12px; font-weight: 600; color: #c9ced4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0 }
 .chip.pos { font: 700 18px var(--skin-label, "Barlow Condensed", sans-serif); border: 0; padding: 0; color: #fff; flex: none; gap: 6px }
-.chip.pos svg { width: 16px; height: 16px; color: var(--muted) } .chip.pos .rem { margin-left: 6px; color: var(--new); font-variant-numeric: tabular-nums }
+.chip.pos svg { width: 16px; height: 16px; color: var(--muted) } .chip.pos .rem { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; color: var(--new); font-variant-numeric: tabular-nums } .chip.pos .rem svg { color: var(--new) }
 .chips .sp { flex: 1 }
 .chip.own { border-color: var(--up); color: var(--up); flex: none } .chip.other { border-color: var(--back); color: var(--back); flex: none }
 /* Title block and waveform share the free space evenly: the waveform sits halfway between the title and the tiles (Bill, 6 Dec) */
@@ -272,8 +272,8 @@ const QS = new URLSearchParams(location.search);
 const CHART = (QS.get("chart") || "").replace(/[^a-z0-9-]/g, ""), ONE = (QS.get("track") || "").replace(/\D/g, "");
 const BACK = ONE ? "./#wanted" : "./";
 let queue = [], idx = 0, trail = [];   // trail: where Previous goes back to
-let startN = 0;                        // how many there were to review when Audition opened (the Y of X/Y)
-// chart position icon, then X/Y left to review (Bill, 8 Dec 2026)
+// chart position icon, then headphones + how many are left to review (Bill, 8 Dec 2026)
+const REMAIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="7" rx="1"/><rect x="17" y="14" width="4" height="7" rx="1"/></svg>';   // same headphones + count as the Arrivals cards
 const CHART_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M21 20H3"/></svg>';
 const players = [$("a0"), $("a1")];
 let cur = 0, playing = false, clipEnd = null, clipStart = 0, fadeTimer = null, wantPlay = false;
@@ -292,7 +292,6 @@ async function load() {
     S = st; queue = q.tracks || []; idx = 0;
     if (ONE) queue = queue.filter(r => String(r.track_id) === ONE);                       // reconsider one Wanted track
     else if (CHART) queue = queue.filter(r => String(r.chart || "").replace(/-hype$/, "") === CHART);   // one chart (+ its Hype)
-    startN = queue.length;
   } catch (e) { $("card").innerHTML = `<div class="done"><h2>Couldn't load</h2>Check your connection and reload.</div>`; return; }
   modeLabel();
   clipLabel();
@@ -316,7 +315,7 @@ function source(r) {
 
 function show(autostart) {
   const r = row();
-  $("left").textContent = "";           // the count is on the card now: X/Y beside the chart position
+  $("left").textContent = "";           // the count is on the card now: headphones + the number left, beside the chart position
   const dis = !r;
   document.querySelectorAll("#decide button, #play, #next").forEach(b => { b.disabled = dis; });
   $("prev").disabled = !trail.length;
@@ -334,7 +333,7 @@ function show(autostart) {
   $("card").style.setProperty("--art", r.art_url ? `url("${encodeURI(r.art_url)}")` : "none");
   CLIP.remove();                                   // the FULL / TOUR button lives in the card, above the waveform
   $("card").innerHTML = `
-    <div class="chips"><span class="chip pos" title="Chart position, then tracks left to review of the ${startN} you started with">${CHART_ICON}#${esc(r.position)}<span class="rem" id="remain">${queue.length}/${startN}</span></span><span class="sp"></span>${own}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
+    <div class="chips"><span class="chip pos" title="Chart position; headphones: tracks left to review">${CHART_ICON}#${esc(r.position)}<span class="rem" title="Left to review">${REMAIN_ICON}<span id="remain">${queue.length}</span></span></span><span class="sp"></span>${own}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
     <div class="mid"><div class="txt"><div class="title">${esc(r.title)}</div><div class="mix">${esc(r.mix)}</div><div class="artists">${esc(r.artists)}</div></div><div class="wbox"><div class="modebar"><span class="modelbl" id="modelbl" aria-live="polite"></span><span id="lanes"></span></div>${waveHtml(r)}</div></div>
     <div class="foot"><div class="meta"><span><b>BPM</b>${esc(r.bpm || "-")}</span><span><b>KEY</b>${esc(r.camelot || r.key || "-")}</span><span><b>LENGTH</b>${esc(r.length || "-")}</span></div>
     <div class="label">${esc(r.label)}${r.release_date ? " · " + esc(r.release_date) : ""}${AR.buyUrl(r) ? ` · <a href="${esc(AR.buyUrl(r))}" target="_blank" rel="noopener">Buy on Beatport</a>` : ""}</div>

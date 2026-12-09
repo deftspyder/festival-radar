@@ -99,15 +99,15 @@ const fs = require('fs');
   // Audition
   await p.goto('http://127.0.0.1:8811/arrivals/audition.html');
   await p.waitForSelector('.title');
-  ok((await p.textContent('#remain')) === '8/8', 'Audition opens the To review queue (fresh test data: 8), shown as 8/8');
+  ok((await p.textContent('#remain')) === '8', 'Audition opens the To review queue (fresh test data: 8), 8 left beside the headphones');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-4-audition.png' });
   await p.click('#play'); await p.waitForTimeout(400);
   ok(await p.evaluate(() => [...document.querySelectorAll('audio')].some(a => !a.paused)), 'Audition plays the Beatport preview');
   const t1 = await p.textContent('.title');
   await p.click('#decide [data-v=want]'); await p.waitForTimeout(900);
-  ok((await p.textContent('#remain')) === '7/8' && (await p.textContent('.title')) !== t1, 'Want in Audition moves to the next track');
+  ok((await p.textContent('#remain')) === '7' && (await p.textContent('.title')) !== t1, 'Want in Audition moves to the next track');
   await p.click('#undo'); await p.waitForTimeout(300);
-  ok((await p.textContent('#remain')) === '8/8', 'Undo puts it back');
+  ok((await p.textContent('#remain')) === '8', 'Undo puts it back');
   await p.click('#mode'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => (window.__DB.ar_prefs[0] || {}).prefs?.aud_loop === true), 'the AUTO / LOOP / OFF button saves to the member\'s preferences');
   await p.click('#gear');
