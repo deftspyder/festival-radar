@@ -245,5 +245,11 @@ select t_ok(t_count('select * from public.ar_pc where auto and next_retry_at is 
 reset role;
 select t_ok(t_count($$select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
   and tablename = 'ar_pc'$$) = 1, 'the PC controls row is published for Realtime');
+:as_pc
+update public.ar_pc set owned = array[101, 102]::bigint[] where user_id = '11111111-1111-1111-1111-111111111111';
+:as_bill
+select t_ok(t_count('select * from public.ar_pc where owned = array[101, 102]::bigint[]') = 1, 'the owner''s phone reads which tracks the PC says they own');
+select t_refused('update public.ar_pc set owned = array[1]::bigint[]', 'a member can''t write the owned list');
+reset role;
 \o
 \echo 'All Arrivals beta access tests passed.'
