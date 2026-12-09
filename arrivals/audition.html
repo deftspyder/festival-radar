@@ -48,6 +48,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 @keyframes micpulse { 50% { opacity: .25 } }
 .heard { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: var(--raised2); border: 1px solid var(--up); color: var(--up); font: 700 15px var(--skin-label, "Barlow Condensed", sans-serif); letter-spacing: .05em; z-index: 30; pointer-events: none; transition: opacity .3s; max-width: 90vw; text-align: center; white-space: normal }
 .heard.hidden { opacity: 0 }
+.heard.full { border-radius: 14px; padding: 10px 16px; border-color: var(--line2); color: var(--text, #fff); font: 600 17px/1.3 system-ui, sans-serif; letter-spacing: 0; width: max-content; max-width: min(90vw, 520px) }
 .icon { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; flex: none }
 .icon:active { background: var(--raised) }
 
@@ -64,7 +65,7 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .chip.own { border-color: var(--up); color: var(--up); flex: none } .chip.other { border-color: var(--back); color: var(--back); flex: none }
 /* Title block and waveform share the free space evenly: the waveform sits halfway between the title and the tiles (Bill, 6 Dec) */
 .mid { min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; text-align: center; gap: 8px; overflow: hidden }
-.txt { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; overflow: hidden }
+.txt { cursor: pointer; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; overflow: hidden }
 .mid .wbox { align-self: stretch; flex: none; display: grid; gap: 6px }
 .mid .wave { margin-bottom: 0 }
 /* Mode lines (Bill, 6 Dec): one line per mode in its own colour over what it plays, stacked with no gaps just
@@ -77,9 +78,10 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .modebar .clip.left { left: 0 } .modebar .clip.right { right: 0 }
 .modebar .clip.cover { background: var(--panel) }
 .modelbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-.title { font-size: clamp(24px, 8vw, 36px); line-height: 1.1; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; max-width: 100% }
-.mix { font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100% }
-.artists { font-size: 18px; color: #dfe1e4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100% }
+.title { flex: none; font-size: clamp(24px, 8vw, 36px); line-height: 1.1; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; max-width: 100% }
+.txt [hidden] { display: none }
+.mix { flex: none; font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100% }
+.artists { flex: none; font-size: 18px; color: #dfe1e4; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; max-width: 100% }
 .foot { display: grid; gap: 8px }
 /* Beatport's whole-track waveform (light grey PNG): the preview's part is lit, a playhead moves along it */
 .wave { position: relative; height: clamp(64px, 13dvh, 120px); margin-bottom: 8px; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.03); cursor: pointer }
@@ -339,9 +341,38 @@ function show(autostart) {
     <div class="label">${esc(r.label)}${r.release_date ? " · " + esc(r.release_date) : ""}${AR.buyUrl(r) ? ` · <a href="${esc(AR.buyUrl(r))}" target="_blank" rel="noopener">Buy on Beatport</a>` : ""}</div>
     <div class="note">${src ? "" : "No preview for this track."}</div></div>`;
   $("card").querySelector(".modebar").append(CLIP);
+  fitTitle();
+  $("card").querySelector(".txt").onclick = () => fullTitle(r);
   start(src, autostart);
   smartFor(r, src);
   prefetch();
+}
+
+// Long titles: step the font down until the title fits on 2 whole lines (and the text block isn't cut);
+// only past the smallest size does the 2-line clamp add "...". Tap the title to see it in full.
+const TITLE_MIN = 18;
+function fitTitle() {
+  const t = document.querySelector("#card .title"), box = document.querySelector("#card .txt"), mid = document.querySelector("#card .mid");
+  if (!t || !box || !mid) return;
+  const extra = [...box.querySelectorAll(".mix, .artists")];
+  t.style.fontSize = ""; t.style.webkitLineClamp = ""; extra.forEach(e => e.hidden = false);
+  let px = parseFloat(getComputedStyle(t).fontSize);
+  const lh = () => parseFloat(getComputedStyle(t).lineHeight) || px * 1.1;
+  const cut = () => box.scrollHeight > box.clientHeight + 1 || mid.scrollHeight > mid.clientHeight + 1;
+  const over = () => t.scrollHeight > lh() * 2 + 2 || cut();
+  while (over() && px > TITLE_MIN) { px = Math.max(TITLE_MIN, Math.round(px) - 2); t.style.fontSize = px + "px"; }
+  if (cut()) t.style.webkitLineClamp = "1";          // a very small screen: one whole line with "..." rather than a cut line
+  for (const e of extra) if (cut()) e.hidden = true;  // still no room: drop the mix, then the artists, never half a line (tap shows them)
+  fitObs.disconnect(); fitH = mid.clientHeight; fitObs.observe(mid);
+}
+let fitH = 0;
+const fitObs = new ResizeObserver(es => { const h = es[0].target.clientHeight; if (Math.abs(h - fitH) > 1) { fitH = h; requestAnimationFrame(fitTitle); } });   // the card's middle changes size after it draws (waveform, notes)
+let fitT;
+addEventListener("resize", () => { clearTimeout(fitT); fitT = setTimeout(fitTitle, 100); });
+function fullTitle(r) {
+  const h = $("heard"); h.style.borderColor = h.style.color = ""; h.classList.add("full");
+  h.textContent = `${r.title}${r.mix ? " (" + r.mix + ")" : ""}${r.artists ? " · " + r.artists : ""}`;
+  h.classList.remove("hidden"); clearTimeout(heardT); heardT = setTimeout(() => h.classList.add("hidden"), 4000);
 }
 
 // Where the preview sits in the whole track (seconds), from Beatport's sample window and the track length
@@ -582,7 +613,7 @@ const voiceWhyNot = () => !SR ? "This browser can't listen for voice. Try Chrome
   : !window.isSecureContext ? "Voice needs a secure (https) address, for example the Festival Radar beta. This address is plain http." : "";
 if (voiceWhyNot()) $("mic").classList.add("off");
 function heard(t, bad) {          // bad: true = amber warning, "muted" = grey (words that aren't commands)
-  const h = $("heard"); h.textContent = t; h.style.borderColor = h.style.color = bad === "muted" ? "var(--line2)" : bad ? "var(--back)" : "";
+  const h = $("heard"); h.classList.remove("full"); h.textContent = t; h.style.borderColor = h.style.color = bad === "muted" ? "var(--line2)" : bad ? "var(--back)" : "";
   if (bad === "muted") h.style.color = "var(--muted)";
   h.classList.remove("hidden"); clearTimeout(heardT); heardT = setTimeout(() => h.classList.add("hidden"), bad === true ? 4000 : bad ? 2000 : 1200);
 }
