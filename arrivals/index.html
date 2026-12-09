@@ -125,10 +125,9 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 .acard { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 18px; background: #1d1e20; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; color: var(--ink) }
 .acard:hover { border-color: var(--line2); background: #222326 }
 .acard.all { background: #331a2d; border-color: var(--new) } .acard.all:hover { background: #3b1e34 }
-.acard .ai { color: var(--new); display: inline-flex; flex: none } .acard .ai svg { width: 26px; height: 26px }
 .acard .an { flex: none; min-width: 3ch; font: 600 30px/1 var(--skin-ui, "Segoe UI", system-ui, sans-serif); color: var(--new); font-variant-numeric: tabular-nums }
-.acard .anm { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere }
-.acard .aa { color: var(--new); display: inline-flex; flex: none }
+.acard .anm { flex: 1; min-width: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere }
+.acard .aph { width: 44px; height: 44px }
 .arow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 4px }
 .arow .upd { font-size: 13px; color: var(--muted) } .arow .linkish { gap: 6px }
 .box { background: #1d1e20; border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px }
@@ -142,6 +141,13 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 .dopt { width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 10px; background: none; border: 0; border-radius: 8px; text-align: left; color: var(--muted) }
 .dopt small { font-size: 12px; color: var(--muted) } .dopt:hover { background: #2a2c30 }
 .dopt[aria-pressed="true"] { background: #12302b; color: var(--up) }
+.shrow.audh { align-items: center; flex-wrap: wrap; margin-bottom: 12px } .shrow.audh .sh { margin: 0 }
+.wctl2 { position: relative; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px 12px; margin-left: auto }
+.wctl2 .mword { font-weight: 700; color: var(--up) } .wctl2 .mword.man { color: var(--muted) }
+.wctl2 .btn.icon { width: 44px; min-height: 44px; padding: 0 }
+.wctl2 .dmenu { left: auto; right: 0; top: calc(100% + 6px); width: min(360px, 92vw) }
+.dmh { padding: 6px 10px 8px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
+.hidden { display: none !important }
 .wctl { display: flex; align-items: center; gap: 12px; padding: 12px 0 }
 .wctl .aw { flex: 1; min-width: 0; font-size: 14px; color: #c9ced4 }
 .tog { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; user-select: none }
@@ -272,18 +278,18 @@ const ICON = {
 };
 // the PC's status key (Tower Control wanted_queue.status_of) as an icon; the beta has no retry times, so no countdown
 const PCI = { downloading: ["c-ok", "download"], checking: ["c-ok", "shield"], filing: ["c-ok", "shield"], completed: ["c-ok", "check"],
-  verification: ["c-amb", "key"], review: ["c-amb", "ask"], failed: ["c-bad", "x"], waiting: ["c-mut", "clock"], submitted: ["c-mut", "clock"], paused: ["c-mut", "clock"] };
+  verification: ["c-amb", "key"], review: ["c-amb", "ask"], failed: ["c-mut", "clock"], waiting: ["c-mut", "clock"], submitted: ["c-mut", "clock"], paused: ["c-mut", "clock"] };
 let doneOpen = false;
 function renderHome() {
   if (!followed().length && !AR.wanted().length) return renderEdit(true);
   head("Arrivals<small>BETA</small>", false);
   const q = AR.queue(), n = counts(q);
   const card = (slug, label, cnt) => `<a class="acard${slug ? "" : " all"}" href="audition.html${slug ? "?chart=" + encodeURIComponent(slug) : ""}" title="Review ${esc(label)}">
-      <span class="ai">${PHONES}</span><span class="an">${cnt}</span><span class="anm">${esc(label)}</span><span class="aa">${ICON.arrow}</span></a>`;
+      <span class="an">${cnt}</span><span class="anm">${esc(label)}</span><span class="thumb ph aph">${PHONES}</span></a>`;     // headphones right, like the rows below (Bill, 9 Dec)
   const ups = followed().flatMap(b => [b, b + "-hype"]).map(sl => (AR.st.charts.find(c => c.slug === sl) || {}).updated_at).filter(Boolean).sort();
   const last = ups.length ? new Date(ups[ups.length - 1]) : null;
   const upd = last ? "Updated " + (last.toDateString() === new Date().toDateString() ? "today" : last.toLocaleDateString([], { month: "short", day: "numeric" })) + " at " + last.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
-  return `<div class="dash"><section id="audSec" aria-label="Audition"><h2 class="sh">Audition</h2>
+  return `<div class="dash"><section id="audSec" aria-label="Audition"><div class="shrow audh"><h2 class="sh">Audition</h2>${wctlHtml()}</div>
       <div class="acards">${card("", "All Charts", q.length)}${followed().map(b => card(b, AR.chartName(b) + (AR.st.subs.includes(b + "-hype") ? " + Hype" : ""), n[b] || 0)).join("")}</div>
       <div class="arow"><a class="linkish" href="#edit">${ICON.edit} Edit charts</a><span class="upd">${esc(upd)}</span></div></section>
     ${wantedHtml()}</div>`;
@@ -291,27 +297,35 @@ function renderHome() {
 function wrow(r) {
   const pc = AR.pcLinked(), k = r.acquired_at ? "completed" : r.pc_status;
   const [cls, ic] = PCI[k] || (pc ? ["c-mut", "dot"] : ["c-mut", "dot"]);
-  const label = r.acquired_at && !r.pc_status ? "Got it" : r.pc_label || (pc ? "Not on your PC yet" : "Not sent yet");
+  const label = r.acquired_at && !r.pc_status ? "Got it" : k === "failed" ? "Waiting" : r.pc_label || (pc ? "Not on your PC yet" : "Not sent yet");
   const got = !r.acquired_at && !pc ? `<button type="button" class="thumb got" data-act="got" data-id="${r.track_id}" title="Got it: you bought or downloaded it, so it leaves the list" aria-label="Got it">✓</button>` : "";
   return `<div class="tr" data-id="${r.track_id}" data-k="${esc(k || "none")}"><span class="sti ${cls}" title="${esc(label)}" aria-label="${esc(label)}">${ICON[ic]}</span>
     <span class="wt"><span class="tt">${esc(r.title)}${r.mix ? ` <span class="mix">(${esc(r.mix)})</span>` : ""}</span><span class="art">${esc(r.artists)}</span></span>${got}
     <a class="thumb ph" href="audition.html?track=${r.track_id}" title="Listen in Audition" aria-label="Listen in Audition">${PHONES}</a></div>`;
 }
+// Next to the Audition heading (Bill, 9 Dec 2026, as on the PC): how Wanted tracks are submitted, and a pencil that
+// shows it. A linked PC submits them (its Retry / Auto are on the PC page); without one it's a CSV you save.
+let menuOpen = false;
+function wctlHtml() {
+  const pc = AR.pcLinked(), unsent = AR.wanted().filter(r => !r.acquired_at && !r.pc_status);
+  const opt = pc ? `<div class="dopt" aria-pressed="true">${ICON.download.replace(/26/g, "22")}<span><b>Your Tower Control PC</b><small>Automatic: every Want goes to your PC within seconds. Retry, Auto and the other ways to submit are on the PC's Arrivals page.</small></span></div>`
+    : `<div class="dopt" aria-pressed="true"><span><b>CSV file</b><small>A file you open in Excel. Downloading isn't available on the web.</small></span></div>`;
+  const menu = `<div class="dmenu${menuOpen ? "" : " hidden"}" id="dmenu"><div class="dmh">How Wanted tracks are submitted</div>${opt}</div>`;
+  const pencil = `<button type="button" class="btn icon" data-act="dmenu" aria-expanded="${menuOpen}" aria-label="How Wanted tracks are submitted" title="How Wanted tracks are submitted">${ICON.edit}</button>`;
+  return `<div class="wctl2"><span class="mword${pc ? "" : " man"}" id="mword">${pc ? "Automatic" : "CSV"}</span>
+    ${pc ? "" : `<button type="button" class="go sm" data-act="send"${unsent.length ? "" : " disabled"}>SAVE CSV</button>`}${pencil}${menu}</div>`;
+}
 function wantedHtml() {
   const pc = AR.pcLinked(), all = AR.wanted(), now = Date.now();
   const recent = r => r.acquired_at && now - new Date(r.acquired_at) < 864e5;
   const active = all.filter(r => !r.acquired_at && r.pc_status), done = all.filter(recent), unsent = all.filter(r => !r.acquired_at && !r.pc_status);
-  const top = pc
-    ? `<div class="dsum" style="cursor:default">${ICON.download.replace(/26/g, "22")}<span><b>Your Tower Control PC</b><small class="dst ok">Automatic · every Want goes to your PC within seconds</small></span></div>`
-    : `<div class="dsum" style="cursor:default"><span><b>CSV file</b><small class="dst mut">A file you open in Excel. Downloading isn't available on the web.</small></span></div>
-       <div class="wctl"><span class="aw">${unsent.length} to save</span><button type="button" class="go sm" data-act="send"${unsent.length ? "" : " disabled"}>SAVE CSV</button></div>`;
   const tot = active.length + done.length, pct = tot ? Math.round(100 * done.length / tot) : 0;
   const sub = pc ? `<section id="subSec" aria-label="Submitted"><div class="shrow"><h2 class="sh">Submitted</h2><span class="muted">${active.length} active</span></div>
       <div class="box">${tot ? `<div class="prog2"><div class="ph1"><span><span class="big">${done.length} of ${tot}</span> <span class="muted">completed</span></span><span class="pct">${pct}%</span></div>
         <div class="pbar"><i style="width:${pct}%"></i></div></div>` : `<div class="none">Nothing on your PC yet.</div>`}
         <div class="rows">${active.map(wrow).join("")}</div>
         ${done.length ? `<details class="cdone" id="doneBox"${doneOpen ? " open" : ""}><summary><span class="c-ok">${ICON.check}</span><b>Completed (${done.length})</b>${ICON.chev}</summary><div class="rows">${done.map(wrow).join("")}</div></details>` : ""}</div></section>` : "";
-  return `<section id="wantedSec" aria-label="Wanted"><h2 class="sh">Wanted</h2><div class="box">${top}</div></section>${sub}
+  return `${sub}
     <section id="unsubSec" aria-label="Not submitted"><div class="shrow"><h2 class="sh">Not submitted</h2><span class="muted">${unsent.length} track${unsent.length === 1 ? "" : "s"}</span></div>
       <div class="box">${unsent.length ? `<div class="rows">${unsent.map(wrow).join("")}</div>` : `<div class="none">All Wanted tracks have been submitted.</div>`}</div></section>`;
 }
@@ -364,7 +378,7 @@ function render() {
   const banner = me.admin && !me.sharing_on ? `<div class="banner">Beta sharing is off: only admins can open Arrivals. Invited members get in once it's switched on in Festival Radar.</div>` : "";
   const keep = document.activeElement && document.activeElement.id === "ecFind";
   $("main").innerHTML = banner + ({ "": renderHome, chart: renderChart, all: renderAll, edit: () => renderEdit(false) })[route]();
-  if (r === "wanted" && $("wantedSec")) { $("wantedSec").scrollIntoView(); history.replaceState(null, "", location.pathname); }
+  if (r === "wanted" && ($("subSec") || $("unsubSec"))) { ($("subSec") || $("unsubSec")).scrollIntoView(); history.replaceState(null, "", location.pathname); }
   if (keep && $("ecFind")) { const f = $("ecFind"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
 }
 window.addEventListener("hashchange", () => { side = "top"; render(); window.scrollTo(0, 0); });
@@ -386,6 +400,7 @@ async function act(b) {
       if (!on && !AR.st.subs.includes(s)) await AR.follow(s, true);
       await AR.follow(s + "-hype", !on); render();
     } else if (a === "send") AR.csv(cart(), "wanted");
+    else if (a === "dmenu") { menuOpen = !menuOpen; render(); }
     else if (a === "csv") AR.csv(AR.chart(side === "hype" ? base(arg) + "-hype" : base(arg)), base(arg));
     else if (a === "play") play(id);
   } catch (e) { toast(e.message || "Couldn't save that. Check your connection."); render(); }

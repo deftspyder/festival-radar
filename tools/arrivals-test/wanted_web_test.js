@@ -19,7 +19,8 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   ok((await first.locator('.tt .mix').textContent()).includes('Mix') && (await first.locator('.art').textContent()).length > 0, 'shows the exact mix, artists underneath');
   ok(await first.locator('a', { hasText: /Buy/ }).count() === 0 && await first.locator('[data-act=play]').count() === 0, 'no Buy link and no play button (Bill, 7 Dec)');
   ok((await first.locator('a.ph').getAttribute('href')).startsWith('audition.html?track='), 'headphones reopen it in Audition to reconsider');
-  ok((await p.textContent('main')).includes('3 to save') && (await p.textContent('[data-act=send]')).trim() === 'SAVE CSV', 'count beside Save CSV');
+  ok((await p.textContent('#unsubSec .shrow')).includes('3 tracks') && (await p.textContent('#audSec .wctl2 [data-act=send]')).trim() === 'SAVE CSV'
+     && (await p.textContent('#mword')) === 'CSV', 'by the Audition heading: CSV and Save CSV; the count on Not submitted (Bill, 9 Dec)');
   await first.locator('[data-act=got]').click(); await p.waitForTimeout(150);
   ok(await p.locator('#unsubSec .tr').count() === 2, 'Got it takes it off the list');
   ok(await p.evaluate(() => window.__DB.ar_reviews.filter(r => r.acquired_at).length === 1), 'acquired saved to the database (persists)');
@@ -33,9 +34,19 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
     rs[0].pc_status = 'downloading'; rs[0].pc_status_at = new Date().toISOString(); location.hash = '#edit'; });
   await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('#subSec');
   ok(await p.locator('#subSec .tr[data-k=downloading] .sti.c-ok').count() === 1, 'PC linked: a downloading track shows the green download icon in Submitted');
+  await p.evaluate(() => { const r = [...AR.st.reviews.values()].find(r => r.pc_status === 'downloading'); r.pc_status = 'failed'; r.pc_label = 'Failed'; location.hash = '#edit'; });
+  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('#subSec');
+  ok(await p.locator('#subSec .tr[data-k=failed] .sti.c-mut').getAttribute('title') === 'Waiting' && await p.locator('#subSec .c-bad').count() === 0,
+     'a failed send on the PC shows the grey Waiting clock, not a red Failed (Bill, 9 Dec)');
+  await p.evaluate(() => { const r = [...AR.st.reviews.values()].find(r => r.pc_status === 'failed'); r.pc_status = 'downloading'; r.pc_label = ''; location.hash = '#edit'; });
+  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('#subSec');
   ok(await p.locator('#unsubSec .tr').count() === 1 && await p.locator('[data-act=got]').count() === 0, 'the rest wait in Not submitted; no Got it when the PC gets them');
   const order = await p.evaluate(() => [...document.querySelectorAll('main section')].map(x => x.id).join(','));
-  ok(order === 'audSec,wantedSec,subSec,unsubSec', 'order: Audition, Wanted, Submitted, Not submitted');
+  ok(order === 'audSec,subSec,unsubSec', 'order: Audition, Submitted, Not submitted (the Wanted box is gone)');
+  ok((await p.textContent('#mword')) === 'Automatic' && await p.locator('#audSec [data-act=send]').count() === 0, 'PC linked: Automatic by the Audition heading, no Save CSV');
+  await p.click('[data-act=dmenu]');
+  ok(await p.isVisible('#dmenu') && (await p.textContent('#dmenu')).includes('Your Tower Control PC'), 'the pencil shows how tracks are submitted');
+  ok(await p.locator('.acard .aph').count() >= 1 && await p.locator('.acard .ai, .acard .aa').count() === 0, 'chart cards: headphones button on the right, no arrow');
   await p.setViewportSize({ width: 390, height: 844 });
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'phone width: no sideways scrolling');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-dashboard-phone.png', fullPage: true });
