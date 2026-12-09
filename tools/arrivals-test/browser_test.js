@@ -31,7 +31,7 @@ const fs = require('fs');
   ok((await p.locator('.acard .anm').allInnerTexts()).join('|') === 'All Charts|Top 100 (all genres)', 'home lists All Charts, then each followed chart');
   ok((await p.getAttribute('.acard >> nth=1', 'href')) === 'audition.html?chart=top-100', 'tapping a chart reviews just that chart');
   ok(await p.locator('#audSec .linkish', { hasText: 'Open' }).count() === 0 && await p.locator('text=START REVIEWING').count() === 0, 'no Open links or Start reviewing button');
-  ok(await p.locator('#wantedSec').count() === 1 && await p.locator('#unsubSec').count() === 1, 'Wanted is on the same page');
+  ok(await p.locator('#audSec .wctl2').count() === 1 && await p.locator('#unsubSec').count() === 1, 'Wanted is on the same page');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-1-home.png' });
   await p.goto('http://127.0.0.1:8811/arrivals/#all');
   await p.waitForSelector('.trk');
