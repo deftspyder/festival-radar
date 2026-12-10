@@ -101,7 +101,7 @@ async function start(opts = {}) {
     await ctx.addInitScript(u => { window.__UID = u; }, uid);
     const p = await ctx.newPage();
     p.on('pageerror', e => errs.push(e.message));
-    p.open = async (page, q = '') => { await p.goto(`http://127.0.0.1:${myPort}/${page}?tctest${q}`); await p.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates, #pairList, .gate, #hStart, .h-sets'), null, { timeout: 8000 }); await p.waitForTimeout(150); };
+    p.open = async (page, q = '') => { await p.goto(`http://127.0.0.1:${myPort}/${page}?tctest${q}`); await p.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates, #pairList, .gate, #hStart, .h-sets, .h-acts'), null, { timeout: 8000 }); await p.waitForTimeout(150); };
     p.T = fn => p.evaluate(fn);
     return p;
   }
