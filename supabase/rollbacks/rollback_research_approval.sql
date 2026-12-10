@@ -1,4 +1,4 @@
--- Rollback of supabase/migrations/20261210120000_research_approval.sql (Tower Control Research phone approval).
+-- Rollback of supabase/migrations/20261210210918_research_approval.sql (Tower Control Research phone approval).
 -- Drops the two columns it added to public.tc_ratings (their constraints go with them). No rating is removed:
 -- every row keeps its rating, note, result and the rest. What is lost is only which phone-made id and which mix
 -- version each rating carried.

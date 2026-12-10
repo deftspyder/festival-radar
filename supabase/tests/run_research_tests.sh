@@ -11,11 +11,11 @@ run() { psql -X -q -t -o /dev/null -v ON_ERROR_STOP=1 -d "$db" -f "$1" 2>&1 | se
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/stub_supabase.sql"
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/stub_tc_research.sql"
 run "$here/research_approval_before.sql"
-psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261210120000_research_approval.sql"
+psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261210210918_research_approval.sql"
 # applying it a second time is refused as a whole (one statement), and changes nothing
 cols() { psql -X -q -t -A -d "$db" -c "select string_agg(column_name || ':' || data_type, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'tc_ratings'; select string_agg(conname, ',' order by conname) from pg_constraint where conrelid = 'public.tc_ratings'::regclass"; }
 before_twice="$(cols)"
-if psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261210120000_research_approval.sql" >/dev/null 2>&1; then
+if psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261210210918_research_approval.sql" >/dev/null 2>&1; then
   echo "FAILED: the migration applied a second time"; exit 1; fi
 [ "$(cols)" = "$before_twice" ] || { echo "FAILED: a refused second apply changed the table"; exit 1; }
 echo "  ok  applying the migration a second time is refused and changes nothing"
@@ -25,7 +25,7 @@ run "$here/research_approval_rollback_test.sql"
 # the rollback run twice is harmless (if exists)
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../rollbacks/rollback_research_approval.sql"
 echo "  ok  the rollback run a second time is harmless"
-psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261210120000_research_approval.sql"
+psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261210210918_research_approval.sql"
 echo "  ok  the migration applies again after the rollback"
 run "$here/research_approval_reapply_test.sql"
 echo "All Research phone approval database tests passed."

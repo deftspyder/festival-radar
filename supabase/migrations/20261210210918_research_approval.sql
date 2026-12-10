@@ -1,7 +1,5 @@
 -- Tower Control Research: loss-free ratings and the stale-approval check (v2 phone approval, 10 Dec 2026).
--- NOT APPLIED YET. Go-live order, each step with Bill's OK: 1 apply this (rollback saved in
--- supabase/rollbacks/rollback_research_approval.sql), 2 merge the Festival Radar PR, 3 update the PC.
--- When it is applied, rename this file so its version equals the applied version.
+-- APPLIED live 10 Dec 2026 21:09 UTC (version 20261210210918), with Bill's OK. Backup of tc_ratings and tc_meta: schema tc_backup.
 --
 -- Two columns on public.tc_ratings, nothing else:
 --   client_id  the id the phone gives a rating before it sends it. A rating is saved on the phone first and sent

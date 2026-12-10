@@ -1,4 +1,4 @@
--- Research phone approval tests, part 2: after supabase/migrations/20261210120000_research_approval.sql.
+-- Research phone approval tests, part 2: after supabase/migrations/20261210210918_research_approval.sql.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \set as_pc 'reset role; do $$ begin perform set_config(''request.jwt.claims'', ''{"role":"service_role"}'', false); end $$; set role service_role;'
