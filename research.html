@@ -1371,7 +1371,9 @@ function stemBuf(path) {
     .then(ab => new Promise((res, rej) => { const q = c.decodeAudioData(ab, res, rej); if (q && q.then) q.then(res, rej); }));
   pr.catch(() => BUF.delete(path));
   BUF.set(path, pr);
-  while (BUF.size > 16) BUF.delete(BUF.keys().next().value);
+  // 6 decoded parts (the pair playing and the next one) keep memory low: 16 was about 270 MB, and Firefox on Android
+  // reloaded the page while a mix was rebuilt (Bill, 10 Dec 2026)
+  while (BUF.size > 6) BUF.delete(BUF.keys().next().value);
   return pr;
 }
 const PL = {   // one player for both kinds: live (two stems) or a rendered preview (the <audio> element)
@@ -1387,8 +1389,10 @@ const PL = {   // one player for both kinds: live (two stems) or a rendered prev
   },
   pause() { if (this.mode !== "mp3") this.pos = this.time; this.stop(); this.paused = true; oControls(); oDraw(); },
   async start(o, from) {
-    const tok = ++this.token, hv = heard(o);
+    const tok = ++this.token, hv = heard(o), wasLive = this.mode === "live" && this.nodes.length > 0;
     this.stop(); this.paused = false;
+    // rebuilding a live mix while one plays (new length or style): let the browser drop the old audio graph first
+    if (wasLive) { await new Promise(r => setTimeout(r, 80)); if (tok !== this.token) return; }
     if (hv.live) {
       const c = ctx(); if (!c) return toast("This browser can't mix live. Try Chrome or Safari.");
       this.mode = "live"; this.id = o.id; this.style = hv.live; this.secs = hv.data.pv.secs; this.pos = from;
