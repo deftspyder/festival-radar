@@ -134,6 +134,13 @@ const H = require('./harness.js');
     await p.click('[data-or="5"]'); await p.click('#oSkip');
     ok(await until(() => rates(db).length === 1 && !('client_id' in rates(db)[0]) && !('mix_fp' in rates(db)[0])), tag + 'database not updated yet: the rating is sent the old way');
     ok(await p.T(() => TC_TEST.outbox().length === 0), tag + 'and leaves the outbox');
+    // the rollback runs while the page is open: the next rating is refused for its new column, then sent the old way
+    db = H.baseDb(); p = await t.phone(db);
+    await p.open(page);
+    db.v2 = false;
+    await p.T(() => { TC_TEST.send({ option_id: '2-3-4-1', kind: 'rate', rating: 5 }); });
+    ok(await until(() => rates(db).length === 1 && !('client_id' in rates(db)[0])) && await p.T(() => TC_TEST.v2() === false && TC_TEST.outbox().length === 0),
+      tag + 'rolled back while the page is open: the rating still arrives, the old way');
 
     // ---- 9. a rating the database refuses stays on the phone and does not hold up the others; other accounts' ratings are left alone
     db = H.baseDb(); db.refuse = '2-3-4-1'; p = await t.phone(db);
