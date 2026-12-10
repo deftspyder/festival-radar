@@ -9,12 +9,21 @@
 
 -- ---------------------------------------------------------------- what was there is untouched
 :as_pc
-select t_ok(t_count('select * from public.tc_ratings') = 4, 'every rating from before is still there');
-select t_ok(t_count('select * from public.tc_ratings where client_id is null and mix_fp is null') = 4, 'old ratings have no phone id and no version');
+select t_ok(t_count('select * from public.tc_ratings') = 7, 'every rating from before is still there');
+select t_ok(t_count($$select id, option_id, user_id, kind, rating, symptoms, good, suggest, winner, note, created_at, synced_at, result, style
+                      from public.tc_ratings except select * from public.t_before_migration$$) = 0
+        and t_count($$select * from public.t_before_migration except select id, option_id, user_id, kind, rating, symptoms, good, suggest,
+                      winner, note, created_at, synced_at, result, style from public.tc_ratings$$) = 0,
+  'every column of every rating from before is exactly as it was (4s, 5s, applied, waiting, members)');
+select t_ok((select count(*) = 3 from public.tc_ratings where rating = 5) and (select count(*) = 1 from public.tc_ratings where rating = 4 and result->>'outcome' = 'refine'),
+  'the 5s and the applied 4 are unchanged');
+select t_ok(t_count('select * from public.tc_ratings where client_id is null and mix_fp is null') = 7, 'old ratings have no phone id and no version');
 select t_ok((select result->>'outcome' = 'approved' and rating = 5 from public.tc_ratings where note = 'before the update'), 'an applied rating keeps its rating and result');
 
 -- ---------------------------------------------------------------- the page from before the update still works
 :as_bill
+select t_ok(t_count('select id,option_id,user_id,kind,rating,winner,symptoms,good,suggest,note,style,created_at,synced_at,result from public.tc_ratings') = 7,
+  'the old page''s exact read (its column list) works on the new table');
 insert into public.tc_ratings (option_id, kind, rating) values ('11-1-5-2', 'rate', 4);
 insert into public.tc_ratings (option_id, kind, rating) values ('11-1-5-2', 'rate', 4);
 select t_ok(t_count('select * from public.tc_ratings where option_id = ''11-1-5-2''') = 2, 'ratings without a phone id never clash (the old page keeps working)');
@@ -61,7 +70,7 @@ select t_refused('select * from public.tc_ratings', 'anon cannot read ratings');
 
 -- ---------------------------------------------------------------- the PC: who may approve, held ratings, the queue
 :as_pc
-select t_ok(t_count('select * from public.tc_ratings where synced_at is null') = 8, 'the PC sees every rating that waits');
+select t_ok(t_count('select * from public.tc_ratings where synced_at is null') = 10, 'the PC sees every rating that waits');
 select t_ok((select count(*) = 1 from public.admins a join public.tc_ratings r on r.user_id = a.user_id where r.client_id = 'aaaaaaaa-0000-4000-8000-000000000001'),
   'the PC can tell the admin''s rating from a member''s with the same id: only the admin''s can approve');
 update public.tc_ratings set synced_at = now(), result = '{"outcome":"stale","rating":5,"message":"This mix changed on your PC after you heard it."}'
@@ -82,4 +91,4 @@ select t_ok(t_count('select * from public.tc_meta') = 0, 'someone without Resear
 
 -- what the rollback test compares against
 reset role;
-create table public.t_before_rollback as select id, option_id, user_id, kind, rating, note, synced_at, result from public.tc_ratings;
+create table public.t_before_rollback as select id, option_id, user_id, kind, rating, symptoms, good, suggest, winner, note, created_at, synced_at, result, style from public.tc_ratings;

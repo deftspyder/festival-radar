@@ -47,9 +47,16 @@ insert into public.tc_access (user_id) values ('55555555-5555-5555-5555-55555555
 insert into public.tc_ratings (option_id, kind, rating, note) values ('1-10-4-4', 'rate', 5, 'before the update');
 insert into public.tc_ratings (option_id, kind, rating) values ('1-10-4-4', 'rate', 5);     -- today a repeat is a second row
 insert into public.tc_ratings (option_id, kind) values ('10-15-4-4', 'skip');
+insert into public.tc_ratings (option_id, kind, rating, symptoms, good, suggest, note, style)
+  values ('10-15-4-4', 'rate', 4, '{moment}', '{smooth}', '{echo}', 'a 4: refine it', 'echo');
+insert into public.tc_ratings (option_id, kind, winner) values ('10-15-4-4', 'compare', 'new');
 :as_rita
 insert into public.tc_ratings (option_id, kind, rating) values ('1-10-4-4', 'rate', 3);
+insert into public.tc_ratings (option_id, kind, rating) values ('10-15-4-4', 'rate', 5);   -- a member's 5 (not an approval)
 :as_pc
 update public.tc_ratings set synced_at = now(), result = '{"outcome":"approved"}' where note = 'before the update';
-select t_ok(t_count('select * from public.tc_ratings') = 4, 'before the migration: 4 ratings, a repeat is stored twice');
+update public.tc_ratings set synced_at = now(), result = '{"outcome":"refine","rating":4}' where note = 'a 4: refine it';
+select t_ok(t_count('select * from public.tc_ratings') = 7, 'before the migration: 7 ratings (4s and 5s, applied and waiting), a repeat is stored twice');
 reset role;
+-- every column of every row as it was, for the comparisons after the migration and after the rollback
+create table public.t_before_migration as select * from public.tc_ratings;
