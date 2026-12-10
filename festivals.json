@@ -1,5 +1,5 @@
 {
-"updated": "Dec 7, 2026",
+"updated": "Dec 10, 2026",
 "festivals": [
 {
 "artists": "Lineup TBA",
@@ -332,7 +332,7 @@
 "lng": -99.1277
 },
 {
-"artists": "Lineup TBA",
+"artists": "Ellie Goulding, Subtronics, Kaskade, Pretty Lights, GRiZ, Martin Garrix, Mau P, Porter Robinson, Green Velvet, Max Styler, Alison Wonderland, Gryffin, Chris Lorenzo, The String Cheese Incident (2 sets), STS9 (2 sets), G Jones, LYNY, Detox Unit, Camoufly, Wonky Llama, Mickman, Super Future, Daggz, Jon Casey, Supertask, Thought Process (live), Ian Asher, Disco Dom, BLOND:ISH, Walker & Royce, Noizu, Aluna, J. Worra, CID",
 "city": "Rothbury, MI",
 "dates": "Jun 24–27, 2027",
 "distance": "1,840 mi",
@@ -341,10 +341,10 @@
 "genre": "Electronic / jam",
 "link": "https://electricforestfestival.com",
 "miles": 1840,
-"next_sale": "2026-12-08T12:00:00-05:00",
-"next_sale_label": "Loyalty presales Tue Dec 8 to Thu Dec 10 (first one Dec 8, 12pm ET); general on-sale Fri Dec 11",
-"note": "Official site confirms Electric Forest returns June 24 to 27, 2027 at Double JJ Resort. Loyalty presales by tier on AXS: Tue Dec 8 (10, 9 and 8 in The Forest at 12pm, 2pm, 4pm ET), Wed Dec 9 (7, 6 and 5 in The Forest at 12pm, 2pm, 4pm ET), Thu Dec 10 (4 in The Forest 12pm, Good Life Loyalty 2pm, GA Loyalty 4pm ET). Waiting rooms open 1 hour before. Loyalty presales end Fri Dec 11, 11am ET; general on-sale Fri Dec 11 (time not given). $50 down payment plans. Loyalty credits expire Jan 31, 2027. 2027 prices not published.",
-"price_from": "",
+"next_sale": "2026-12-11T12:00:00-05:00",
+"next_sale_label": "General on-sale Fri Dec 11, 12pm ET (9am PT); register for access",
+"note": "Double JJ Resort, Rothbury. Initial lineup out Dec 7: Kaskade, Martin Garrix, Mau P, Subtronics, GRiZ, Porter Robinson, Pretty Lights, Ellie Goulding and more. Loyalty presales ran Dec 8 to 10; general on-sale Fri Dec 11 at 12pm ET. GA (Thursday arrival) $600, Uplift GA+ $900, Good Life $1,200; $50 down layaway. Some Back 40 camping already sold out. Crew favorite: Kaskade.",
+"price_from": "$600",
 "section": "USA",
 "start": "2027-06-24",
 "status": "Presale soon",
@@ -420,7 +420,7 @@
 "lng": -119.0187
 },
 {
-"artists": "Lineup TBA",
+"artists": "Amelie Lens, Richie Hawtin, Adam Beyer, Honey Dijon, Rødhad, Cloonee, &ME, KETTAMA, Interplanetary Criminal, DJ_Dave, Beltran, MK, Kevin Saunderson, Carl Craig b2b Seth Troxler (more on the official lineup)",
 "city": "Detroit, MI",
 "dates": "May 29–31, 2027",
 "distance": "1,990 mi",
@@ -431,7 +431,7 @@
 "miles": 1990,
 "next_sale": "",
 "next_sale_label": "2027 tickets on sale now",
-"note": "Hart Plaza. Official site: 2027 tickets on sale, starting at $60 down on a payment plan. Lineup not out yet.",
+"note": "Hart Plaza. Phase 1 lineup out Dec 8 (Amelie Lens, Richie Hawtin, Adam Beyer, Cloonee, KETTAMA, MK, Carl Craig b2b Seth Troxler and more). Tickets on sale, from $60 down on a payment plan.",
 "price_from": "",
 "section": "USA",
 "start": "2027-05-29",
@@ -2981,6 +2981,52 @@
 "lng": -115.1372,
 "miles": 250,
 "distance": "250 mi"
+},
+{
+"festival": "Hot Since 82 at Reframe Studios",
+"section": "Local",
+"city": "Los Angeles, CA",
+"start": "2027-02-05",
+"end": "2027-02-05",
+"dates": "Fri Feb 5, 2027",
+"genre": "Tech house",
+"status": "On sale",
+"next_sale": "",
+"next_sale_label": "Tickets on Dice",
+"price_from": "",
+"artists": "Hot Since 82",
+"link": "https://thisisframework.com/event/hot-since-82/",
+"ticket_link": "https://link.dice.fm/va0728d642af",
+"note": "Framework. Reframe Studios (Indoors), Atwater Village.",
+"distance": "19 mi",
+"miles": 19,
+"id": "show-hot-since-82-at-reframe-studios-2027-02-05",
+"kind": "show",
+"lat": 34.117,
+"lng": -118.262
+},
+{
+"festival": "WhoMadeWho at Reframe Studios",
+"section": "Local",
+"city": "Los Angeles, CA",
+"start": "2027-02-06",
+"end": "2027-02-06",
+"dates": "Sat Feb 6, 2027",
+"genre": "Melodic house",
+"status": "On sale",
+"next_sale": "",
+"next_sale_label": "Tickets on Dice",
+"price_from": "",
+"artists": "WhoMadeWho",
+"link": "https://thisisframework.com/event/whomadewho/",
+"ticket_link": "https://link.dice.fm/y4f5b74a39b1",
+"note": "Framework. Reframe Studios (Indoors), Atwater Village.",
+"distance": "19 mi",
+"miles": 19,
+"id": "show-whomadewho-at-reframe-studios-2027-02-06",
+"kind": "show",
+"lat": 34.117,
+"lng": -118.262
 }
 ]
 }
