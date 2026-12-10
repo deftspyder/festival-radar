@@ -197,6 +197,9 @@ body.one.has-next .o { height: calc(100vh - 48px); height: calc(100dvh - 48px) }
 .o-pick .nm { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .o-pick .ct { flex: none; min-width: 84px; text-align: right; font: 700 15px var(--mono); color: #fff }
 .o-pick.done .ct { color: #8ff0df }
+/* saved on this phone / sent (10 Dec 2026) */
+.o-out { flex: none; height: 44px; padding: 0 9px; border-radius: 8px; border: 1px solid #5a4416; background: #2b2112; color: #ffcf86; font: 600 12px var(--body); white-space: nowrap }
+.o-out.ok { border-color: #1d4d44; background: #10302b; color: #8ff0df } .o-out.bad { border-color: #6b2a25; background: #2e1513; color: #ffb0a8 }
 .o-gear { flex: none; width: 44px; height: 44px; border-radius: 8px; border: none; background: #3A3B46; color: #F4F4F8; display: grid; place-items: center }
 .o-wave { position: relative; flex: 1 1 auto; min-height: 100px; max-height: 200px }
 .o-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation }
@@ -297,6 +300,26 @@ body.one.has-next .o { height: calc(100vh - 48px); height: calc(100dvh - 48px) }
 .o-next .dv b { font: 700 12px var(--mono); letter-spacing: 0; color: #D3D1DC; min-width: 16px; text-align: right }
 .o-next .dv svg { flex: none; transition: none } .o-next .dv[aria-expanded="true"] svg { transform: rotate(180deg) }
 .o-list { display: grid; gap: 0 }
+/* approval home (v2, 10 Dec 2026): what your saved sets still wait on; one card per set, like Arrivals' board */
+.h-home { max-width: 520px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; gap: 10px;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); color: #E8E8EC }
+.h-tt { flex: 1; min-width: 0; display: grid; gap: 1px }
+.h-tt b { font: 700 26px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; color: #F4F4F8 }
+.h-tt span { font-size: 12px; color: #B8B8C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.h-sum { display: flex; align-items: baseline; gap: 10px; padding: 4px 2px 0 }
+.h-sum b { font: 700 44px/1 var(--display); color: #5DCAA5 } .h-sum span { font-size: 14px; color: #D3D1DC }
+.h-sets { display: grid; gap: 8px }
+.h-set { width: 100%; display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #2E2F38; background: #15161B; color: #F4F4F8; text-align: left }
+.h-set[aria-pressed="true"] { border-color: #5DCAA5; background: #13221F }
+.h-set .r1 { display: flex; align-items: baseline; gap: 8px } .h-set .nm { flex: 1; min-width: 0; font: 700 21px/1.1 var(--display); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.h-set .ct { flex: none; font: 700 14px var(--mono); color: #D3D1DC } .h-set.done .ct { color: #8ff0df }
+.h-set .sub { font-size: 12.5px; color: #B8B8C2 }
+.h-bar { height: 6px; border-radius: 3px; background: #2A2B33; overflow: hidden } .h-bar i { display: block; height: 100%; background: #5DCAA5; border-radius: 3px }
+.h-chips { display: flex; flex-wrap: wrap; gap: 6px }
+.h-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 999px; font: 600 12px var(--body); background: #24252D; color: #F4F4F8 }
+.h-chip svg { flex: none } .h-chip.hear { background: #10302b; color: #8ff0df } .h-chip.ok { background: #1d2a1f; color: #b9e7a5 } .h-chip.pc { background: #2b2112; color: #ffcf86 } .h-chip.bad { background: #2e1513; color: #ffb0a8 }
+.h-go { min-height: 52px; font-size: 16px } .h-alt { background: none; border: none; color: #B8B8C2; min-height: 44px; font-size: 13px; text-decoration: underline }
+.h-empty { padding: 18px 4px; color: #B8B8C2; font-size: 14px; display: grid; gap: 6px } .h-empty b { color: #F4F4F8; font-size: 16px }
 .o-li { width: 100%; min-height: 48px; border: none; border-top: 1px solid #23242C; background: none; color: #F4F4F8; display: flex; align-items: center; gap: 8px; padding: 4px 0; text-align: left; font-size: 14px }
 .o-li .nm { flex: 1; min-width: 0; display: grid; gap: 1px } .o-li .nm span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .o-li .nm small { color: #B8B8C2; font-size: 12px }
@@ -394,7 +417,13 @@ async function loadAll() {
   await loadRatings();
 }
 async function loadRatings() {
-  RAT = await all(() => sb.from("tc_ratings").select("id,option_id,user_id,kind,rating,winner,symptoms,good,suggest,note,style,created_at,synced_at,result").order("id"));
+  let rows;
+  try { rows = await all(() => sb.from("tc_ratings").select(rcols()).order("id")); }
+  catch (e) { if (!(V2 && noCol(e))) throw e; V2 = false; rows = await all(() => sb.from("tc_ratings").select(rcols()).order("id")); }
+  // a rating the database already has (it got there, the answer did not) leaves the outbox; the rest show as yours
+  const have = new Set(rows.filter(r => ME && r.user_id === ME.id && r.client_id).map(r => r.client_id));
+  if (OUTBOX.some(e => ME && e.uid === ME.id && have.has(e.cid))) { have.forEach(c => obSent.add(c)); OUTBOX = OUTBOX.filter(e => !(ME && e.uid === ME.id && have.has(e.cid))); obSave(); }
+  RAT = rows.concat(obMine().map(obLocal));
 }
 async function refresh() {
   if (document.hidden) return;
@@ -491,20 +520,22 @@ function pairShown(p, ps, q) {
 /* ---------- render ---------- */
 function renderSync() {
   const s = META.sync, el = $("syncLine");
-  if (!s || !s.at) { el.className = "syncl old"; el.innerHTML = `<i></i>The PC hasn't synced yet. Ratings wait until it does.`; return; }
+  const nl = obMine().length, saved = nl ? ` · ${nl} saved on this phone, not sent yet` : "";
+  if (!s || !s.at) { el.className = "syncl old"; el.innerHTML = `<i></i>The PC hasn't synced yet. Ratings wait until it does.${saved}`; return; }
   const ago = Date.now() / 1000 - s.at, old = ago > 600;
   const when = ago < 90 ? "just now" : ago < 3600 ? `${Math.round(ago / 60)} min ago` : ago < 86400 ? `${Math.round(ago / 3600)} h ago` : new Date(s.at * 1000).toLocaleDateString();
-  const n = mine().filter(r => !r.synced_at && r.kind !== "request").length;
-  el.className = "syncl" + (old ? " old" : "");
-  el.innerHTML = `<i></i>PC synced ${when}${old ? ": it applies ratings when the helper is running and no deck is playing" : ""}${n ? ` · ${n} of yours waiting` : ""}`;
+  const n = mine().filter(r => !r.synced_at && !r.local && r.kind !== "request").length;
+  el.className = "syncl" + (old || nl ? " old" : "");
+  el.innerHTML = `<i></i>PC synced ${when}${old && !nl ? ": it applies ratings when the helper is running and no deck is playing" : ""}${saved}${n ? ` · ${n} sent, waiting for your PC` : ""}`;
 }
 let pairsCache = null;
 function render() {
   if (!ME) return;
+  if (ui.view === "home") return renderHome();
   if (ui.view === "one") return renderOne();
   renderSync();
   const main = $("main");
-  if (main.dataset.built === "one") main.dataset.built = "";
+  if (main.dataset.built === "one" || main.dataset.built === "home") main.dataset.built = "";
   if (!main.dataset.built) {
     main.dataset.built = "1";
     main.innerHTML = `<div class="cols" id="cols">
@@ -551,7 +582,7 @@ function openPair(key, push) {
   if (!matchMedia("(min-width: 900px)").matches) window.scrollTo({ top: 0 });
 }
 function closePair() { ui.pair = null; ui.opt = null; render(); }
-window.addEventListener("popstate", () => { if (ui.view === "one") return; const k = location.hash.slice(1).toUpperCase(); if (k && pairsCache && pairsCache.some(p => p.key === k)) openPair(k, false); else closePair(); });
+window.addEventListener("popstate", () => { if (ui.view !== "list") return; const k = location.hash.slice(1).toUpperCase(); if (k && pairsCache && pairsCache.some(p => p.key === k)) openPair(k, false); else closePair(); });
 
 function optOutcome(o, p) {
   const r = billRating(o.id), mr = rating(o.id);
@@ -595,7 +626,7 @@ function optCard(o, i, p) {
     ${o.data.held ? `<span class="small" style="color:#ffcf86">${esc(o.data.out)}. It comes back to rate when the new preview is ready.</span>` : o.data.beats_off && hasPv(o) ? `<span class="small" style="color:#ffb0a8">Beat check: the kicks don't line up in this preview. Rate what you hear.</span>` : ""}
     ${othHtml}
     ${rateButtons(o.id, r, "data-rate", !hasPv(o) || o.data.held)}
-    ${ADMIN && pending(o.id) ? `<span class="pendnote">Sent. Your PC applies it on its next sync.</span>` : ""}
+    ${ADMIN && pending(o.id) ? `<span class="pendnote">${isLocal(o.id) ? "Saved on this phone. It sends by itself when you are online." : "Sent. Your PC applies it on its next sync."}</span>` : ""}
     ${crash ? `<button type="button" class="crashbtn" data-crash="${esc(o.id)}">${ui.crashOpen === o.id ? "Hide the crash report" : "Why did this crash?"}</button>${ui.crashOpen === o.id ? crashHtml(o.data.crash) : ""}` : ""}
     <div class="foot">${out ? `<span class="out" style="${bg ? `background:${bg};color:${fg}` : ""}">${esc(out)}</span>` : "<span></span>"}<span class="ocode">${esc(o.opt_code)}</span></div>
     ${sel ? `<div class="lanes" id="lanes"></div>` : ""}
@@ -686,13 +717,108 @@ function renderSuggest(p, keep) {
   };
 }
 
-/* ---------- sending: a row in tc_ratings, which the PC picks up ---------- */
+/* ---------- sending: a row in tc_ratings, which the PC picks up ----------
+   Nothing you rate is lost (10 Dec 2026). Every rating gets its own id here and is saved on this phone first (the
+   outbox, in this browser's storage: it survives a reload, a locked screen and no signal). Then it is sent, again
+   and again if need be, until the database has it. The id makes a repeat harmless: one rating, one row. */
+const RCOLS = "id,option_id,user_id,kind,rating,winner,symptoms,good,suggest,note,style,created_at,synced_at,result";
+let V2 = true;   // the database has the client_id and mix_fp columns; false until that update is applied (ratings then go as before)
+const rcols = () => RCOLS + (V2 ? ",client_id,mix_fp" : "");
+const noCol = e => !!e && (e.code === "PGRST204" || e.code === "42703");
+const OB_KEY = "tcr-outbox", HEARD = {};   // HEARD: option id -> the version (data.fp) of the audio you last started
+let OUTBOX = [], obTimer = 0, obBusy = false, obSentAt = 0, obTold = false;
+try { const a = JSON.parse(lsGet(OB_KEY) || "[]"); if (Array.isArray(a)) OUTBOX = a.filter(e => e && e.cid && e.row); } catch (e) {}
+const obSent = new Set();   // ids this tab saw arrive in the database: never written back
+// another tab of the page may have saved ratings since this one loaded: keep them, never overwrite them (10 Dec 2026)
+const obSave = () => {
+  try { const a = JSON.parse(lsGet(OB_KEY) || "[]");
+    if (Array.isArray(a)) for (const e of a) if (e && e.cid && e.row && !obSent.has(e.cid) && !OUTBOX.some(x => x.cid === e.cid)) OUTBOX.push(e); } catch (e) {}
+  OUTBOX.sort((a, b) => (a.at || "") < (b.at || "") ? -1 : (a.at || "") > (b.at || "") ? 1 : 0);
+  lsSet(OB_KEY, JSON.stringify(OUTBOX));
+};
+const obMine = () => OUTBOX.filter(e => ME && e.uid === ME.id);
+const newId = () => crypto.randomUUID ? crypto.randomUUID()
+  : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+// a rating that is still only on this phone, shaped like a row of tc_ratings so the page shows it at once
+const obLocal = e => Object.assign({ id: "local:" + e.cid, client_id: e.cid, user_id: e.uid, kind: "rate", rating: null, winner: null, symptoms: [], good: [],
+  suggest: [], note: null, style: null, mix_fp: null, created_at: e.at, synced_at: null, result: null, local: true }, e.row);
+const isLocal = id => { const p = myLatest(id); return !!(p && p.local); };
 async function send(row) {
-  const { data, error } = await sb.from("tc_ratings").insert(row).select("id,option_id,user_id,kind,rating,winner,symptoms,good,suggest,note,style,created_at,synced_at,result").single();
-  if (error) { toast("Couldn't send: " + (error.message || "check your connection")); return null; }
-  RAT.push(data); watch(data.id); renderSync();
-  return data;
+  if (!ME) return null;
+  row = Object.assign({}, row);
+  if (row.kind === "rate" && !row.mix_fp) { const o = OPTS[row.option_id], fp = HEARD[row.option_id] || (o && o.data && o.data.fp); if (fp) row.mix_fp = fp; }   // the version you heard
+  const e = { cid: newId(), uid: ME.id, at: new Date().toISOString(), tries: 0, next: 0, row };
+  OUTBOX.push(e); obSave();            // on the phone before anything goes out
+  const local = obLocal(e);
+  RAT.push(local); obShow();
+  flush();
+  return local;
 }
+async function sendOne(e) {
+  const body = Object.assign({}, e.row);
+  if (V2) body.client_id = e.cid; else delete body.mix_fp;
+  let data = null, error = null;
+  const late = new Promise(res => setTimeout(() => res({ data: null, error: { message: "timed out" } }), 15000));
+  try { ({ data, error } = await Promise.race([sb.from("tc_ratings").insert(body).select(rcols()).single(), late])); }
+  catch (x) { data = null; error = { message: String((x && x.message) || x) }; }
+  if (error && V2 && noCol(error)) { V2 = false; return sendOne(e); }
+  if (error && error.code === "23505") {   // it is already there: an earlier try got through and only the answer was lost
+    try { ({ data, error } = await sb.from("tc_ratings").select(rcols()).eq("client_id", e.cid).eq("user_id", e.uid).maybeSingle()); }
+    catch (x) { data = null; error = { message: String((x && x.message) || x) }; }
+    if (!data && !error) error = { message: "not found yet" };
+  }
+  if (data) {
+    obSent.add(e.cid); OUTBOX = OUTBOX.filter(x => x.cid !== e.cid); obSave();
+    const i = RAT.findIndex(r => r.id === "local:" + e.cid); if (i >= 0) RAT[i] = data; else RAT.push(data);
+    watch(data.id); obSentAt = Date.now();
+    return "sent";
+  }
+  e.tries = (e.tries || 0) + 1;
+  const refused = /^(22|23|42)/.test((error && error.code) || "");   // the database said no (not a lost connection): kept, tried again now and then
+  e.err = refused ? (error.message || "refused") : null;
+  e.next = Date.now() + (refused ? 600e3 : Math.min(60e3, 2000 * 2 ** Math.min(6, e.tries - 1)));
+  obSave();
+  return refused ? "refused" : "wait";
+}
+async function flush() {
+  if (obBusy || !ME || !sb) return;
+  obBusy = true;
+  let stuck = false;
+  try {
+    for (const e of obMine()) {
+      if ((e.next || 0) > Date.now()) { if (e.err) continue; stuck = true; break; }
+      if (await sendOne(e) === "wait") { stuck = true; break; }   // no connection: the rest wait behind it, in order
+    }
+  } finally { obBusy = false; }
+  const left = obMine();
+  clearTimeout(obTimer);
+  if (left.length) obTimer = setTimeout(flush, Math.max(1000, Math.min(...left.map(e => e.next || 0)) - Date.now()));
+  if (stuck && !obTold) { obTold = true; toast("No connection: your ratings are saved on this phone and send by themselves.", 5000); }
+  if (!left.length) obTold = false;
+  obShow();
+}
+// saved on this phone / sent: the line under the title, and the pill on the one-pair screen
+function obShow() {
+  if (!ME) return;
+  renderSync();
+  const el = $("oOut"); if (!el) return;
+  const mineOut = obMine(), n = mineOut.length;
+  clearTimeout(obShow.t);
+  if (n) { el.hidden = false; el.className = "o-out" + (mineOut.some(e => e.err) ? " bad" : ""); el.textContent = `${n} saved on phone`;
+    el.setAttribute("aria-label", `${n} rating${n > 1 ? "s" : ""} saved on this phone, not sent yet. Tap to try now`); }
+  else if (Date.now() - obSentAt < 4000) { el.hidden = false; el.className = "o-out ok"; el.textContent = "Sent ✓"; el.setAttribute("aria-label", "All your ratings are sent"); obShow.t = setTimeout(obShow, 4100); }
+  else el.hidden = true;
+}
+function obTap() {
+  const mineOut = obMine(), n = mineOut.length, bad = mineOut.find(e => e.err);
+  if (!n) return;
+  toast(bad ? `The database refused a rating (${bad.err}). It stays on this phone and is tried again.`
+    : `${n} rating${n > 1 ? "s are" : " is"} saved on this phone. ${n > 1 ? "They send" : "It sends"} by itself when you are back online.`);
+  for (const e of mineOut) e.next = 0;
+  flush();
+}
+// a rating still counting down is saved before the page is hidden or closed (a locked screen, another app, a reload)
+function obHide() { if (ui.pend) oCommit(true); }
 const watching = new Set();
 function watch(id) {
   if (watching.has(id)) return; watching.add(id);
@@ -812,7 +938,7 @@ async function play(id, keepQueue) {
   const cached = URLS[o.preview_path] && URLS[o.preview_path].exp > Date.now() ? URLS[o.preview_path].url : null;
   const url = cached || await urlFor(o.preview_path);
   if (!url || ui.playing !== id) { if (!url) toast("Couldn't get the preview. Try again in a moment."); return; }
-  audio.src = url; audio.dataset.id = "";
+  audio.src = url; audio.dataset.id = ""; if (o.data.fp) HEARD[o.id] = o.data.fp;
   audio.play().catch(() => toast("Tap Play again to start the preview"));
   $("pName").textContent = `${o.opt_code} · ${o.data.variant ? o.data.variant.what : who(o.data.name)}`;
   $("player").hidden = false; document.body.classList.add("playing");
@@ -978,11 +1104,12 @@ const ICON = {
 // which pairs and ways still need you
 const playable = o => hasPv(o) && !o.data.held && !fixingNow(o);
 const wanted = o => playable(o) && !pending(o.id) && (rating(o.id) == null || (ADMIN && o.status === "ready"));
-// a pair is done when one of its ways got Smooth or G6, you skipped it, or a Crash said the songs don't fit.
+// a pair is done when one of its ways got G6 (5, approved), you skipped it, or a Crash said the songs don't fit.
 // A low rating alone doesn't finish it (Bill, 21 Nov 2026): you stay and try its other spots and styles.
+// Nor does a 4 (Bill, 10 Dec 2026): Smooth is a mix for refining, not an approval.
 const inPair = (p, r) => { const o = OPTS[r.option_id]; return !!o && o.pair_code === p.key; };
 function pairDone(p) {
-  if (p.opts.some(o => (rating(o.id) || 0) >= 4)) return true;
+  if (p.opts.some(o => rating(o.id) === 5)) return true;
   return mine().some(r => inPair(p, r) && (r.kind === "skip" || (r.kind === "rate" && r.rating === 1 && (r.symptoms || []).includes("fit"))));
 }
 function needs(p) { return !pairDone(p) && p.opts.some(o => playable(o) && !pending(o.id) && !styleOnly(o)); }
@@ -997,7 +1124,7 @@ function triedIn(o, s) {
 const triedAny = o => liveOK(o) ? STYLES.some(s => triedIn(o, s) != null) : rating(o.id) != null;
 const dotC = r => r <= 3 ? "#E5484D" : OR[r - 1][0];   // tried and not good enough: red
 // up next: your PC's order (the pairs that best complete a set on the template), ready ones first
-function upRank() { const m = new Map(); ((META.up_next || {}).pairs || []).forEach((k, i) => m.set(k, i)); return m; }
+function upRank() { const m = new Map(); (ui.aq ? aqOrder().map(q => q.pair) : (META.up_next || {}).pairs || []).forEach((k, i) => m.set(k, i)); return m; }
 const spots = p => p.opts.filter(o => !o.data.variant && rating(o.id) !== 1 && rating(o.id) !== 2);
 const allReady = p => { const s = spots(p); return s.length > 0 && s.every(playable); };
 function pickNext(skip) {
@@ -1015,7 +1142,11 @@ function tally(list) {
 }
 const styleOnly = o => { const v = o.data.variant; if (!v || !v.mix) return false; const b = OPTS[v.base]; return !!(b && hasStems(b)); };
 function ways(p) {
-  return p.opts.filter(o => playable(o) && !styleOnly(o));   // best first, and they stay put while you try them
+  const W = p.opts.filter(o => playable(o) && !styleOnly(o));   // best first, and they stay put while you try them
+  const c = ui.aq ? aqCands(p.key) : [];                        // approvals: the mixes your PC says would fix a set come first
+  if (!c.length) return W;
+  const at = o => { const i = c.indexOf(o.id); return i < 0 ? 1e3 : i; };
+  return W.map((o, i) => [at(o), i, o]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]);
 }
 const KIND = { section: "Section", end: "End to start", layer: "Vocal over" };
 function wayName(o, first) {
@@ -1046,6 +1177,92 @@ function spotMap(o) {
   return `<span class="map" aria-hidden="true"><span class="trk">${a.html}</span><span class="trk" style="top:17px">${b.html}</span>
     <svg width="100%" height="26"><line x1="${a.mid.toFixed(1)}%" y1="9" x2="${b.mid.toFixed(1)}%" y2="17" stroke-width="1.5"/></svg></span>`;
 }
+/* ---------- approvals (v2, 10 Dec 2026): what your saved sets wait on ----------
+   Your PC publishes META.approval (tower/fr_sync.py approval_queue): every saved set, what blocks it, and a queue of
+   pairs to hear, the ones that complete a set first. Pick one set or All Sets; that set's pairs come first, then the
+   rest. Only a 5 approves; a 4 stays a mix for refining. Every other Research tool stays one tap away. */
+ui.aset = lsGet("tcr-aset") || "all";
+ui.aq = false;                     // true while you listen through the approval queue
+const hasApprovals = () => ADMIN && !!(META.approval && (META.approval.sets || []).length);
+function aqOrder() {
+  const q = (META.approval || {}).queue || [], s = ui.aset;
+  if (!s || s === "all") return q;
+  const first = q.filter(x => (x.needs || []).some(n => n.startsWith(s + "|")));
+  return first.concat(q.filter(x => !first.includes(x)));
+}
+const aqCands = key => { const q = ((META.approval || {}).queue || []).find(x => x.pair === key); return q ? q.cands || [] : []; };
+const aqName = () => ui.aset === "all" ? "All Sets" : (((META.approval || {}).sets || []).find(x => x.id === ui.aset) || {}).name || "All Sets";
+function listFor(all) {
+  if (!ui.aq) return pairsIn(ui.pl, all);
+  const by = new Map(all.map(p => [p.key, p]));   // every pair your sets wait on, whatever it scores or its playlist
+  return aqOrder().map(q => by.get(q.pair)).filter(Boolean);
+}
+const HI = {
+  hear: `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg>`,
+  ok: `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>`,
+  pc: `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>`,
+};
+// how a set stands now: the PC's report, with pairs you have approved here since (they count at once)
+function setStand(st, q) {
+  const left = new Set(), hear = new Set();
+  for (const x of q) for (const n of x.needs || []) if (n.startsWith(st.id + "|")) { left.add(n); const p = pairsCache && pairsCache.find(y => y.key === x.pair); if (!p || !pairDone(p)) hear.add(x.pair); }
+  const nd = st.needs || [];
+  return { hear: hear.size, ok: nd.filter(x => x.state === "covered").length, pc: nd.filter(x => x.state === "stuck").reduce((m, x) => m + (x.joins || 1), 0) };
+}
+function renderHome() {
+  document.body.classList.add("one"); document.body.classList.remove("has-next");
+  const main = $("main"), A = META.approval || { sets: [], queue: [] }, q = A.queue || [];
+  pairsCache = pairings();
+  if (ui.aset !== "all" && !(A.sets || []).some(x => x.id === ui.aset)) ui.aset = "all";
+  const left = q.filter(x => { const p = pairsCache.find(y => y.key === x.pair); return !p || !pairDone(p); });
+  const done = (A.sets || []).filter(x => !x.unreadable && x.left === 0).length, nSets = (A.sets || []).filter(x => !x.unreadable).length;
+  const joins = (A.sets || []).reduce((m, x) => m + (x.joins || 0), 0), ready = (A.sets || []).reduce((m, x) => m + (x.ready || 0), 0);
+  const bar = (a, b) => `<div class="h-bar" role="presentation"><i style="width:${b ? Math.round(100 * a / b) : 0}%"></i></div>`;
+  const chip = (k, n, t) => n ? `<span class="h-chip ${k}">${HI[k] || ""}${n} ${t}</span>` : "";
+  const card = st => {
+    if (st.unreadable) return `<div class="h-set" role="listitem"><div class="r1"><span class="nm">${esc(st.name)}</span></div><div class="h-chips"><span class="h-chip bad">Your PC couldn't read this set</span></div></div>`;
+    const c = setStand(st, q), fin = st.left === 0;
+    return `<button type="button" class="h-set${fin ? " done" : ""}" role="listitem" data-set="${esc(st.id)}" aria-pressed="${ui.aset === st.id}"
+      aria-label="${esc(st.name)}: ${st.ready} of ${st.joins} joins ready, ${c.hear} to hear">
+      <div class="r1"><span class="nm">${esc(st.name)}</span><span class="ct">${fin ? "✓ " : ""}${st.ready}/${st.joins}</span></div>
+      ${bar(st.ready, st.joins)}
+      <div class="sub">${st.songs} songs · ${fin ? "every join has an approved mix" : st.left + " join" + (st.left > 1 ? "s" : "") + " to go"}</div>
+      <div class="h-chips">${chip("hear", c.hear, "to hear")}${chip("ok", c.ok, "approved, place in Arrange")}${chip("pc", c.pc, "need your PC")}</div></button>`;
+  };
+  const allCard = `<button type="button" class="h-set" role="listitem" data-set="all" aria-pressed="${ui.aset === "all"}" aria-label="All Sets: ${left.length} to hear">
+      <div class="r1"><span class="nm">All Sets</span><span class="ct">${ready}/${joins}</span></div>${bar(ready, joins)}
+      <div class="sub">${nSets} set${nSets === 1 ? "" : "s"} · ${done} ready · ${joins - ready} join${joins - ready === 1 ? "" : "s"} to go</div></button>`;
+  const nSel = ui.aset === "all" ? left.length : left.filter(x => (x.needs || []).some(n => n.startsWith(ui.aset + "|"))).length;
+  main.dataset.built = "home";
+  main.innerHTML = `<div class="h-home">
+    <div class="o-top"><div class="h-tt"><b>Approvals</b><span id="hSync"></span></div>
+      <button type="button" class="o-out" id="oOut" hidden></button>
+      <button type="button" class="o-gear" id="oGear" aria-label="Settings">${ICON.gear}</button></div>
+    <div class="h-sum"><b>${left.length}</b><span>pair${left.length === 1 ? "" : "s"} to hear${left.some(x => (x.completes || []).length) ? ` · the first completes a set` : ""}</span></div>
+    <div class="h-sets" role="list">${allCard}${(A.sets || []).map(card).join("")}</div>
+    ${nSel ? `<button type="button" class="btn primary h-go" id="hStart">Start listening: ${esc(aqName())} (${nSel})</button>`
+      : `<div class="h-empty"><b>${ui.aset === "all" ? "Nothing to hear right now" : "Nothing to hear for " + esc(aqName())}</b><span>${ui.aset === "all" ? "Your PC sends new mixes for your sets when it syncs." : "Pick another set, or All Sets."}</span></div>`}
+    <button type="button" class="h-alt" id="hResearch">Research: every pairing</button>
+  </div>`;
+  const s = META.sync, ago = s && s.at ? Date.now() / 1000 - s.at : null, nl = obMine().length;
+  $("hSync").textContent = (ago == null ? "Your PC hasn't synced yet" : `PC synced ${ago < 90 ? "just now" : ago < 3600 ? Math.round(ago / 60) + " min ago" : Math.round(ago / 3600) + " h ago"}`) + (nl ? ` · ${nl} saved on this phone` : "");
+  main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { ui.aset = b.dataset.set; lsSet("tcr-aset", ui.aset); renderHome(); });
+  if ($("hStart")) $("hStart").onclick = startApprovals;
+  $("hResearch").onclick = () => { ui.aq = false; ui.view = "one"; ui.cp = null; main.dataset.built = ""; renderOne(); };
+  $("oGear").onclick = setSheet;
+  $("oOut").onclick = obTap; obShow();
+}
+function startApprovals() {
+  ui.aq = true; ui.view = "one"; ui.cp = null; ui.sel = null; ui.bi = 0; ui.cmp = null; ui.style = "tower"; ui.bars = null;
+  $("main").dataset.built = ""; renderOne();
+  if (OP) oHear();
+}
+function goHome() {
+  if (ui.pend) return toast("Finish this rating first");
+  PL.stop(); PL.paused = true; PL.pos = 0; ui.aq = false; ui.view = "home"; ui.cp = null; ui.sel = null; ui.cmp = null;
+  window.scrollTo({ top: 0 }); render();
+}
+
 function renderOne() {
   document.body.classList.add("one");
   const main = $("main");
@@ -1053,6 +1270,7 @@ function renderOne() {
     main.dataset.built = "one";
     main.innerHTML = `<div class="o">
       <div class="o-top"><button type="button" class="o-pick" id="oPick" aria-haspopup="dialog"><span class="nm" id="oPl"></span><span class="ct" id="oCt"></span>${ICON.down}</button>
+        <button type="button" class="o-out" id="oOut" hidden></button>
         <button type="button" class="o-gear" id="oGear" aria-label="Settings">${ICON.gear}</button></div>
       <div class="o-wave" id="oWaveBox"><canvas id="oWave" aria-label="Track A on the top half fading out, track B on the bottom half coming in. Up means more. Tap to jump."></canvas>
         <span class="o-tag o-time" id="oTime"></span>
@@ -1075,8 +1293,9 @@ function renderOne() {
     </div>
     <section class="o-next" id="oNext" aria-label="Up next" hidden></section>`;
     toast("Test version of Research, 26 Nov", 3500);
-    $("oPick").onclick = plSheet;
+    $("oPick").onclick = () => ui.aq ? goHome() : plSheet();
     $("oGear").onclick = setSheet;
+    $("oOut").onclick = obTap; obShow();
     $("oPlay").onclick = () => PL.playing(OPTS[ui.sel]) ? PL.pause() : oHear();
     $("oBack").onclick = () => { const o = OPTS[ui.sel], gm = o && geom(heard(o)); if (gm) oSeek(gm.bIn); };
     $("oLoop").onclick = () => { SET.loop = !SET.loop; lsSet("tcr-loop", SET.loop ? "1" : "0"); oControls(); };
@@ -1088,12 +1307,12 @@ function renderOne() {
     cv.onclick = e => { const o = OPTS[ui.sel], gm = o && geom(heard(o)); if (!gm) return; const r = cv.getBoundingClientRect(); oSeek((e.clientX - r.left) / r.width * gm.secs, true); };
   }
   const all = pairings(); pairsCache = all;
-  OL = pairsIn(ui.pl, all);
-  const t = tally(OL), plName = String(ui.pl || "all") === "all" ? "All playlists" : (PLS.find(x => String(x.id) === String(ui.pl)) || {}).name || "All playlists";
+  OL = listFor(all);
+  const t = tally(OL), plName = ui.aq ? aqName() : String(ui.pl || "all") === "all" ? "All playlists" : (PLS.find(x => String(x.id) === String(ui.pl)) || {}).name || "All playlists";
   const finished = t.total > 0 && t.done === t.total;
   $("oPick").classList.toggle("done", finished);
   $("oPl").textContent = plName; $("oCt").textContent = (finished ? "✓ " : "") + `${t.done}/${t.total}`;
-  $("oPick").setAttribute("aria-label", `Playlist ${plName}, ${t.done} of ${t.total} reviewed. Change playlist`);
+  $("oPick").setAttribute("aria-label", ui.aq ? `Approvals for ${plName}, ${t.done} of ${t.total} approved or done. Back to your sets` : `Playlist ${plName}, ${t.done} of ${t.total} reviewed. Change playlist`);
   // the pair on screen stays put until you rate it or pick another
   OP = OL.find(p => p.key === ui.cp) || null;
   if (!OP && !ui.pend) { OP = pickNext() || null; ui.cp = OP ? OP.key : null; ui.sel = null; ui.bi = 0; ui.cmp = null; }
@@ -1105,10 +1324,12 @@ function renderOne() {
   if (!OP || !o) {
     em.hidden = false;
     em.innerHTML = !Object.keys(OPTS).length ? `<b>Nothing synced from the PC yet</b>`
+      : ui.aq ? `<b>${t.total && t.done === t.total ? "✓ Nothing left to hear for " + esc(plName) : "Nothing to hear for " + esc(plName) + " right now"}</b><span>New mixes come when your PC syncs.</span><button type="button" class="btn" id="oHome">Back to your sets</button>`
       : !t.total ? `<b>No pairs score ${SET.thr} or higher here</b><span>Lower the threshold in Settings, or pick another playlist.</span>`
       : `<b>${t.done === t.total ? "✓ All " + t.total + " reviewed" : "Nothing left you can play here"}</b>${t.noPv ? `<span>${t.noPv} pair${t.noPv > 1 ? "s don't" : " doesn't"} have a preview on your phone yet.</span><button type="button" class="btn primary" id="oAsk">Ask for the next ${Math.min(10, t.noPv)}</button>` : ""}<button type="button" class="btn" id="oList">See every pairing</button>`;
     if ($("oAsk")) $("oAsk").onclick = askNext;
     if ($("oList")) $("oList").onclick = () => setView("list");
+    if ($("oHome")) $("oHome").onclick = goHome;
   } else em.hidden = true;
   // the row of ways
   const n = Math.max(2, Math.min(5, SET.n)), bi = ui.bi || 0, row = W.slice(bi * n, bi * n + n);
@@ -1130,7 +1351,7 @@ function renderOne() {
     // just the name of what's playing; what each style does is in Settings > Styles
     const hp = heard(o).data.pv || {}, v = o.data.variant;
     const nm = liveOK(o) ? MIXN[hp.mix] || MIXN.tower : v ? (v.mix && MIXN[v.mix]) || v.what || "" : MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower);
-    $("oLine").innerHTML = `<b>${esc(nm)}</b>${ro ? ` · <span style="color:${OR[ro - 1][0]}">rated ${RATE[ro - 1].l}</span>` : ""}${o.data.beats_off ? ` · <span style="color:#ffb0a8">beats off</span>` : ""}`;
+    $("oLine").innerHTML = `<b>${esc(nm)}</b>${o.data.stale && !pending(o.id) ? ` · <span style="color:#ffcf86">changed since you rated it: rate again</span>` : ""}${ro ? ` · <span style="color:${OR[ro - 1][0]}">rated ${RATE[ro - 1].l}</span>` : ""}${o.data.beats_off ? ` · <span style="color:#ffb0a8">beats off</span>` : ""}`;
     const A = song(o.a), B = song(o.b);
     $("oScore").textContent = `Score ${Math.round(o.score)}`;
     $("oA").innerHTML = `<b>A</b>${esc(shortT(A))} · ${esc(A.cam || "")} · ${Math.round(A.bpm)}`;
@@ -1148,7 +1369,7 @@ function renderOne() {
 }
 // under the main screen: the pairs up next, solid when every spot is on your phone, greyed while the PC makes them
 function renderUpNext() {
-  const el = $("oNext"), u = META.up_next; if (!el) return;
+  const el = $("oNext"), u = ui.aq ? { pairs: aqOrder().map(q => q.pair), name: aqName() } : META.up_next; if (!el) return;
   const by = new Map(OL.map(p => [p.key, p]));
   const list = ((u && u.pairs) || []).map(k => by.get(k)).filter(p => p && p !== OP && !pairDone(p));
   document.body.classList.toggle("has-next", !!list.length);
@@ -1156,7 +1377,7 @@ function renderUpNext() {
   const nReady = list.filter(allReady).length, s = META.sync, ago = s && s.at ? Date.now() / 1000 - s.at : null;
   const off = ago != null && ago > 600 && nReady < list.length;
   el.innerHTML = `<div class="hd"><b>Up next</b><span>${nReady} ready</span></div>
-    <div class="sub">${esc(u.name || "Peak time")}: the mixes your set needs, in set order.</div>
+    <div class="sub">${ui.aq ? `${esc(u.name)}: what your sets wait on, the ones that complete a set first.` : `${esc(u.name || "Peak time")}: the mixes your set needs, in set order.`}</div>
     ${(() => { const okOf = p => spots(p).filter(playable).length, can = list.filter(p => okOf(p) > 0), work = list.filter(p => !okOf(p));
       const li = (p, i, rd) => `<li><button type="button" class="${rd ? "rd" : ""}" data-up="${esc(p.key)}" ${rd ? "" : "disabled"} aria-label="${esc(shortT(song(p.a)) + " into " + shortT(song(p.b)))}${rd ? "" : ", being made"}">
         <span class="n">${i + 1}</span><span class="t"><span>${esc(shortT(song(p.a)))}</span><span>→ ${esc(shortT(song(p.b)))}</span></span><span class="st"></span></button></li>`;
@@ -1192,7 +1413,7 @@ function oPrompt() {
   if (ui.pend) {
     const left = Math.max(1, Math.ceil((ui.pend.wait - (Date.now() - ui.pend.t0)) / 1000)), R = RATE[ui.pend.r - 1];
     // the highlighted rating says what you picked (tap it again to take it back); this line is just the countdown
-    const moves = SET.auto && (ui.pend.r >= 4 || (ui.pend.r === 1 && ui.pend.why.has("fit")));
+    const moves = (SET.auto || ui.aq) && (ui.pend.r === 5 || (ui.pend.r === 1 && ui.pend.why.has("fit")));
     const wt = $("oWhyT"); if (wt) wt.textContent = `Saving in ${left}s`;
     // the countdown ticks five times a second: only the words change, so the switch and Skip stay tappable
     const pt = el.querySelector(".pt"), words = moves ? `Next pair in ${left}s` : `Saving in ${left}s`;
@@ -1207,7 +1428,7 @@ function oPrompt() {
   bindPrompt();
 }
 const skipBtn = () => { const done = OP && pairDone(OP);
-  return `<button type="button" class="o-auto" id="oAuto" role="switch" aria-checked="${SET.auto}" aria-label="Auto next: go to the next pair after Smooth or G6">Auto next<i></i></button><button type="button" class="o-skip" id="oSkip" aria-label="${done ? "Next pair" : "Skip this pair"}">${done ? "Next pair" : "Skip pair"} ${ICON.next || "›"}</button>`; };
+  return `<button type="button" class="o-auto" id="oAuto" role="switch" aria-checked="${SET.auto}" aria-label="Auto next: go to the next pair after G6">Auto next<i></i></button><button type="button" class="o-skip" id="oSkip" aria-label="${done ? "Next pair" : "Skip this pair"}">${done ? "Next pair" : "Skip pair"} ${ICON.next || "›"}</button>`; };
 const bindPrompt = () => { $("oSkip").onclick = oSkip; $("oAuto").onclick = () => { SET.auto = !SET.auto; lsSet("tcr-auto", SET.auto ? "1" : "0"); oPrompt(); }; };
 
 // "Try another way": your PC makes a new version of this mix (a re-proposal), which joins the row when it's ready
@@ -1306,7 +1527,7 @@ function stemBuf(path) {
 const PL = {   // one player for both kinds: live (two stems) or a rendered preview (the <audio> element)
   mode: null, id: null, style: null, paused: true, t0: 0, pos: 0, nodes: [], timer: 0, secs: 0, token: 0,
   get time() { return this.mode === "mp3" ? audio.currentTime || 0 : this.paused ? this.pos : Math.min(this.secs, actx.currentTime - this.t0); },
-  is(o) { return !!o && this.id === o.id && (this.mode === "mp3" || this.style === heard(o).live); },
+  is(o) { return !!o && this.id === o.id && (HEARD[o.id] || null) === (o.data.fp || null) && (this.mode === "mp3" || this.style === heard(o).live); },
   playing(o) { return this.is(o) && !this.paused && (this.mode !== "mp3" || !audio.paused); },
   stop() {
     clearTimeout(this.timer);
@@ -1321,6 +1542,7 @@ const PL = {   // one player for both kinds: live (two stems) or a rendered prev
     if (hv.live) {
       const c = ctx(); if (!c) return toast("This browser can't mix live. Try Chrome or Safari.");
       this.mode = "live"; this.id = o.id; this.style = hv.live; this.secs = hv.data.pv.secs; this.pos = from;
+      if (o.data.fp) HEARD[o.id] = o.data.fp;
       oControls();
       let bufs;
       try { bufs = await Promise.all([stemBuf(o.data.stems.a), stemBuf(o.data.stems.b)]); }
@@ -1330,13 +1552,14 @@ const PL = {   // one player for both kinds: live (two stems) or a rendered prev
     } else {
       this.mode = "mp3"; this.style = null;
       if (!o.preview_path) { this.paused = true; oControls(); return toast("This version isn't on your phone yet. Your PC uploads it on its next sync."); }
-      if (audio.dataset.id !== o.id) {
+      const akey = o.id + "|" + (o.data.fp || o.preview_path);   // a new version of the same mix is loaded again, never played from the old file
+      if (audio.dataset.id !== akey) {
         const url = await urlFor(o.preview_path);
         if (tok !== this.token) return;
         if (!url) { this.paused = true; oControls(); return toast("Couldn't get the preview. Try again in a moment."); }
-        audio.preload = "auto"; audio.src = url; audio.dataset.id = o.id;
+        audio.preload = "auto"; audio.src = url; audio.dataset.id = akey;
       }
-      this.id = o.id;
+      this.id = o.id; if (o.data.fp) HEARD[o.id] = o.data.fp;
       const seek = () => { try { audio.currentTime = from; } catch (e) {} };
       if (audio.readyState >= 1) seek(); else audio.addEventListener("loadedmetadata", seek, { once: true });
       audio.play().catch(() => { this.paused = true; oControls(); toast("Tap play to start"); });
@@ -1404,7 +1627,7 @@ const PL = {   // one player for both kinds: live (two stems) or a rendered prev
   },
 };
 document.addEventListener("visibilitychange", () => { if (document.hidden && PL.mode === "live" && !PL.paused) PL.pause(); });
-if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, PL, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; } };   // for checking the live mix against the PC's render
+if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, PL, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
 audio.addEventListener("play", () => { if (PL.mode === "mp3") { PL.paused = false; oControls(); } });
 audio.addEventListener("pause", () => { if (PL.mode === "mp3") { PL.paused = true; oControls(); } });
 
@@ -1730,8 +1953,8 @@ async function oCommit(stay) {
   const p = ui.pend; if (!p) return; clearInterval(p.timer); ui.pend = null; endWhy();
   const row = await send(Object.assign({ option_id: p.id, kind: "rate", rating: p.r, note: null, symptoms: LOW(p.r) ? (p.why.size ? [...p.why] : ["unsure"]) : [], good: [], suggest: [] }, p.style ? { style: p.style } : {}));
   if (!row) { renderOne(); return; }
-  if (stay === true) return row;     // Skip or Next was tapped during the countdown: the rating is saved, the caller moves on
-  if (SET.auto && (p.r >= 4 || (p.r === 1 && p.why.has("fit")))) return oNextPair();
+  if (stay === true) return row;     // Skip or Next was tapped during the countdown, or the page was hidden: the rating is saved, the caller moves on
+  if ((SET.auto || ui.aq) && (p.r === 5 || (p.r === 1 && p.why.has("fit")))) return oNextPair();   // approvals: a 5 moves on by itself
   renderOne();                       // not this one: stay on the pair and try another style or spot (or Skip)
 }
 async function oSkip() {
@@ -1749,7 +1972,7 @@ function oDetails() {
 }
 function oNextPair() {
   const was = ui.cp; PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = null;
-  const all = pairings(); OL = pairsIn(ui.pl, all);
+  const all = pairings(); OL = listFor(all);
   const nx = pickNext(was);
   ui.cp = nx ? nx.key : null; ui.sel = null; ui.bi = 0; ui.cmp = null;
   renderOne();
@@ -1769,7 +1992,9 @@ function plSheet() {
     return `<button type="button" class="o-li" data-pl="${esc(p.id)}" aria-pressed="${String(ui.pl || "all") === String(p.id)}"><span class="nm"><span>${String(ui.pl || "all") === String(p.id) ? "● " : ""}${esc(p.name)}</span></span><span class="ct" style="color:${done ? "#5DCAA5" : "#fff"}">${done ? "✓ " : ""}${t.done}/${t.total}</span></button>`; }).join("");
   ui.sheetReturn = $("oPick");
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Playlist</h2><button type="button" class="btn" data-close>Close</button></div>
+    ${hasApprovals() ? `<button type="button" class="btn primary" id="shHome" style="justify-self:start">Approvals for your sets</button>` : ""}
     <div class="small muted">Reviewed / pairs scoring ${SET.thr} or higher</div><div class="o-list">${rows}</div>`);
+  if ($("shHome")) $("shHome").onclick = () => { closeSheet(); goHome(); };
   $("sheetRoot").querySelectorAll("[data-pl]").forEach(b => b.onclick = () => {
     ui.pl = b.dataset.pl; lsSet("tcr-pl", ui.pl); PL.stop(); PL.paused = true; ui.cp = null; ui.sel = null; ui.cmp = null; ui.bi = 0; closeSheet(); renderOne();
   });
@@ -1795,7 +2020,7 @@ function waysSheet() {
 function setSheet() {
   const s = META.sync, ago = s && s.at ? Date.now() / 1000 - s.at : null;
   const when = ago == null ? "hasn't synced yet" : ago < 90 ? "synced just now" : ago < 3600 ? `synced ${Math.round(ago / 60)} min ago` : ago < 86400 ? `synced ${Math.round(ago / 3600)} h ago` : "synced " + new Date(s.at * 1000).toLocaleDateString();
-  const waiting = mine().filter(r => !r.synced_at && r.kind !== "request").length;
+  const waiting = mine().filter(r => !r.synced_at && !r.local && r.kind !== "request").length, onPhone = obMine().length;
   ui.sheetReturn = $("oGear");
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Settings</h2><button type="button" class="btn" data-close>Done</button></div>
     <div class="o-set"><label class="t" for="sThr">Transition threshold: <span id="sThrV" style="color:#5DCAA5">${SET.thr}</span></label>
@@ -1813,7 +2038,7 @@ function setSheet() {
       <div class="o-skins">${Object.entries(PALS).map(([k, P]) => `<button type="button" class="o-skin" data-pal="${k}" aria-pressed="${SET.pal === k}" style="--sp:${P.v};font-family:var(--body);letter-spacing:0;font-weight:600">${[P.v, P.e, P.f].map(c => `<i style="background:${c};height:16px;width:6px"></i>`).join("")}${P.name}</button>`).join("")}</div></div>
     <div class="o-set"><div class="t">Every pairing</div><div class="d">The full list: compare cards, ideas for the next try, and going back to ones you've rated.</div>
       <button type="button" class="btn" id="sList" style="justify-self:start">Open the list</button></div>
-    <div class="o-set"><div class="d">Your PC ${when}${waiting ? ` · ${waiting} of your ratings waiting` : ""}. It applies ratings when the helper is running and no deck is playing.</div>
+    <div class="o-set"><div class="d">Your PC ${when}${onPhone ? ` · ${onPhone} of your ratings saved on this phone, not sent yet` : ""}${waiting ? ` · ${waiting} sent, waiting for your PC` : ""}. It applies ratings when the helper is running and no deck is playing.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${ADMIN ? `<button type="button" class="btn" id="sPeople">People</button>` : ""}<a class="btn" href="./" style="display:inline-grid;place-items:center;text-decoration:none;color:var(--ink)">← Festival Radar</a></div></div>`);
   const root = $("sheetRoot");
   $("sThr").oninput = e => { SET.thr = +e.target.value; $("sThrV").textContent = SET.thr; lsSet("tcr-thr", SET.thr); };
@@ -1875,12 +2100,17 @@ async function boot() {
   catch (e) { return gate(`<div class="h">Couldn't load</div><p class="muted">${esc(e.message || e)}</p><button type="button" class="btn" onclick="location.reload()">Try again</button>`); }
   if (ui.pl == null) ui.pl = ADMIN && META.sync && META.sync.research_playlist ? String(META.sync.research_playlist) : "all";
   const h = location.hash.slice(1).toUpperCase();
+  if (ui.view === "one" && !h && hasApprovals()) ui.view = "home";   // approvals first (v2): your sets and what they wait on
   render();
-  if (h && pairsCache.some(p => p.key === h)) { ui.pair = h; ui.cp = h; render(); }
-  for (const r of mine()) if (!r.synced_at && Date.now() - new Date(r.created_at).getTime() < 3600e3) watch(r.id);
+  if (h && pairsCache && pairsCache.some(p => p.key === h)) { ui.pair = h; ui.cp = h; render(); }
+  for (const r of mine()) if (!r.local && !r.synced_at && Date.now() - new Date(r.created_at).getTime() < 3600e3) watch(r.id);
+  for (const e of obMine()) e.next = 0;   // what was saved on this phone and not sent goes out now
+  flush();
   setInterval(refresh, 30000);
   setInterval(renderSync, 30000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) return obHide(); refresh(); flush(); });
+  window.addEventListener("pagehide", obHide);
+  window.addEventListener("online", () => { for (const e of obMine()) e.next = 0; flush(); });
 }
 boot();
 })();
