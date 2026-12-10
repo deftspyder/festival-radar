@@ -34,9 +34,6 @@ const H = require('./harness.js');
     ok(await p.T(() => !/Couldn't send/.test(document.querySelector('#toast').textContent)), tag + 'no "Couldn\'t send" message');
     const saved = await p.T(() => JSON.parse(localStorage.getItem('tcr-outbox')));
     ok(saved.length === 1 && saved[0].row.rating === 2 && saved[0].row.symptoms.includes('moment') && saved[0].cid, tag + 'it is in the phone\'s storage with what was heard wrong');
-    await p.goto('about:blank'); await p.goBack().catch(() => {});
-    await p.goto(p.url().startsWith('http') ? p.url() : 'about:blank').catch(() => {});
-    await p.goto(`${await p.evaluate(() => location.origin).catch(() => '')}`).catch(() => {});
     // reload while there is still no connection: the page cannot load its data, the rating stays stored
     await p.open(page).catch(() => {});
     ok((await p.T(() => JSON.parse(localStorage.getItem('tcr-outbox') || '[]').length)) === 1 && db.ratings.length === 0, tag + 'a reload with no connection keeps it');

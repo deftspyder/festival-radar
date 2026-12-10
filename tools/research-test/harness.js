@@ -92,8 +92,8 @@ async function start(opts = {}) {
   let failed = 0;
   const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((c ? 'ok  ' : 'FAILED: ') + m); };
   // a phone: its own storage, its own signed-in person, the shared made-up database
-  async function phone(db, { w = 390, h = 844, uid = ADMIN } = {}) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: true });
+  async function phone(db, { w = 390, h = 844, uid = ADMIN, dsf = 1 } = {}) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dsf, isMobile: dsf > 1, hasTouch: true });
     await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: fake }));
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: 'text/css', body: '' }));
     await ctx.route('**/__audio/**', r => r.fulfill({ contentType: 'audio/wav', body: wav() }));

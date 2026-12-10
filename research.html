@@ -1048,11 +1048,12 @@ const ICON = {
 // which pairs and ways still need you
 const playable = o => hasPv(o) && !o.data.held && !fixingNow(o);
 const wanted = o => playable(o) && !pending(o.id) && (rating(o.id) == null || (ADMIN && o.status === "ready"));
-// a pair is done when one of its ways got Smooth or G6, you skipped it, or a Crash said the songs don't fit.
+// a pair is done when one of its ways got G6 (5, approved), you skipped it, or a Crash said the songs don't fit.
 // A low rating alone doesn't finish it (Bill, 21 Nov 2026): you stay and try its other spots and styles.
+// Nor does a 4 (Bill, 10 Dec 2026): Smooth is a mix for refining, not an approval.
 const inPair = (p, r) => { const o = OPTS[r.option_id]; return !!o && o.pair_code === p.key; };
 function pairDone(p) {
-  if (p.opts.some(o => (rating(o.id) || 0) >= 4)) return true;
+  if (p.opts.some(o => rating(o.id) === 5)) return true;
   return mine().some(r => inPair(p, r) && (r.kind === "skip" || (r.kind === "rate" && r.rating === 1 && (r.symptoms || []).includes("fit"))));
 }
 function needs(p) { return !pairDone(p) && p.opts.some(o => playable(o) && !pending(o.id) && !styleOnly(o)); }
@@ -1261,7 +1262,7 @@ function oPrompt() {
   if (ui.pend) {
     const left = Math.max(1, Math.ceil((ui.pend.wait - (Date.now() - ui.pend.t0)) / 1000)), R = RATE[ui.pend.r - 1];
     // the highlighted rating says what you picked (tap it again to take it back); this line is just the countdown
-    const moves = ui.pend.r >= 4 || (ui.pend.r === 1 && ui.pend.why.has("fit"));
+    const moves = ui.pend.r === 5 || (ui.pend.r === 1 && ui.pend.why.has("fit"));
     el.innerHTML = `<span class="pt">${moves ? `Next pair in ${left}s` : `Saving in ${left}s, then try another`}</span>${skipBtn()}`;
     $("oSkip").onclick = oSkip;
     return;
@@ -1761,7 +1762,7 @@ async function oCommit(stay) {
   const row = await send(Object.assign({ option_id: p.id, kind: "rate", rating: p.r, note: null, symptoms: LOW(p.r) ? (p.why.size ? [...p.why] : ["unsure"]) : [], good: [], suggest: [] }, p.style ? { style: p.style } : {}));
   if (!row) { renderOne(); return; }
   if (stay === true) return row;     // Skip was tapped during the countdown, or the page was hidden: the rating is saved, nothing moves
-  if (p.r >= 4 || (p.r === 1 && p.why.has("fit"))) return oNextPair();
+  if (p.r === 5 || (p.r === 1 && p.why.has("fit"))) return oNextPair();
   renderOne();                       // not this one: stay on the pair and try another style or spot (or Skip)
 }
 async function oSkip() {
