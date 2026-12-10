@@ -422,7 +422,7 @@ async function loadRatings() {
   catch (e) { if (!(V2 && noCol(e))) throw e; V2 = false; rows = await all(() => sb.from("tc_ratings").select(rcols()).order("id")); }
   // a rating the database already has (it got there, the answer did not) leaves the outbox; the rest show as yours
   const have = new Set(rows.filter(r => ME && r.user_id === ME.id && r.client_id).map(r => r.client_id));
-  if (OUTBOX.some(e => ME && e.uid === ME.id && have.has(e.cid))) { OUTBOX = OUTBOX.filter(e => !(ME && e.uid === ME.id && have.has(e.cid))); obSave(); }
+  if (OUTBOX.some(e => ME && e.uid === ME.id && have.has(e.cid))) { have.forEach(c => obSent.add(c)); OUTBOX = OUTBOX.filter(e => !(ME && e.uid === ME.id && have.has(e.cid))); obSave(); }
   RAT = rows.concat(obMine().map(obLocal));
 }
 async function refresh() {
@@ -728,7 +728,14 @@ const noCol = e => !!e && (e.code === "PGRST204" || e.code === "42703");
 const OB_KEY = "tcr-outbox", HEARD = {};   // HEARD: option id -> the version (data.fp) of the audio you last started
 let OUTBOX = [], obTimer = 0, obBusy = false, obSentAt = 0, obTold = false;
 try { const a = JSON.parse(lsGet(OB_KEY) || "[]"); if (Array.isArray(a)) OUTBOX = a.filter(e => e && e.cid && e.row); } catch (e) {}
-const obSave = () => lsSet(OB_KEY, JSON.stringify(OUTBOX));
+const obSent = new Set();   // ids this tab saw arrive in the database: never written back
+// another tab of the page may have saved ratings since this one loaded: keep them, never overwrite them (10 Dec 2026)
+const obSave = () => {
+  try { const a = JSON.parse(lsGet(OB_KEY) || "[]");
+    if (Array.isArray(a)) for (const e of a) if (e && e.cid && e.row && !obSent.has(e.cid) && !OUTBOX.some(x => x.cid === e.cid)) OUTBOX.push(e); } catch (e) {}
+  OUTBOX.sort((a, b) => (a.at || "") < (b.at || "") ? -1 : (a.at || "") > (b.at || "") ? 1 : 0);
+  lsSet(OB_KEY, JSON.stringify(OUTBOX));
+};
 const obMine = () => OUTBOX.filter(e => ME && e.uid === ME.id);
 const newId = () => crypto.randomUUID ? crypto.randomUUID()
   : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
@@ -761,7 +768,7 @@ async function sendOne(e) {
     if (!data && !error) error = { message: "not found yet" };
   }
   if (data) {
-    OUTBOX = OUTBOX.filter(x => x !== e); obSave();
+    obSent.add(e.cid); OUTBOX = OUTBOX.filter(x => x.cid !== e.cid); obSave();
     const i = RAT.findIndex(r => r.id === "local:" + e.cid); if (i >= 0) RAT[i] = data; else RAT.push(data);
     watch(data.id); obSentAt = Date.now();
     return "sent";

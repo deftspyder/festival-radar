@@ -159,6 +159,38 @@ const H = require('./harness.js');
     ok(/1 saved on this phone/.test(await p.textContent('#syncLine')), tag + 'list view: the line under the title says 1 saved on this phone');
     db.down = false; await p.T(() => window.dispatchEvent(new Event('online')));
     ok(await until(async () => /1 sent, waiting for your PC/.test(await p.textContent('#syncLine'))), tag + 'then: 1 sent, waiting for your PC');
+
+    // ---- 11. two tabs of the page in one browser, no connection: a rating in one tab is not wiped by the other
+    db = H.baseDb(); p = await t.phone(db);
+    await p.open(page);
+    const p2 = await p.context().newPage(); p2.open = p.open; p2.T = fn => p2.evaluate(fn);
+    await p2.goto(p.url()); await p2.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates, #pairList, .h-sets, #hStart'), null, { timeout: 8000 });
+    db.down = true;
+    await p.T(() => { TC_TEST.send({ option_id: '1-2-4-1', kind: 'rate', rating: 5 }); });
+    await p.waitForTimeout(300);
+    await p2.T(() => { TC_TEST.send({ option_id: '2-3-4-1', kind: 'rate', rating: 3 }); });
+    await p2.waitForTimeout(300);
+    const both = await p2.T(() => JSON.parse(localStorage.getItem('tcr-outbox') || '[]').map(e => e.row.option_id).sort().join(','));
+    ok(both === '1-2-4-1,2-3-4-1', tag + 'two tabs: both ratings are in the phone\'s storage: ' + both);
+    await p.close();
+    db.down = false;
+    await p2.reload(); await p2.waitForFunction(() => window.TC_TEST, null, { timeout: 8000 });
+    ok(await until(() => rates(db).length === 2), tag + 'two tabs: after the first tab is closed, both ratings arrive');
+    ok(await until(() => p2.T(() => localStorage.getItem('tcr-outbox') === '[]')), tag + 'two tabs: and the outbox empties');
+    // both tabs open and online: each sends what it has, a rating that both tabs hold still arrives once
+    db = H.baseDb(); p = await t.phone(db);
+    await p.open(page);
+    const p3 = await p.context().newPage(); p3.T = fn => p3.evaluate(fn);
+    await p3.goto(p.url()); await p3.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates, #pairList, .h-sets, #hStart'), null, { timeout: 8000 });
+    db.down = true;
+    await p.T(() => { TC_TEST.send({ option_id: '1-2-4-1', kind: 'rate', rating: 5 }); });
+    await p.waitForTimeout(300);
+    await p3.T(() => { TC_TEST.send({ option_id: '2-3-4-1', kind: 'rate', rating: 3 }); });
+    await p3.waitForTimeout(300);
+    db.down = false;
+    await p.T(() => window.dispatchEvent(new Event('online'))); await p3.T(() => window.dispatchEvent(new Event('online')));
+    ok(await until(() => rates(db).length === 2) && (await new Promise(r => setTimeout(r, 1500)), rates(db).length === 2), tag + 'two open tabs: each rating arrives once (' + rates(db).length + ' rows)');
+    ok(await until(() => p.T(() => TC_TEST.outbox().length === 0)) && await until(() => p3.T(() => TC_TEST.outbox().length === 0)), tag + 'two open tabs: both outboxes empty');
   }
   await t.stop();
 })();
