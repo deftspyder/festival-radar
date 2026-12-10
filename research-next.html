@@ -300,25 +300,37 @@ body.one.has-next .o { height: calc(100vh - 48px); height: calc(100dvh - 48px) }
 .o-next .dv b { font: 700 12px var(--mono); letter-spacing: 0; color: #D3D1DC; min-width: 16px; text-align: right }
 .o-next .dv svg { flex: none; transition: none } .o-next .dv[aria-expanded="true"] svg { transform: rotate(180deg) }
 .o-list { display: grid; gap: 0 }
-/* approval home (v2, 10 Dec 2026): what your saved sets still wait on; one card per set, like Arrivals' board */
+/* Research activity screen (v2, Bill 10 Dec 2026): three activities; Complete and Improve open their saved sets
+   underneath, accordion-style, one at a time. A chooser, not a progress dashboard. Big targets near the thumb. */
 .h-home { max-width: 520px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; gap: 10px;
   padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); color: #E8E8EC }
 .h-tt { flex: 1; min-width: 0; display: grid; gap: 1px }
 .h-tt b { font: 700 26px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; color: #F4F4F8 }
 .h-tt span { font-size: 12px; color: #B8B8C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.h-sum { display: flex; align-items: baseline; gap: 10px; padding: 4px 2px 0 }
-.h-sum b { font: 700 44px/1 var(--display); color: #5DCAA5 } .h-sum span { font-size: 14px; color: #D3D1DC }
-.h-sets { display: grid; gap: 8px }
-.h-set { width: 100%; display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #2E2F38; background: #15161B; color: #F4F4F8; text-align: left }
-.h-set[aria-pressed="true"] { border-color: #5DCAA5; background: #13221F }
-.h-set .r1 { display: flex; align-items: baseline; gap: 8px } .h-set .nm { flex: 1; min-width: 0; font: 700 21px/1.1 var(--display); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.h-set .ct { flex: none; font: 700 14px var(--mono); color: #D3D1DC } .h-set.done .ct { color: #8ff0df }
-.h-set .sub { font-size: 12.5px; color: #B8B8C2 }
-.h-bar { height: 6px; border-radius: 3px; background: #2A2B33; overflow: hidden } .h-bar i { display: block; height: 100%; background: #5DCAA5; border-radius: 3px }
-.h-chips { display: flex; flex-wrap: wrap; gap: 6px }
-.h-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 999px; font: 600 12px var(--body); background: #24252D; color: #F4F4F8 }
-.h-chip svg { flex: none } .h-chip.hear { background: #10302b; color: #8ff0df } .h-chip.ok { background: #1d2a1f; color: #b9e7a5 } .h-chip.pc { background: #2b2112; color: #ffcf86 } .h-chip.bad { background: #2e1513; color: #ffb0a8 }
-.h-go { min-height: 52px; font-size: 16px } .h-alt { background: none; border: none; color: #B8B8C2; min-height: 44px; font-size: 13px; text-decoration: underline }
+.h-acts { margin-top: auto; display: grid; gap: 10px }
+.h-act { width: 100%; min-height: 76px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid #2E2F38;
+  background: #17181E; color: #F4F4F8; text-align: left }
+.h-act .tx { flex: 1; min-width: 0; display: grid; gap: 3px }
+.h-act .tx b { font: 700 23px/1.05 var(--display); letter-spacing: .04em; text-transform: uppercase }
+.h-act .tx span { font-size: 13px; line-height: 1.3; color: #B8B8C2 }
+.h-act svg { flex: none; width: 22px; height: 22px; color: #D3D1DC; transition: transform .15s }
+.h-act[aria-expanded="true"] { border-color: #5DCAA5; background: #13221F; border-bottom-left-radius: 0; border-bottom-right-radius: 0 }
+.h-act[aria-expanded="true"] svg { transform: rotate(180deg) }
+.h-act.last:not([aria-expanded="true"]) { border-color: #2a6f63 }
+.h-panel { margin-top: -10px; border: 1.5px solid #5DCAA5; border-top: none; border-radius: 0 0 14px 14px; background: #101814; padding: 4px 8px 8px; display: grid; gap: 6px }
+.h-find { width: 100%; height: 44px; margin-top: 4px; padding: 0 12px; border-radius: 10px; border: 1px solid #34373b; background: #0c0c0d; font-size: 16px }
+.h-list { max-height: min(50vh, 420px); overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 0; -webkit-overflow-scrolling: touch }
+.h-row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: none; border-bottom: 1px solid #22302b; background: none;
+  color: #F4F4F8; text-align: left; border-radius: 8px }
+.h-row:last-child { border-bottom: none }
+.h-row .nm { flex: 1; min-width: 0; display: grid; gap: 1px } .h-row .nm span { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.h-row .nm small { font-size: 12px; color: #A9B4AF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.h-row .ct { flex: none; min-width: 34px; height: 30px; padding: 0 9px; border-radius: 999px; display: grid; place-items: center; font: 700 15px var(--mono); background: #10302b; color: #8ff0df }
+.h-row .ct.z { background: none; color: #8A8D96 }
+.h-row.all .nm span { color: #8ff0df }
+.h-row[aria-current="true"] { background: #173a33 }
+.h-row:disabled { opacity: .55 }
+.h-note { padding: 12px 8px; font-size: 14px; color: #D3D1DC; display: grid; gap: 4px } .h-note b { color: #ffcf86 }
 .h-empty { padding: 18px 4px; color: #B8B8C2; font-size: 14px; display: grid; gap: 6px } .h-empty b { color: #F4F4F8; font-size: 16px }
 .o-li { width: 100%; min-height: 48px; border: none; border-top: 1px solid #23242C; background: none; color: #F4F4F8; display: flex; align-items: center; gap: 8px; padding: 4px 0; text-align: left; font-size: 14px }
 .o-li .nm { flex: 1; min-width: 0; display: grid; gap: 1px } .o-li .nm span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -1099,6 +1111,7 @@ const ICON = {
   cmp: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h16M16 4l4 4-4 4"/><path d="M20 16H4M8 12l-4 4 4 4"/></svg>`,
   gear: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
   down: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`,
+  right: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`,
 };
 
 // which pairs and ways still need you
@@ -1112,7 +1125,7 @@ function pairDone(p) {
   if (p.opts.some(o => rating(o.id) === 5)) return true;
   return mine().some(r => inPair(p, r) && (r.kind === "skip" || (r.kind === "rate" && r.rating === 1 && (r.symptoms || []).includes("fit"))));
 }
-function needs(p) { return !pairDone(p) && p.opts.some(o => playable(o) && !pending(o.id) && !styleOnly(o)); }
+function needs(p) { return !qDone(p) && p.opts.some(o => playable(o) && !pending(o.id) && !styleOnly(o)); }
 // what you rated a way in a style (its own rating, or the version your PC made in that style); null = not tried
 function triedIn(o, s) {
   const mr = mine().filter(r => r.kind === "rate" && r.option_id === o.id && (String(r.style || "tower").split(":")[0]) === s).pop();
@@ -1137,8 +1150,8 @@ function pairsIn(plKey, all) {
   return all.filter(p => (!ps || (ps.has(p.a) && ps.has(p.b))) && p.best >= SET.thr);
 }
 function tally(list) {
-  const done = list.filter(pairDone).length;
-  return { done, total: list.length, noPv: list.filter(p => !pairDone(p) && !needs(p)).length };
+  const done = list.filter(qDone).length;
+  return { done, total: list.length, noPv: list.filter(p => !qDone(p) && !needs(p)).length };
 }
 const styleOnly = o => { const v = o.data.variant; if (!v || !v.mix) return false; const b = OPTS[v.base]; return !!(b && hasStems(b)); };
 function ways(p) {
@@ -1177,83 +1190,155 @@ function spotMap(o) {
   return `<span class="map" aria-hidden="true"><span class="trk">${a.html}</span><span class="trk" style="top:17px">${b.html}</span>
     <svg width="100%" height="26"><line x1="${a.mid.toFixed(1)}%" y1="9" x2="${b.mid.toFixed(1)}%" y2="17" stroke-width="1.5"/></svg></span>`;
 }
-/* ---------- approvals (v2, 10 Dec 2026): what your saved sets wait on ----------
-   Your PC publishes META.approval (tower/fr_sync.py approval_queue): every saved set, what blocks it, and a queue of
-   pairs to hear, the ones that complete a set first. Pick one set or All Sets; that set's pairs come first, then the
-   rest. Only a 5 approves; a 4 stays a mix for refining. Every other Research tool stays one tap away. */
+/* ---------- Research activities (v2; Bill 10 Dec 2026) ----------
+   Your PC publishes META.approval (tower/fr_sync.py approval_queue): every saved set, what blocks it, a queue of
+   pairs to hear (the ones that complete a set first) and, per set, "improve": every join with the mixes still to
+   hear there. The home is the Research activity screen:
+     Complete a set  the queue: what your sets wait on. One set or All Sets; that set's pairs first, then the rest.
+     Improve a set   other mixes for joins (approved ones too), set order. A 5 approves another way to do a join.
+     All mixes       Research as before: every pairing, no set.
+   Only a 5 approves; a 4 stays a mix for refining. The last activity and set are remembered on this phone. */
 ui.aset = lsGet("tcr-aset") || "all";
-ui.aq = false;                     // true while you listen through the approval queue
+ui.aq = false;                     // while you listen through a set: "complete" or "improve"
+ui.hOpen = undefined;              // the activity open on the home (one at a time); first time: the last one used
+ui.impSkip = new Set();            // Improve: pairs skipped this visit (only here: a skip is not sent to the PC)
+const ACTS = {
+  complete: { t: "Complete a set", d: "Critical unresolved mixes needed to perform a set." },
+  improve: { t: "Improve a set", d: "Explore and approve additional mixes for flexibility within a set." },
+  all: { t: "All mixes", d: "Explore all potential joins throughout the database." },
+};
 const hasApprovals = () => ADMIN && !!(META.approval && (META.approval.sets || []).length);
+const hasImprove = () => ((META.approval || {}).sets || []).some(s => Array.isArray(s.improve));   // an older PC does not send it
+// Improve: one entry per pair, the chosen set's joins (or every set's) in set order
+function impQueue(sid) {
+  const out = [], at = new Map(), s = sid || ui.aset;
+  for (const st of (META.approval || {}).sets || []) {
+    if (s !== "all" && st.id !== s) continue;
+    for (const e of st.improve || []) {
+      if (!(e.cands || []).length) continue;
+      let q = at.get(e.pair);
+      if (!q) { q = { pair: e.pair, cands: [], needs: [] }; at.set(e.pair, q); out.push(q); }
+      for (const c of e.cands) if (!q.cands.includes(c)) q.cands.push(c);
+      q.needs.push(st.id + "|" + e.key);
+    }
+  }
+  return out;
+}
 function aqOrder() {
+  if (ui.aq === "improve") return impQueue();
   const q = (META.approval || {}).queue || [], s = ui.aset;
   if (!s || s === "all") return q;
   const first = q.filter(x => (x.needs || []).some(n => n.startsWith(s + "|")));
   return first.concat(q.filter(x => !first.includes(x)));
 }
-const aqCands = key => { const q = ((META.approval || {}).queue || []).find(x => x.pair === key); return q ? q.cands || [] : []; };
+const aqCands = key => { const q = (ui.aq === "improve" ? impQueue() : (META.approval || {}).queue || []).find(x => x.pair === key); return q ? q.cands || [] : []; };
 const aqName = () => ui.aset === "all" ? "All Sets" : (((META.approval || {}).sets || []).find(x => x.id === ui.aset) || {}).name || "All Sets";
+const aqLabel = () => (ui.aq === "improve" ? "Improve · " : "") + aqName();
+// Improve: a pair is done for now once you approved one of its mixes here, skipped it, or heard every mix offered
+function impDone(p, cands) {
+  const c = cands || aqCands(p.key);
+  if (ui.impSkip.has(p.key) || c.some(id => rating(id) === 5)) return true;
+  return !c.some(id => { const o = OPTS[id]; return o && playable(o) && !pending(id) && rating(id) == null; });
+}
+const qDone = p => ui.aq === "improve" ? impDone(p) : pairDone(p);
 function listFor(all) {
   if (!ui.aq) return pairsIn(ui.pl, all);
   const by = new Map(all.map(p => [p.key, p]));   // every pair your sets wait on, whatever it scores or its playlist
   return aqOrder().map(q => by.get(q.pair)).filter(Boolean);
 }
-const HI = {
-  hear: `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg>`,
-  ok: `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>`,
-  pc: `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>`,
-};
-// how a set stands now: the PC's report, with pairs you have approved here since (they count at once)
-function setStand(st, q) {
-  const left = new Set(), hear = new Set();
-  for (const x of q) for (const n of x.needs || []) if (n.startsWith(st.id + "|")) { left.add(n); const p = pairsCache && pairsCache.find(y => y.key === x.pair); if (!p || !pairDone(p)) hear.add(x.pair); }
-  const nd = st.needs || [];
-  return { hear: hear.size, ok: nd.filter(x => x.state === "covered").length, pc: nd.filter(x => x.state === "stuck").reduce((m, x) => m + (x.joins || 1), 0) };
+// what each set row counts. Complete: joins still open, and pairs you can hear for it now. Improve: joins to explore.
+function setCounts(act) {
+  const A = META.approval || {}, q = A.queue || [], by = new Map((pairsCache || []).map(p => [p.key, p])), out = {};
+  const open = x => { const p = by.get(x.pair); return !p || !pairDone(p); };
+  if (act === "complete") {
+    const hearAll = new Set();
+    for (const st of A.sets || []) {
+      if (st.unreadable) continue;
+      const hear = new Set(q.filter(x => (x.needs || []).some(n => n.startsWith(st.id + "|")) && open(x)).map(x => x.pair));
+      hear.forEach(k => hearAll.add(k));
+      out[st.id] = { n: st.left || 0, hear: hear.size, pc: (st.needs || []).filter(x => x.state === "stuck").reduce((m, x) => m + (x.joins || 1), 0) };
+    }
+    out.all = { n: (A.sets || []).reduce((m, x) => m + (x.unreadable ? 0 : x.left || 0), 0), hear: hearAll.size, pc: 0 };
+  } else {
+    const live = qq => qq.filter(x => { const p = by.get(x.pair); return p && !impDone(p, x.cands); }).length;
+    for (const st of A.sets || []) if (!st.unreadable) out[st.id] = { n: live(impQueue(st.id)), joins: st.joins || 0 };
+    out.all = { n: live(impQueue("all")) };
+  }
+  return out;
 }
 function renderHome() {
   document.body.classList.add("one"); document.body.classList.remove("has-next");
-  const main = $("main"), A = META.approval || { sets: [], queue: [] }, q = A.queue || [];
+  const main = $("main"), A = META.approval || { sets: [], queue: [] }, sets = A.sets || [];
   pairsCache = pairings();
-  if (ui.aset !== "all" && !(A.sets || []).some(x => x.id === ui.aset)) ui.aset = "all";
-  const left = q.filter(x => { const p = pairsCache.find(y => y.key === x.pair); return !p || !pairDone(p); });
-  const done = (A.sets || []).filter(x => !x.unreadable && x.left === 0).length, nSets = (A.sets || []).filter(x => !x.unreadable).length;
-  const joins = (A.sets || []).reduce((m, x) => m + (x.joins || 0), 0), ready = (A.sets || []).reduce((m, x) => m + (x.ready || 0), 0);
-  const bar = (a, b) => `<div class="h-bar" role="presentation"><i style="width:${b ? Math.round(100 * a / b) : 0}%"></i></div>`;
-  const chip = (k, n, t) => n ? `<span class="h-chip ${k}">${HI[k] || ""}${n} ${t}</span>` : "";
-  const card = st => {
-    if (st.unreadable) return `<div class="h-set" role="listitem"><div class="r1"><span class="nm">${esc(st.name)}</span></div><div class="h-chips"><span class="h-chip bad">Your PC couldn't read this set</span></div></div>`;
-    const c = setStand(st, q), fin = st.left === 0;
-    return `<button type="button" class="h-set${fin ? " done" : ""}" role="listitem" data-set="${esc(st.id)}" aria-pressed="${ui.aset === st.id}"
-      aria-label="${esc(st.name)}: ${st.ready} of ${st.joins} joins ready, ${c.hear} to hear">
-      <div class="r1"><span class="nm">${esc(st.name)}</span><span class="ct">${fin ? "✓ " : ""}${st.ready}/${st.joins}</span></div>
-      ${bar(st.ready, st.joins)}
-      <div class="sub">${st.songs} songs · ${fin ? "every join has an approved mix" : st.left + " join" + (st.left > 1 ? "s" : "") + " to go"}</div>
-      <div class="h-chips">${chip("hear", c.hear, "to hear")}${chip("ok", c.ok, "approved, place in Arrange")}${chip("pc", c.pc, "need your PC")}</div></button>`;
+  const lastAct = lsGet("tcr-act"), lastSet = lsGet("tcr-aset") || "all";
+  if (ui.hOpen === undefined) ui.hOpen = lastAct === "complete" || lastAct === "improve" ? lastAct : null;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const row = (act, id, name, n, sub, hear, last) => `<button type="button" class="h-row${id === "all" ? " all" : ""}" data-act="${act}" data-set="${esc(id)}" data-name="${esc(name.toLowerCase())}"
+      ${last ? `aria-current="true"` : ""} ${hear ? "" : "disabled"} aria-label="${esc(name)}: ${esc(sub)}">
+      <span class="nm"><span>${esc(name)}</span><small>${esc(sub)}</small></span><span class="ct${n ? "" : " z"}">${n ? n : "✓"}</span></button>`;
+  const panel = act => {
+    if (act === "improve" && !hasImprove()) return `<div class="h-panel" id="hPanel"><div class="h-note"><b>Your PC needs its update for this.</b><span>Complete a set and All mixes work as before.</span></div></div>`;
+    const C = setCounts(act), isLast = id => lastAct === act && lastSet === id;
+    const rows = [];
+    if (act === "complete") {
+      const a = C.all;
+      rows.push(row(act, "all", "All Sets", a.n, a.hear ? `${plural(a.hear, "pair")} to hear` : "nothing to hear right now", a.hear, isLast("all")));
+      for (const st of sets) {
+        if (st.unreadable) { rows.push(`<button type="button" class="h-row" disabled data-name="${esc(st.name.toLowerCase())}"><span class="nm"><span>${esc(st.name)}</span><small>Your PC couldn't read this set</small></span></button>`); continue; }
+        const c = C[st.id], bits = [];
+        if (c.hear) bits.push(`${c.hear} to hear`);
+        if (c.pc) bits.push(`${c.pc} need${c.pc === 1 ? "s" : ""} your PC`);
+        if (!c.n) bits.push("every join approved");
+        rows.push(row(act, st.id, st.name, c.n, bits.join(" · ") || "nothing to hear right now", c.hear, isLast(st.id)));
+      }
+    } else {
+      const a = C.all;
+      rows.push(row(act, "all", "All Sets", a.n, a.n ? `${plural(a.n, "join")} to explore` : "nothing new to hear", a.n, isLast("all")));
+      for (const st of sets) {
+        if (st.unreadable) { rows.push(`<button type="button" class="h-row" disabled data-name="${esc(st.name.toLowerCase())}"><span class="nm"><span>${esc(st.name)}</span><small>Your PC couldn't read this set</small></span></button>`); continue; }
+        const c = C[st.id];
+        rows.push(row(act, st.id, st.name, c.n, c.n ? `${c.n} of ${plural(c.joins, "join")} to explore` : "nothing new to hear", c.n, isLast(st.id)));
+      }
+    }
+    const many = sets.length > 8;
+    return `<div class="h-panel" id="hPanel">${many ? `<input type="search" class="h-find" id="hFind" placeholder="Search ${sets.length} sets" aria-label="Search your sets" autocomplete="off" spellcheck="false">` : ""}
+      <div class="h-list" id="hList" role="list">${rows.join("")}</div></div>`;
   };
-  const allCard = `<button type="button" class="h-set" role="listitem" data-set="all" aria-pressed="${ui.aset === "all"}" aria-label="All Sets: ${left.length} to hear">
-      <div class="r1"><span class="nm">All Sets</span><span class="ct">${ready}/${joins}</span></div>${bar(ready, joins)}
-      <div class="sub">${nSets} set${nSets === 1 ? "" : "s"} · ${done} ready · ${joins - ready} join${joins - ready === 1 ? "" : "s"} to go</div></button>`;
-  const nSel = ui.aset === "all" ? left.length : left.filter(x => (x.needs || []).some(n => n.startsWith(ui.aset + "|"))).length;
+  const act = k => {
+    const ac = ACTS[k], acc = k !== "all", open = ui.hOpen === k;
+    return `<button type="button" class="h-act${lastAct === k ? " last" : ""}" id="hAct-${k}" data-open="${k}" ${acc ? `aria-expanded="${open}" aria-controls="hPanel"` : ""}>
+      <span class="tx"><b>${ac.t}</b><span>${ac.d}</span></span>${acc ? ICON.down : ICON.right}</button>${open ? panel(k) : ""}`;
+  };
   main.dataset.built = "home";
   main.innerHTML = `<div class="h-home">
-    <div class="o-top"><div class="h-tt"><b>Approvals</b><span id="hSync"></span></div>
+    <div class="o-top"><div class="h-tt"><b>Research</b><span id="hSync"></span></div>
       <button type="button" class="o-out" id="oOut" hidden></button>
       <button type="button" class="o-gear" id="oGear" aria-label="Settings">${ICON.gear}</button></div>
-    <div class="h-sum"><b>${left.length}</b><span>pair${left.length === 1 ? "" : "s"} to hear${left.some(x => (x.completes || []).length) ? ` · the first completes a set` : ""}</span></div>
-    <div class="h-sets" role="list">${allCard}${(A.sets || []).map(card).join("")}</div>
-    ${nSel ? `<button type="button" class="btn primary h-go" id="hStart">Start listening: ${esc(aqName())} (${nSel})</button>`
-      : `<div class="h-empty"><b>${ui.aset === "all" ? "Nothing to hear right now" : "Nothing to hear for " + esc(aqName())}</b><span>${ui.aset === "all" ? "Your PC sends new mixes for your sets when it syncs." : "Pick another set, or All Sets."}</span></div>`}
-    <button type="button" class="h-alt" id="hResearch">Research: every pairing</button>
+    <div class="h-acts">${act("complete")}${act("improve")}${act("all")}</div>
   </div>`;
   const s = META.sync, ago = s && s.at ? Date.now() / 1000 - s.at : null, nl = obMine().length;
   $("hSync").textContent = (ago == null ? "Your PC hasn't synced yet" : `PC synced ${ago < 90 ? "just now" : ago < 3600 ? Math.round(ago / 60) + " min ago" : Math.round(ago / 3600) + " h ago"}`) + (nl ? ` · ${nl} saved on this phone` : "");
-  main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { ui.aset = b.dataset.set; lsSet("tcr-aset", ui.aset); renderHome(); });
-  if ($("hStart")) $("hStart").onclick = startApprovals;
-  $("hResearch").onclick = () => { ui.aq = false; ui.view = "one"; ui.cp = null; main.dataset.built = ""; renderOne(); };
+  main.querySelectorAll("[data-open]").forEach(b => b.onclick = () => {
+    const k = b.dataset.open;
+    if (k === "all") return startAll();
+    ui.hOpen = ui.hOpen === k ? null : k; renderHome();
+    const el = $("hAct-" + k); if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+  });
+  main.querySelectorAll(".h-row[data-act]").forEach(b => b.onclick = () => startApprovals(b.dataset.act, b.dataset.set));
+  const cur = main.querySelector('.h-row[aria-current="true"]'), list = $("hList");
+  if (cur && list) list.scrollTop = Math.max(0, cur.offsetTop - list.offsetTop - list.clientHeight / 2);
+  if ($("hFind")) $("hFind").oninput = e => { const t = e.target.value.trim().toLowerCase();
+    $("hList").querySelectorAll(".h-row").forEach(r => { r.hidden = !!t && !r.classList.contains("all") && !r.dataset.name.includes(t); }); };
   $("oGear").onclick = setSheet;
   $("oOut").onclick = obTap; obShow();
 }
-function startApprovals() {
-  ui.aq = true; ui.view = "one"; ui.cp = null; ui.sel = null; ui.bi = 0; ui.cmp = null; ui.style = "tower"; ui.bars = null;
+function remember(act, set) { lsSet("tcr-act", act); if (set) { ui.aset = set; lsSet("tcr-aset", set); } }
+function startAll() {
+  remember("all"); ui.aq = false; ui.view = "one"; ui.cp = null; $("main").dataset.built = ""; renderOne();
+}
+function startApprovals(act, set) {
+  act = act === "improve" ? "improve" : "complete"; remember(act, set || ui.aset); ui.hOpen = act;
+  ui.aq = act; ui.view = "one"; ui.cp = null; ui.sel = null; ui.bi = 0; ui.cmp = null; ui.style = "tower"; ui.bars = null;
   $("main").dataset.built = ""; renderOne();
   if (OP) oHear();
 }
@@ -1308,11 +1393,11 @@ function renderOne() {
   }
   const all = pairings(); pairsCache = all;
   OL = listFor(all);
-  const t = tally(OL), plName = ui.aq ? aqName() : String(ui.pl || "all") === "all" ? "All playlists" : (PLS.find(x => String(x.id) === String(ui.pl)) || {}).name || "All playlists";
+  const t = tally(OL), plName = ui.aq ? aqLabel() : String(ui.pl || "all") === "all" ? "All playlists" : (PLS.find(x => String(x.id) === String(ui.pl)) || {}).name || "All playlists";
   const finished = t.total > 0 && t.done === t.total;
   $("oPick").classList.toggle("done", finished);
   $("oPl").textContent = plName; $("oCt").textContent = (finished ? "✓ " : "") + `${t.done}/${t.total}`;
-  $("oPick").setAttribute("aria-label", ui.aq ? `Approvals for ${plName}, ${t.done} of ${t.total} approved or done. Back to your sets` : `Playlist ${plName}, ${t.done} of ${t.total} reviewed. Change playlist`);
+  $("oPick").setAttribute("aria-label", ui.aq ? `${ACTS[ui.aq].t}: ${plName}, ${t.done} of ${t.total} done. Back to Research activities` : `Playlist ${plName}, ${t.done} of ${t.total} reviewed. Change playlist`);
   // the pair on screen stays put until you rate it or pick another
   OP = OL.find(p => p.key === ui.cp) || null;
   if (!OP && !ui.pend) { OP = pickNext() || null; ui.cp = OP ? OP.key : null; ui.sel = null; ui.bi = 0; ui.cmp = null; }
@@ -1324,7 +1409,7 @@ function renderOne() {
   if (!OP || !o) {
     em.hidden = false;
     em.innerHTML = !Object.keys(OPTS).length ? `<b>Nothing synced from the PC yet</b>`
-      : ui.aq ? `<b>${t.total && t.done === t.total ? "✓ Nothing left to hear for " + esc(plName) : "Nothing to hear for " + esc(plName) + " right now"}</b><span>New mixes come when your PC syncs.</span><button type="button" class="btn" id="oHome">Back to your sets</button>`
+      : ui.aq ? `<b>${t.total && t.done === t.total ? "✓ Nothing left to hear for " + esc(plName) : "Nothing to hear for " + esc(plName) + " right now"}</b><span>New mixes come when your PC syncs.</span><button type="button" class="btn" id="oHome">Back to Research activities</button>`
       : !t.total ? `<b>No pairs score ${SET.thr} or higher here</b><span>Lower the threshold in Settings, or pick another playlist.</span>`
       : `<b>${t.done === t.total ? "✓ All " + t.total + " reviewed" : "Nothing left you can play here"}</b>${t.noPv ? `<span>${t.noPv} pair${t.noPv > 1 ? "s don't" : " doesn't"} have a preview on your phone yet.</span><button type="button" class="btn primary" id="oAsk">Ask for the next ${Math.min(10, t.noPv)}</button>` : ""}<button type="button" class="btn" id="oList">See every pairing</button>`;
     if ($("oAsk")) $("oAsk").onclick = askNext;
@@ -1371,13 +1456,13 @@ function renderOne() {
 function renderUpNext() {
   const el = $("oNext"), u = ui.aq ? { pairs: aqOrder().map(q => q.pair), name: aqName() } : META.up_next; if (!el) return;
   const by = new Map(OL.map(p => [p.key, p]));
-  const list = ((u && u.pairs) || []).map(k => by.get(k)).filter(p => p && p !== OP && !pairDone(p));
+  const list = ((u && u.pairs) || []).map(k => by.get(k)).filter(p => p && p !== OP && !qDone(p));
   document.body.classList.toggle("has-next", !!list.length);
   el.hidden = !list.length; if (!list.length) return;
   const nReady = list.filter(allReady).length, s = META.sync, ago = s && s.at ? Date.now() / 1000 - s.at : null;
   const off = ago != null && ago > 600 && nReady < list.length;
   el.innerHTML = `<div class="hd"><b>Up next</b><span>${nReady} ready</span></div>
-    <div class="sub">${ui.aq ? `${esc(u.name)}: what your sets wait on, the ones that complete a set first.` : `${esc(u.name || "Peak time")}: the mixes your set needs, in set order.`}</div>
+    <div class="sub">${ui.aq === "improve" ? `${esc(u.name)}: other mixes for its joins, in set order.` : ui.aq ? `${esc(u.name)}: what your sets wait on, the ones that complete a set first.` : `${esc(u.name || "Peak time")}: the mixes your set needs, in set order.`}</div>
     ${(() => { const okOf = p => spots(p).filter(playable).length, can = list.filter(p => okOf(p) > 0), work = list.filter(p => !okOf(p));
       const li = (p, i, rd) => `<li><button type="button" class="${rd ? "rd" : ""}" data-up="${esc(p.key)}" ${rd ? "" : "disabled"} aria-label="${esc(shortT(song(p.a)) + " into " + shortT(song(p.b)))}${rd ? "" : ", being made"}">
         <span class="n">${i + 1}</span><span class="t"><span>${esc(shortT(song(p.a)))}</span><span>→ ${esc(shortT(song(p.b)))}</span></span><span class="st"></span></button></li>`;
@@ -1427,7 +1512,7 @@ function oPrompt() {
   el.innerHTML = `<span class="pt">${esc(tx)}</span>${skipBtn()}`;
   bindPrompt();
 }
-const skipBtn = () => { const done = OP && pairDone(OP);
+const skipBtn = () => { const done = OP && qDone(OP);
   return `<button type="button" class="o-auto" id="oAuto" role="switch" aria-checked="${SET.auto}" aria-label="Auto next: go to the next pair after G6">Auto next<i></i></button><button type="button" class="o-skip" id="oSkip" aria-label="${done ? "Next pair" : "Skip this pair"}">${done ? "Next pair" : "Skip pair"} ${ICON.next || "›"}</button>`; };
 const bindPrompt = () => { $("oSkip").onclick = oSkip; $("oAuto").onclick = () => { SET.auto = !SET.auto; lsSet("tcr-auto", SET.auto ? "1" : "0"); oPrompt(); }; };
 
@@ -1631,7 +1716,7 @@ const PL = {   // one player for both kinds: live (two stems) or a rendered prev
   },
 };
 document.addEventListener("visibilitychange", () => { if (document.hidden && PL.mode === "live" && !PL.paused) PL.pause(); });
-if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, PL, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
+if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, PL, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
 audio.addEventListener("play", () => { if (PL.mode === "mp3") { PL.paused = false; oControls(); } });
 audio.addEventListener("pause", () => { if (PL.mode === "mp3") { PL.paused = true; oControls(); } });
 
@@ -1965,7 +2050,8 @@ async function oSkip() {
   if (!OP) return;
   const was = OP;
   if (ui.pend) await oCommit(true);   // a rating still counting down is saved first, not thrown away
-  if (pairDone(was)) return oNextPair();   // already finished by a rating: just move on, nothing to skip
+  if (qDone(was)) return oNextPair();   // already finished by a rating: just move on, nothing to skip
+  if (ui.aq === "improve") { ui.impSkip.add(was.key); return oNextPair(); }   // Improve: skipped for this visit only, nothing sent
   const row = await send({ option_id: was.opts[0].id, kind: "skip" });
   if (row) oNextPair();
 }
@@ -1996,7 +2082,7 @@ function plSheet() {
     return `<button type="button" class="o-li" data-pl="${esc(p.id)}" aria-pressed="${String(ui.pl || "all") === String(p.id)}"><span class="nm"><span>${String(ui.pl || "all") === String(p.id) ? "● " : ""}${esc(p.name)}</span></span><span class="ct" style="color:${done ? "#5DCAA5" : "#fff"}">${done ? "✓ " : ""}${t.done}/${t.total}</span></button>`; }).join("");
   ui.sheetReturn = $("oPick");
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Playlist</h2><button type="button" class="btn" data-close>Close</button></div>
-    ${hasApprovals() ? `<button type="button" class="btn primary" id="shHome" style="justify-self:start">Approvals for your sets</button>` : ""}
+    ${hasApprovals() ? `<button type="button" class="btn primary" id="shHome" style="justify-self:start">Research activities</button>` : ""}
     <div class="small muted">Reviewed / pairs scoring ${SET.thr} or higher</div><div class="o-list">${rows}</div>`);
   if ($("shHome")) $("shHome").onclick = () => { closeSheet(); goHome(); };
   $("sheetRoot").querySelectorAll("[data-pl]").forEach(b => b.onclick = () => {
@@ -2104,7 +2190,7 @@ async function boot() {
   catch (e) { return gate(`<div class="h">Couldn't load</div><p class="muted">${esc(e.message || e)}</p><button type="button" class="btn" onclick="location.reload()">Try again</button>`); }
   if (ui.pl == null) ui.pl = ADMIN && META.sync && META.sync.research_playlist ? String(META.sync.research_playlist) : "all";
   const h = location.hash.slice(1).toUpperCase();
-  if (ui.view === "one" && !h && hasApprovals()) ui.view = "home";   // approvals first (v2): your sets and what they wait on
+  if (ui.view === "one" && !h && hasApprovals()) ui.view = "home";   // the Research activity screen first (v2)
   render();
   if (h && pairsCache && pairsCache.some(p => p.key === h)) { ui.pair = h; ui.cp = h; render(); }
   for (const r of mine()) if (!r.local && !r.synced_at && Date.now() - new Date(r.created_at).getTime() < 3600e3) watch(r.id);
