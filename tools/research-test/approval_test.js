@@ -153,9 +153,8 @@ function db0(approval = true, { improve = true, many = 0 } = {}) {
   await p.click('#oSkip');
   await p.waitForTimeout(600);
   ok(db.ratings.length === nRows && !db.ratings.some(r => r.kind === 'skip'), 'Improve: Skip is not sent to the PC');
-  ok(await p.T(() => !TC_TEST.ui.cp) && /Nothing/.test(await p.textContent('#oEmpty')), 'Friday has nothing more to explore: ' + (await p.textContent('#oEmpty')).slice(0, 60));
-  await p.click('#oHome');
-  ok(await until(() => p.$('.h-acts').then(Boolean)), 'Back to Research activities');
+  ok(await until(() => p.$('.h-acts').then(Boolean)), 'Friday has nothing more to explore: back to Research activities by itself (Bill, 16 Dec)');
+  ok(/Nothing left to hear/.test(await p.textContent('body')), 'and it says why');
   R = await rows(p);
   ok((await acts(p))[1].x === 'true' && R.find(r => r.set === 'fri').cur && R.find(r => r.set === 'fri').ct === '✓', 'Improve is open, Friday marked and done for now');
 
@@ -214,5 +213,15 @@ function db0(approval = true, { improve = true, many = 0 } = {}) {
   ok(await p.evaluate(c => TC_TEST.ui.cp === c, cp), 'research.html: after a 4 you stay on the pair to refine it (was: next pair)');
   await p.click('[data-or="5"]');
   ok(await until(() => p.evaluate(c => TC_TEST.ui.cp !== c, cp)), 'research.html: a 5 still moves on');
+  // ---- 14. nothing left to hear: back to the Research activities by itself (Bill, 16 Dec)
+  db = db0(); db.meta.approval.queue = db.meta.approval.queue.slice(0, 1); p = await t.phone(db);   // one pair, one mix in the whole queue
+  await p.open('research-next.html');
+  await p.click('#hAct-complete'); await p.click('.h-row[data-set="fri"]');
+  ok(await until(() => p.T(() => TC_TEST.ui.cp === 'BB2CC')), 'Friday: its one pair, one mix');
+  await p.click('[data-or="4"]');
+  ok(await until(() => db.ratings.some(r => r.option_id === '2-3-4-1' && r.rating === 4)), 'the 4 is sent');
+  ok(await until(() => p.$('.h-acts').then(Boolean)), 'its only mix rated: back on the Research activities');
+  ok(/Nothing left to hear/.test(await p.textContent('body')), 'and it says why');
+
   await t.stop();
 })();

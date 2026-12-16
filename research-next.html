@@ -1241,6 +1241,11 @@ function impDone(p, cands) {
   return !c.some(id => { const o = OPTS[id]; return o && playable(o) && !pending(id) && rating(id) == null; });
 }
 const qDone = p => ui.aq === "improve" ? impDone(p) : pairDone(p);
+// a set activity with nothing left to hear (every mix rated, or only ones the PC is still making) goes back to the
+// Research activities by itself (Bill, 16 Dec 2026)
+const freshIn = p => p.opts.some(o => playable(o) && !pending(o.id) && rating(o.id) == null);
+const aqLeft = () => OL.some(p => !qDone(p) && freshIn(p));
+function aqFinish() { const n = aqLabel(); ui.pend = null; goHome(); toast(`Nothing left to hear in ${n}. New mixes come when your PC syncs.`, 4000); }
 function listFor(all) {
   if (!ui.aq) return pairsIn(ui.pl, all);
   const by = new Map(all.map(p => [p.key, p]));   // every pair your sets wait on, whatever it scores or its playlist
@@ -2043,6 +2048,7 @@ async function oCommit(stay) {
   const row = await send(Object.assign({ option_id: p.id, kind: "rate", rating: p.r, note: null, symptoms: LOW(p.r) ? (p.why.size ? [...p.why] : ["unsure"]) : [], good: [], suggest: [] }, p.style ? { style: p.style } : {}));
   if (!row) { renderOne(); return; }
   if (stay === true) return row;     // Skip or Next was tapped during the countdown, or the page was hidden: the rating is saved, the caller moves on
+  if (ui.aq) { OL = listFor(pairings()); if (!aqLeft()) return aqFinish(); }
   if ((SET.auto || ui.aq) && (p.r === 5 || (p.r === 1 && p.why.has("fit")))) return oNextPair();   // approvals: a 5 moves on by itself
   renderOne();                       // not this one: stay on the pair and try another style or spot (or Skip)
 }
@@ -2064,6 +2070,7 @@ function oNextPair() {
   const was = ui.cp; PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = null;
   const all = pairings(); OL = listFor(all);
   const nx = pickNext(was);
+  if (ui.aq && (!nx || !aqLeft())) return aqFinish();
   ui.cp = nx ? nx.key : null; ui.sel = null; ui.bi = 0; ui.cmp = null;
   renderOne();
   if (nx) oHear();
