@@ -105,7 +105,6 @@ header .left { font-size: 13px; color: var(--muted); white-space: nowrap }
 .meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
 .meta span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 9px; border-radius: 10px; background: var(--raised); font: 700 clamp(22px, 7vw, 28px)/1.1 var(--skin-label, "Barlow Condensed", sans-serif); letter-spacing: .02em; color: #fff; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums }
 .meta b { font: 700 12px var(--skin-label, "Barlow Condensed", sans-serif); letter-spacing: .12em; color: var(--muted) }
-.label { font-size: 13px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .note { font-size: 13px; color: var(--back); text-align: center; min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .note:empty { display: none }
 .done { grid-row: 1 / -1; align-self: center; text-align: center; color: var(--muted) }
@@ -338,7 +337,6 @@ function show(autostart) {
     <div class="chips"><span class="chip pos" title="Chart position; headphones: tracks left to review">${CHART_ICON}${r.position ? "#" + esc(r.position) : "Off"}<span class="rem" title="Left to review">${REMAIN_ICON}<span id="remain">${queue.length}</span></span></span><span class="sp"></span>${own}<span class="chip">${esc(r.chart_name || r.chart)}</span></div>
     <div class="mid"><div class="txt"><div class="title">${esc(r.title)}</div><div class="mix">${esc(r.mix)}</div><div class="artists">${esc(r.artists)}</div></div><div class="wbox"><div class="modebar"><span class="modelbl" id="modelbl" aria-live="polite"></span><span id="lanes"></span></div>${waveHtml(r)}</div></div>
     <div class="foot"><div class="meta"><span><b>BPM</b>${esc(r.bpm || "-")}</span><span><b>KEY</b>${esc(r.camelot || r.key || "-")}</span><span><b>LENGTH</b>${esc(r.length || "-")}</span></div>
-    <div class="label">${esc(r.label)}${r.release_date ? " · " + esc(r.release_date) : ""}${AR.buyUrl(r) ? ` · <a href="${esc(AR.buyUrl(r))}" target="_blank" rel="noopener">Buy on Beatport</a>` : ""}</div>
     <div class="note">${src ? "" : "No preview for this track."}</div></div>`;
   $("card").querySelector(".modebar").append(CLIP);
   fitTitle();
