@@ -265,7 +265,6 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
-  const buyUrl = r => (typeof r.url === "string" && r.url.startsWith("https://www.beatport.com/") ? r.url : null);
 
   // Your own picks as your linked Tower Control PC updates them (Wanted progress, completed, picks made on the PC),
   // within seconds (Bill, 8 Dec 2026). Supabase Realtime says when one of your rows changed; while it isn't connected,
@@ -317,5 +316,5 @@
   // True once a Tower Control PC linked to this account has reported on any of its Wants (ar_reviews.pc_status):
   // that PC fetches Wanted tracks itself, so there's nothing to send from here (Bill, 8 Dec 2026)
   const pcLinked = () => [...st.reviews.values()].some(r => r.pc_status_at || r.pc_status);
-  window.AR = { pcLinked, pcAsk, watchMine, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, buyUrl, SCHEMA };
+  window.AR = { pcLinked, pcAsk, watchMine, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, SCHEMA };
 })();
