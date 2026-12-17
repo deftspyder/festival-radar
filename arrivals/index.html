@@ -127,6 +127,10 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 .acard:hover { border-color: var(--line2); background: #222326 }
 .acard.all { background: #331a2d; border-color: var(--new) } .acard.all:hover { background: #3b1e34 }
 .acard .an { flex: none; min-width: 3ch; font: 600 30px/1 var(--skin-ui, "Segoe UI", system-ui, sans-serif); color: var(--new); font-variant-numeric: tabular-nums }
+.acard .anm small { display: block; font-size: 13px; font-weight: 400; color: var(--muted) }
+.spin { display: inline-block; width: 24px; height: 24px; border: 3px solid var(--new); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: middle }
+.spin.sm { width: 11px; height: 11px; border-width: 2px }
+@keyframes spin { to { transform: rotate(360deg) } }
 .acard .anm { flex: 1; min-width: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere }
 .acard .aph { width: 44px; height: 44px }
 .arow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 4px }
@@ -246,6 +250,10 @@ function when(ts) { if (!ts) return "not read yet"; const h = (Date.now() - new 
 const genres = () => AR.st.charts.filter(c => !c.slug.endsWith("-hype"));
 const hasHype = slug => AR.st.charts.some(c => c.slug === slug + "-hype");
 const followed = () => [...new Set(AR.st.subs.map(base))];
+// A chart just followed: a spinner until Tower Control has read it (Bill, 17 Dec 2026). Hype counts with its genre.
+const unread = b => AR.unread().some(c => base(c) === b);
+const wait = b => AR.unread().some(c => base(c) === b && AR.waiting(c));
+const notYet = () => AR.pcLinked() ? "Not read yet. Your Tower Control PC reads it as soon as it's on." : "Not read yet. It comes in as soon as the chart reader is back on.";
 const counts = q => { const n = {}; for (const r of q) { const b = base(r.chart); n[b] = (n[b] || 0) + 1; } return n; };
 const badge = n => `<span class="badge${n ? "" : " zero"}">${n > 999 ? "999+" : n}</span>`;
 const cart = () => AR.wanted().filter(r => !r.acquired_at);
@@ -286,8 +294,11 @@ function renderHome() {
   if (!followed().length && !AR.wanted().length) return renderEdit(true);
   head("Arrivals<small>BETA</small>", false);
   const q = AR.queue(), n = counts(q);
-  const card = (slug, label, cnt) => `<a class="acard${slug ? "" : " all"}" href="audition.html${slug ? "?chart=" + encodeURIComponent(slug) : ""}" title="Review ${esc(label)}">
-      <span class="an">${cnt}</span><span class="anm">${esc(label)}</span><span class="thumb ph aph">${PHONES}</span></a>`;     // headphones right, like the rows below (Bill, 9 Dec)
+  const card = (slug, label, cnt) => {     // only the Hype add-on still unread: the genre's count stays, with a note
+    const hypeOnly = slug && unread(slug) && !AR.unread().includes(slug), w = slug && wait(slug), u = slug && unread(slug);
+    const note = w ? (hypeOnly ? "Getting the Hype chart's songs…" : "Getting this chart's songs…") : u ? (hypeOnly ? "Hype: " : "") + notYet() : "";
+    return `<a class="acard${slug ? "" : " all"}" href="${slug && u && !hypeOnly ? "#chart=" + encodeURIComponent(slug) : "audition.html" + (slug ? "?chart=" + encodeURIComponent(slug) : "")}" title="Review ${esc(label)}">
+      <span class="an">${w && !hypeOnly ? `<i class="spin" aria-hidden="true"></i>` : cnt}</span><span class="anm">${esc(label)}${note ? `<small>${w && hypeOnly ? `<i class="spin sm" aria-hidden="true"></i> ` : ""}${esc(note)}</small>` : ""}</span><span class="thumb ph aph">${PHONES}</span></a>`; };     // headphones right, like the rows below (Bill, 9 Dec)
   const ups = followed().flatMap(b => [b, b + "-hype"]).map(sl => (AR.st.charts.find(c => c.slug === sl) || {}).updated_at).filter(Boolean).sort();
   const last = ups.length ? new Date(ups[ups.length - 1]) : null;
   const upd = last ? "Updated " + (last.toDateString() === new Date().toDateString() ? "today" : last.toLocaleDateString([], { month: "short", day: "numeric" })) + " at " + last.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
@@ -353,7 +364,7 @@ function renderChart() {
   return `<div class="bar"><div class="seg" role="group" aria-label="Show"><button type="button" data-mode="open" aria-pressed="${mode === "open"}">Not yet rated (${open.length})</button><button type="button" data-mode="all" aria-pressed="${mode === "all"}">All (${all.length})</button></div>
       ${hype ? `<div class="seg" role="group" aria-label="Which chart"><button type="button" data-side="top" aria-pressed="${slug === b}">Top 100</button><button type="button" data-side="hype" aria-pressed="${slug !== b}">Hype</button></div>` : ""}</div>
     <div class="bar"><a class="go sm" href="audition.html?chart=${encodeURIComponent(b)}"${n ? "" : ' aria-disabled="true"'}>${PHONES} REVIEW THIS CHART</a><span class="small muted">${esc(when(c.updated_at))} · <button type="button" class="linkish" data-act="csv" style="min-height:0;padding:0">CSV</button></span></div>`
-    + (shown.length ? `<div class="list">${shown.map(r => trk(r, false)).join("")}</div>` : `<div class="empty">${all.length ? `You've rated every track on this chart. Switch to <b>All</b> to see all ${all.length}.` : "No positions yet. A newly followed chart is read within a day."}</div>`);
+    + (shown.length ? `<div class="list">${shown.map(r => trk(r, false)).join("")}</div>` : `<div class="empty">${all.length ? `You've rated every track on this chart. Switch to <b>All</b> to see all ${all.length}.` : (wait(b) ? `<span class="spin" aria-hidden="true"></span><br>Getting this chart's songs. They show here as soon as they're in, usually within a minute.` : unread(b) ? esc(notYet()) : "No positions yet.")}</div>`);
 }
 function renderAll() {
   head("All charts", true);
@@ -410,11 +421,11 @@ async function act(b) {
     else if (a === "fol") {                     // Following off drops its Hype too
       const s = b.dataset.slug, on = AR.st.subs.includes(s); b.disabled = true;
       if (on && AR.st.subs.includes(s + "-hype")) await AR.follow(s + "-hype", false);
-      await AR.follow(s, !on); render();
+      await AR.follow(s, !on); render(); AR.watchNew(render);
     } else if (a === "hype") {                  // + HYPE is an add-on: it follows the genre too
       const s = b.dataset.slug, on = AR.st.subs.includes(s + "-hype"); b.disabled = true;
       if (!on && !AR.st.subs.includes(s)) await AR.follow(s, true);
-      await AR.follow(s + "-hype", !on); render();
+      await AR.follow(s + "-hype", !on); render(); AR.watchNew(render);
     } else if (a === "send") AR.csv(cart(), "wanted");
     else if (a === "dmenu") { menuOpen = !menuOpen; render(); }
     else if (a === "pcretry") { b.disabled = true; await AR.pcAsk({ retry: true }); toast("Retry sent to your PC."); }
@@ -452,7 +463,7 @@ $("main").addEventListener("change", async e => {
 async function start() {
   let g;
   try { g = await AR.boot(); } catch (e) { g = { gate: "error", msg: e.message }; }
-  if (g.ok) { $("wantBtn").hidden = false; render(); AR.watchMine(render); return; }
+  if (g.ok) { $("wantBtn").hidden = false; render(); AR.watchMine(render); AR.watchNew(render); return; }
   const G = {
     signin: ["Sign in first", `Arrivals uses your Festival Radar account.</p><a class="btn primary" href="../">Sign in on Festival Radar</a><p class="small muted">Then come back to this page.`],
     invite: ["Invite only", `Arrivals is in a small private beta. Ask Bill to turn you on.</p><a href="../">Back to Festival Radar`],

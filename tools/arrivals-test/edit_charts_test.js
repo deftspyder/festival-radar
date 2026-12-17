@@ -22,7 +22,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   await p.click('[data-act=hype][data-slug=tech-house]'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => AR.st.subs.includes('tech-house') && AR.st.subs.includes('tech-house-hype')), '+ HYPE follows the genre and its Hype chart');
   await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.acard');
-  ok((await p.locator('.acard .anm').allInnerTexts()).join('|') === 'All Charts|Tech House + Hype', 'home: one Tech House card, + Hype in its name');
+  ok((await p.$$eval('.acard .anm', els => els.map(e => e.firstChild.textContent))).join('|') === 'All Charts|Tech House + Hype', 'home: one Tech House card, + Hype in its name');
   await p.screenshot({ path: require('os').tmpdir() + '/arrivals-home-hype.png' });
   await p.evaluate(() => { location.hash = '#edit'; }); await p.waitForSelector('[data-act=fol]');
   await p.click('[data-act=fol][data-slug=top-100]'); await p.waitForTimeout(200);

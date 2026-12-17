@@ -32,7 +32,7 @@
     checking: "Checking", filing: "Filing", completed: "Completed", failed: "Failed", review: "Needs you", paused: "Paused",
     cancelled: "Cancelled" };
 
-  const st = { me: null, gate: null, charts: [], subs: [], entries: [], tracks: new Map(), reviews: new Map(), prefs: {}, pc: null };
+  const st = { me: null, gate: null, charts: [], subs: [], subAt: new Map(), entries: [], tracks: new Map(), reviews: new Map(), prefs: {}, pc: null };
 
   async function all(q) {          // a select, paged past PostgREST's 1,000-row cap
     const out = [];
@@ -74,6 +74,7 @@
       sb.from("ar_prefs").select("prefs").maybeSingle(),
     ]);
     st.charts = charts; st.subs = subs.map(s => s.chart);
+    st.subAt = new Map(subs.map(s => [s.chart, Date.parse(s.created_at) || 0]));
     // Maybe was removed (Bill, 7 Dec 2026): an old Maybe counts as not marked, so the track is back in To review
     st.reviews = new Map(reviews.filter(r => r.verdict === "want" || r.verdict === "pass").map(r => [r.track_id, r]));
     st.prefs = (prefs && prefs.data && prefs.data.prefs) || {};
@@ -174,7 +175,7 @@
     if (on) {
       const { error } = await sb.from("ar_subs").insert({ chart: slug });
       if (error) throw new Error(/follow up to/.test(error.message) ? error.message : "Couldn't follow it: " + error.message);
-      st.subs.push(slug);
+      st.subs.push(slug); st.subAt.set(slug, Date.now());
     } else {
       const { error } = await sb.from("ar_subs").delete().eq("chart", slug);
       if (error) throw new Error(error.message);
@@ -182,6 +183,28 @@
     }
     await loadEntries();
   }
+  // A chart just followed has no songs until Tower Control reads it (within about a minute while the PC is on;
+  // Bill, 17 Dec 2026). unread(): followed charts with no positions yet. waiting(): those followed in the last
+  // 15 min, which get a spinner; the page looks for their songs every 5 s and redraws when they arrive.
+  const unread = () => st.subs.filter(c => !st.entries.some(e => e.chart === c));
+  const waiting = slug => unread().includes(slug) && Date.now() - (st.subAt.get(slug) || 0) < 15 * 60000;
+  let newTimer = null;
+  function watchNew(onChange) {
+    clearInterval(newTimer);
+    newTimer = setInterval(async () => {
+      const want = unread().filter(waiting);
+      if (!want.length) { clearInterval(newTimer); newTimer = null; onChange(); return; }
+      try {
+        const got = await all(() => sb.from("ar_entries").select("*").in("chart", want));
+        if (!got.length) return;
+        const [charts] = await Promise.all([all(() => sb.from("ar_charts").select("*").order("sort")), loadTracks(got.map(e => e.track_id))]);
+        st.charts = charts;
+        st.entries = st.entries.filter(e => !want.includes(e.chart)).concat(got);
+        onChange();
+      } catch (e) {}
+    }, 5000);
+  }
+
   async function setPrefs(patch) {
     const next = Object.assign({}, st.prefs);
     Object.entries(patch).forEach(([k, v]) => { if (PREF_KEYS.has(k)) next[k] = v; });
@@ -316,5 +339,5 @@
   // True once a Tower Control PC linked to this account has reported on any of its Wants (ar_reviews.pc_status):
   // that PC fetches Wanted tracks itself, so there's nothing to send from here (Bill, 8 Dec 2026)
   const pcLinked = () => [...st.reviews.values()].some(r => r.pc_status_at || r.pc_status);
-  window.AR = { pcLinked, pcAsk, watchMine, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, SCHEMA };
+  window.AR = { pcLinked, pcAsk, watchMine, watchNew, unread, waiting, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, SCHEMA };
 })();
