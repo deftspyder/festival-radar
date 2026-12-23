@@ -5,7 +5,7 @@
 (function (root) {
   const STYLES = { glide: ["smooth", "center", null], cruise: ["overlap", "center", "lp_lp"], climb: ["overlap", "end", "lp_hp"], formation: ["overlap", "band3", null],
     descent: ["fifo", "center", "hp_hp"], handoff: ["center", null, null], merge: ["ficut", "end", "hp_half"], direct: ["hard", null, null], layer: ["overlap", "end", null] };
-  const EXIT_FX = ["echo", "reverb", "brake", "loop_roll"], DURING_FX = ["flanger", "filter_sweep"], LP_OPEN = 18000, HP_OPEN = 30;
+  const EXIT_FX = ["echo", "reverb", "brake", "loop_roll"], DURING_FX = ["flanger", "filter_sweep"], EXIT_FLOOR = 0.55, EXIT_HZ = 1000, LP_OPEN = 18000, HP_OPEN = 30;
   const r4 = (x) => Math.round(x * 1e4) / 1e4;
   const cum = (k, t) => k * t.a_beat_s + (t.b_beat_s - t.a_beat_s) * k * (k - 1) / (2 * t.overlap_beats);
   // seconds from the moment B comes in to mix beat m, and back
@@ -36,33 +36,35 @@
     t.overlap_beats = n;
     t.overlap_s = r4(cum(n, t));
     const h = cut ? n : Math.round(n * swap), last = (t.a_beat_s + (n - 1) * t.b_beat_s) / n, one = beatAt(t, last);
-    const back = (k) => beatAt(t, t.overlap_s - k * last), exit = fx.filter((f) => EXIT_FX.includes(f)), lanes = [], events = [];
+    const exit = fx.filter((f) => EXIT_FX.includes(f)), lanes = [], events = [], floor = exit.length ? EXIT_FLOOR : 0;
+    const out = vol === "center" ? h : n, outS = out === n ? t.overlap_s : timeAt(t, out), outBeat = out === n ? last : outS - timeAt(t, out - 1);
+    const back = (k) => beatAt(t, outS - k * outBeat), fade = (x0, x1) => [[x0, 1], [x1, floor], ...(floor ? [[x1, 0]] : [])];
     const lane = (deck, control, points, interp = "linear") => lanes.push({ deck, control, interp, points: points.map(([at, v]) => ({ at: r4(at), v: r4(v) })) });
     const both = (a, b, interp) => { lane("a", "volume", a, interp); lane("b", "volume", b, interp); };
     if (cut) both([[0, 1], [n, 1], [n, 0]], [[0, 0], [n, 0], [n, 1]]);
-    else if (vol === "smooth") both([[0, 1], [n, 0]], [[0, 0], [n, 1]], "equal_power");
-    else if (vol === "fifo") both([[0, 1], [n, 0]], [[0, 0], [n, 1]]);
+    else if (vol === "smooth") both(fade(0, n), [[0, 0], [n, 1]], "equal_power");
+    else if (vol === "fifo") both(fade(0, n), [[0, 0], [n, 1]]);
     else if (vol === "center") both([[0, 1], [h, 1], [h, 0]], [[0, 0], [h, 0], [h, 1]]);
     else if (vol) both([[0, 1], [n, 1], [n, 0]], [[0, 0], [vol === "ficut" ? h : Math.min(n, one), 1]]);
-    else both([[0, 1], [h, 1], [n, exit.length ? 0.55 : 0], ...(exit.length ? [[n, 0]] : [])], [[0, 0], [h, 1]]);
+    else both([[0, 1], ...fade(h, n)], [[0, 0], [h, 1]]);
     if (!cut) {
       if (eq === "band3") {
         const t1 = beatAt(t, t.overlap_s / 3), t2 = beatAt(t, 2 * t.overlap_s / 3), t3 = beatAt(t, 2 * t.overlap_s / 3 + last);
-        for (const [c, x0, x1] of [["eq_high", 0, t1], ["eq_mid", t1, t2], ["eq_low", t2, t3]]) { lane("a", c, [[x0, 1], [x1, 0]]); lane("b", c, [[x0, 0], [x1, 1]]); }
+        for (const [c, x0, x1] of [["eq_high", 0, t1], ["eq_mid", t1, t2], ["eq_low", t2, t3]]) { lane("a", c, [[x0, 1], [x1, c === "eq_low" ? 0 : floor]]); lane("b", c, [[x0, 0], [x1, 1]]); }
       } else if ((eq || !vol) && was.both_bass) { lane("a", "eq_low", [[h, 1], [h + 1, 0]]); lane("b", "eq_low", [[h, 0], [h + 1, 1]]); }
       if (flt === "lp_lp" || flt === "lp_hp") lane("b", "filter_lp", [[0, 250], [h, LP_OPEN]], "exp");
       if (flt === "hp_hp") lane("b", "filter_hp", [[0, 1200], [h, 20]], "exp");
-      if (flt === "lp_lp") lane("a", "filter_lp", [[h, LP_OPEN], [n, 250]], "exp");
-      if (flt === "lp_hp" || flt === "hp_hp") lane("a", "filter_hp", [[h, HP_OPEN], [n, 2000]], "exp");
+      if (flt === "lp_lp") lane("a", "filter_lp", [[h, LP_OPEN], [n, floor ? EXIT_HZ : 250]], "exp");
+      if (flt === "lp_hp" || flt === "hp_hp") lane("a", "filter_hp", [[h, HP_OPEN], [n, floor && flt === "hp_hp" ? EXIT_HZ : 2000]], "exp");
       if (flt === "hp_half") lane("a", "filter_hp", [[h, HP_OPEN], [n, 400]], "exp");
     }
     if (fx.includes("flanger")) lane("a", "fx_flanger", [[0, 0], [h, 1]]);
-    if (fx.includes("filter_sweep")) lane("a", "fx_filter_sweep", [[cut ? 0 : h, HP_OPEN], [n, 2000]], "exp");
+    if (fx.includes("filter_sweep")) lane("a", "fx_filter_sweep", [[cut || out !== n ? 0 : h, HP_OPEN], [out, 2000]], "exp");
     const event = (name, at, len, params) => { if (exit.includes(name)) events.push({ deck: "a", fx: name, at: r4(at), len: len === null ? null : r4(len), params }); };
-    event("brake", back(2), n - back(2), {});
-    event("loop_roll", back(4), n - back(4), { slices: [2, 4, 8] });
-    event("echo", n, null, { delay_beats: 1, feedback: 0.65, repeats: 10 });
-    event("reverb", n, null, { rt60_s: 4, in_beats: 2 });
+    event("brake", back(2), out - back(2), {});
+    event("loop_roll", back(4), out - back(4), { slices: [2, 4, 8] });
+    event("echo", out, null, { delay_beats: 1, feedback: 0.65, repeats: 10 });
+    event("reverb", out, null, { rt60_s: 4, in_beats: 2 });
     const d2 = t.b_beat_s, b = md.b;
     b.start_s = r4(b.entry_s - (cut ? n * d2 : 0));
     b.end_s = r4(b.start_s + n * d2);

@@ -7,6 +7,14 @@ class TcPlayer {
     const [module] = await Promise.all([WebAssembly.compile(bytes), ctx.audioWorklet.addModule(base + "worklet.js")]);
     return new TcPlayer(ctx, module);
   }
+  // The page's sound. Never faster than 48 kHz: a sound card set to 96 or 192 kHz would make the player do 2 to 16 times
+  // the work for nothing (songs hold no more than 48 kHz here), which crackles. The browser converts on the way out.
+  static context() {
+    const C = window.AudioContext || window.webkitAudioContext, c = C ? new C() : null;
+    if (!c || c.sampleRate <= 48000) return c;
+    c.close();
+    return new C({ sampleRate: 48000 });
+  }
   constructor(ctx, module) {
     this.node = new AudioWorkletNode(ctx, "tc-engine", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module } });
     this.time = this.beat = 0;
@@ -40,18 +48,28 @@ class TcPlayer {
   }
   // from: when a deck holds only part of its song, the second of the song its first sample is ([A, B], default the start).
   async mix(definition, from = [0, 0]) {
+    this.info = await this.ask("mix", [this.text(definition, from)]);
+    // One mix on its own never goes over full scale, also when a quiet B was turned up to match A. No limiter.
+    await this.gain(null);
+    return this.info;
+  }
+  // Another mix of the same two songs, without stopping: the old one plays on until the new one is ready and then takes
+  // over from the same beat. Resolves to its info once it is heard, or to null when a newer one took its place.
+  async change(definition, from = [0, 0]) {
+    const info = await this.ask("change", [this.text(definition, from)]);
+    if (info) this.info = info;
+    return info;
+  }
+  text(definition, from) {
     const d = JSON.parse(JSON.stringify(definition));
     d.a.loop.start_s -= from[0];
     d.b.start_s -= from[1];
-    const s = JSON.stringify(d).replace(/[\u0080-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-    this.info = await this.ask("mix", [s]);
-    // One mix on its own never goes over full scale, also when a quiet B was turned up to match A. No limiter.
-    await this.gain(1 / (1 + Math.max(1, this.info.b_trim)));
-    return this.info;
+    return JSON.stringify(d).replace(/[\u0080-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
   }
   play() { return this.ask("play", [true]); }
   pause() { return this.ask("play", [false]); }
   seek(seconds) { return this.ask("seek", [seconds]); }
+  // null: as loud as keeps the mix under full scale, worked out for each mix
   gain(g) { return this.ask("gain", [g]); }
   close() { this.node.disconnect(); this.node.port.postMessage({ op: "close" }); }
 }
