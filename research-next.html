@@ -214,6 +214,7 @@ body.one.has-next .o { height: calc(100vh - 44px); height: calc(100dvh - 44px) }
 .o-way[aria-pressed="true"] { border-color: var(--acc); background: var(--acb) }
 .o-way > span:not(.map) { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; line-height: 1.15; letter-spacing: -.02em }
 .o-way .wn { font-weight: 600 } .o-way .wh { color: var(--muted) }
+.o-way > span:not(.map) { font: 500 13px/1.1 var(--display); letter-spacing: 0 } .o-way > .wn { font-size: 15px; font-weight: 600 } .o-way:not(.mapped):has(.rt) { padding-left: 20px }
 .o-way:not(.mapped) { gap: 3px }
 .map { display: block; width: 100% } .map svg { display: block; overflow: visible } .map line { stroke: #fff; stroke-width: 1.5 }
 .trk { display: flex; gap: 1px; height: 9px; border-radius: 2px; overflow: hidden } .trk i { display: block; opacity: .32 } .trk .hl { opacity: 1; outline: 1.5px solid #fff; outline-offset: -1.5px }
@@ -410,7 +411,7 @@ async function loadAll() {
   ]);
   SONGS = {}; songs.forEach(s => SONGS[s.id] = s);
   PLS = pls;
-  OPTS = {}; opts.forEach(o => OPTS[o.id] = o);
+  OPTS = {}; opts.forEach(o => OPTS[o.id] = nowNamed(o));
   LAST_OPT = opts.reduce((m, o) => o.updated_at > m ? o.updated_at : m, "");
   await loadRatings();
 }
@@ -429,7 +430,7 @@ async function refresh() {
     await loadMeta();
     if (LAST_OPT) {
       const ch = await all(() => sb.from("tc_options").select("*").gt("updated_at", LAST_OPT).order("updated_at"));
-      ch.forEach(o => { OPTS[o.id] = o; if (o.updated_at > LAST_OPT) LAST_OPT = o.updated_at; });
+      ch.forEach(o => { OPTS[o.id] = nowNamed(o); if (o.updated_at > LAST_OPT) LAST_OPT = o.updated_at; });
     }
     if (!refresh.n || ++refresh.n % 6 === 0) {        // every few minutes: drop the ones the PC removed
       const ids = new Set((await all(() => sb.from("tc_options").select("id"))).map(x => x.id));
@@ -504,7 +505,7 @@ function pairings() {
 }
 const codeQuery = q => { const m = q.trim().toUpperCase().match(/^([A-Z?]{2})2([A-Z?]{2})(?:-(\d+)(?:V(\d+))?)?$/); return m ? { pair: m[1] + "2" + m[2], opt: m[3] ? +m[3] : null, v: m[4] ? +m[4] : null } : null; };
 const FILTERS = () => ADMIN
-  ? [["rate", "To rate", p => p.todo > 0 || p.ready > 0], ["refine", "Review", p => p.n4 > 0], ["arrange", "In Arrange", p => p.n5 > 0], ["fixing", "Being fixed", p => p.fixing > 0], ["all", "All", () => true]]
+  ? [["rate", "To rate", p => p.todo > 0 || p.ready > 0], ["refine", "Review", p => p.n4 > 0], ["arrange", "In Arrange", p => p.n5 > 0], ["fixing", "In progress", p => p.fixing > 0], ["all", "All", () => true]]
   : [["rate", "To rate", p => p.todo > 0], ["mine", "Rated by you", p => p.mine > 0], ["arrange", "In Arrange", p => p.n5 > 0], ["all", "All", () => true]];
 function pairShown(p, ps, q) {
   if (ps && !(ps.has(p.a) && ps.has(p.b))) return false;
@@ -562,7 +563,7 @@ function render() {
   $("fSeg").querySelectorAll("[data-f]").forEach(b => b.onclick = () => { ui.f = b.dataset.f; lsSet("tcr-f", ui.f); ui.shown = 60; render(); });
   const shown = allP.filter(p => pairShown(p, ps, q));
   $("pairList").innerHTML = shown.slice(0, ui.shown).map(p => {
-    const bd = p.ready ? ["LISTEN AGAIN", "#ff4fae"] : p.cmp ? ["COMPARE", "#29e6f5"] : p.reprop ? ["RE-PROPOSAL", "#29e6f5"] : p.todo === p.opts.length ? ["NEW", "#f0c72e"] : p.todo ? null : p.fixing ? ["FIXING", "#ffb547"] : ["DONE", "#4bd98b"];
+    const bd = p.ready ? ["LISTEN AGAIN", "#ff4fae"] : p.cmp ? ["COMPARE", "#29e6f5"] : p.reprop ? ["RE-PROPOSAL", "#29e6f5"] : p.todo === p.opts.length ? ["NEW", "#f0c72e"] : p.todo ? null : p.fixing ? ["IN PROGRESS", "#ffb547"] : ["DONE", "#4bd98b"];
     const sub = `${p.opts.length} way${p.opts.length > 1 ? "s" : ""} · best ${Math.round(p.best)}${p.n5 ? ` · ${p.n5} in Arrange` : ""}${p.n4 ? ` · ${p.n4} in Review` : ""}${!ADMIN && p.mine ? ` · you rated ${p.mine}` : ""}`;
     return `<button type="button" class="pair" aria-pressed="${ui.pair === p.key}" data-pair="${esc(p.key)}"><b>${esc(shortT(song(p.a)))} → ${esc(shortT(song(p.b)))}</b>${bd ? `<span class="bd" style="background:${bd[1]}">${bd[0]}</span>` : "<span></span>"}<span class="sub">${sub}</span><span class="pcode">${esc(p.key)}</span></button>`;
   }).join("") + (shown.length > ui.shown ? `<button type="button" class="btn more" id="moreBtn">Show more (${shown.length - ui.shown} left)</button>` : "")
@@ -839,7 +840,7 @@ function watch(id) {
 function showResult(r, res) {
   const o = OPTS[r.option_id];
   if (!res.findings || !res.findings.length) { toast((o ? o.opt_code + ": " : "") + res.message, 8000); return; }
-  const kindTxt = { glitch: "Glitch · fixing", retry: "Fixable · retrying", real: "Real · lowered" };
+  const kindTxt = { glitch: "Glitch · remaking it", retry: "Trying another way", real: "Real · lowered" };
   sheet(`<div class="h">What TCM found</div><div class="pairnm">${esc(o ? o.opt_code + " · " + shortT(song(o.a)) + " → " + shortT(song(o.b)) : r.option_id)}</div>
     ${res.findings.map(f => `<div class="small"><span class="vtag">${esc(kindTxt[f.kind] || f.kind)}</span><b>${esc(f.label)}.</b> ${esc(f.text)}</div>`).join("")}
     <div class="small" style="border-top:1px solid var(--line);padding-top:8px">${esc(res.message || "")}</div>
@@ -1157,9 +1158,9 @@ function ways(p) {
 }
 const KIND = { section: "Section", end: "End to start", layer: "Vocal over" };
 function wayName(o, first) {
-  const v = o.data.variant;
-  if (v && v.mix && MIXN[v.mix]) return [MIXN[v.mix], `v${v.n}${v.what && v.what !== MIXN[v.mix] ? " · " + v.what.replace(MIXN[v.mix] + ", ", "") : ""}`];
-  if (v) return [`v${v.n} · ${v.by === "you" ? "your idea" : "TCM's try"}`, v.what || ""];
+  const v = o.data.variant, what = v && (v.what || "").replace(/(, |^)(\d+)-bar overlap/, (m, a, n) => (a && " · ") + n + " bars");
+  if (v && v.mix && MIXN[v.mix]) return [MIXN[v.mix], `v${v.n}${what && what !== MIXN[v.mix] ? " · " + what.replace(MIXN[v.mix] + " · ", "") : ""}`];
+  if (v) return [`v${v.n} · ${v.by === "you" ? "your idea" : "TCM's try"}`, what];
   // where it mixes, by the two songs' sections (the styles say how); underneath, only what adds to that
   const sa = o.data.sa || {}, sbx = o.data.sb || {}, tags = [];
   if (first) tags.push("★ Best");
@@ -1497,7 +1498,7 @@ function oPrompt() {
   const el = $("oPrompt"), o = OPTS[ui.sel];
   $("oRates").querySelectorAll("[data-or]").forEach(b => b.setAttribute("aria-pressed", String(!!(ui.pend && ui.pend.r === +b.dataset.or))));
   if (!o) { el.textContent = ""; return; }
-  const W = OP ? ways(OP) : [], nm = liveOK(o) ? MIXN[STYLE_SPEC[ui.style] ? ui.style : "tower"] : wayName(o, W[0] === o && !o.data.variant)[0];
+  const W = OP ? ways(OP) : [], nm = liveOK(o) ? styleName(STYLE_SPEC[ui.style] && ui.style !== "tower" ? ui.style : ownStyle(o)) : wayName(o, W[0] === o && !o.data.variant)[0];
   if (ui.pend) {
     const left = Math.max(1, Math.ceil((ui.pend.wait - (Date.now() - ui.pend.t0)) / 1000)), R = RATE[ui.pend.r - 1];
     // the highlighted rating says what you picked (tap it again to take it back); this line is just the countdown
@@ -1989,8 +1990,14 @@ if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, geom, mixOf,
 // the styles strip: with live mixing every style plays at once; without it, styles are asked of your PC
 // a style drawn as its own curves: A on the top half, B on the bottom half, up = more (the same recipes as mixOf)
 // keep: one of the two parts has no bass, so this mix has no bass to swap and both keep theirs (recipe.both_bass)
+// the first type is how TCM mixed the pair: a bass swap, a vocal over (which turns into a bass swap once an effect is on) or a quick cut
+function ownStyle(o) {
+  const r = tcOK(o) ? o.data.live.def.recipe : { mix: o.data.kind === "layer" ? "layer" : null, style: (o.data.pv || {}).style };
+  return r.mix === "layer" && !(tcOK(o) && tcFx(o).length) ? "layer" : r.style === "cut" && !r.mix ? "cut" : "tower";
+}
+const styleName = s => s === "cut" ? "Quick cut" : MIXN[s];
 function styleIcon(s, keep) {
-  const [vol, eq, flt] = STYLE_SPEC[s] || [null, null, null], P = PALS[SET.pal];
+  const [vol, eq, flt] = (s === "layer" ? ["overlap", "end", null] : STYLE_SPEC[s === "cut" ? "direct" : s]) || [null, null, null], P = PALS[SET.pal];
   const cl = v => Math.max(0, Math.min(1, v)), lin = (t, a, b) => cl((t - a) / Math.max(.001, b - a));
   const half = eq === "end" ? .82 : .5, bt = .05, cut = vol === "hard";
   let gA, gB;
@@ -2029,8 +2036,8 @@ function renderStyles(o) {
     el.classList.remove("codes"); el.classList.add("icons"); el.classList.toggle("nofx", !tcOK(o));
     const fxOn = tcOK(o) ? tcFx(o) : [];
     // nine styles in a fixed 3 by 3 block, each drawn as its own curves; the six effects in one row under them
-    el.innerHTML = STYLES.map((s, i) => { const r = ratedIn(s), ti = tried.indexOf(o.id + "|" + s);
-      return `<button type="button" data-style="${s}" style="grid-column:${i % 3 + 1};grid-row:${Math.floor(i / 3) + 1}" aria-pressed="${s === cur}" aria-label="${esc(MIXN[s])}" class="${s === cur ? "on" : ""}" title="${esc(MIXN[s] + ": " + STYLE_HINT[s])}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(s, tcOK(o) && !o.data.live.def.recipe.both_bass)}<span>${esc(MIXN[s].replace(" blend", "").replace(", cut out", ", cut"))}</span>${ti >= 0 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("")
+    el.innerHTML = STYLES.map((s, i) => { const r = ratedIn(s), ti = tried.indexOf(o.id + "|" + s), look = s === "tower" ? ownStyle(o) : s;
+      return `<button type="button" data-style="${s}" style="grid-column:${i % 3 + 1};grid-row:${Math.floor(i / 3) + 1}" aria-pressed="${s === cur}" aria-label="${esc(styleName(look))}" class="${s === cur ? "on" : ""}" title="${esc(styleName(look) + (STYLE_HINT[look] ? ": " + STYLE_HINT[look] : ""))}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(look, tcOK(o) && !o.data.live.def.recipe.both_bass)}<span>${esc(styleName(look).replace(" blend", "").replace(", cut out", ", cut"))}</span>${ti >= 0 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("")
       + (!tcOK(o) ? "" : `<div class="o-fx">` + (cur === "direct" ? [] : FX_BTN).map(([c, name, d]) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><span>${c}</span></button>`).join("") + "</div>");
     el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oStyle(b.dataset.style, true); });
     el.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; const f = b.dataset.fx;
@@ -2172,6 +2179,15 @@ SET.pal = PALS[lsGet("tcr-pal")] ? lsGet("tcr-pal") : "synth";
 // the styles by what they are on a mixer (19 Nov 2026: plain names replaced Tower, Glide, Cruise and the rest)
 const MIXN = { tower: "Bass swap", layer: "Vocal over", glide: "Crossfade", cruise: "Low-pass blend", climb: "Filter build", formation: "3-band blend",
   descent: "High-pass blend", handoff: "Hard swap", merge: "Fade in, cut out", direct: "Drop swap" };
+// re-proposals saved before those names say Glide, Cruise and the rest: shown by today's names
+function nowNamed(o) {
+  const d = o.data || {}, v = d.variant, now = s => s && s.replace(/^(\w+)(?=,|$)|(?:You suggested: |Rated on the phone in )(\w+)(?=\.)/, (m, a, b) => {
+    const w = a || b, k = w.toLowerCase(), t = k !== "tower" && k !== "layer" && MIXN[k];
+    return t ? m.slice(0, -w.length) + (/^[a-z]/.test(w) ? t.toLowerCase() : t) : m;
+  });
+  if (v) { const was = v.what; v.what = now(v.what); v.why = now(v.why); if (was && d.name) d.name = d.name.replace(was, v.what); }
+  return o;
+}
 function mixOf(o, gm) {
   if (o.def) return defCurves(o, gm);
   const pv = o.data.pv || {}, fx = pv.fx || [], ex = fx.some(f => EXIT_FX.includes(f)), vol = pv.vol, eq = pv.eq, flt = pv.flt;
