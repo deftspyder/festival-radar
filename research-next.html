@@ -410,7 +410,7 @@ async function loadAll() {
   ]);
   SONGS = {}; songs.forEach(s => SONGS[s.id] = s);
   PLS = pls;
-  OPTS = {}; opts.forEach(o => OPTS[o.id] = o);
+  OPTS = {}; opts.forEach(o => OPTS[o.id] = nowNamed(o));
   LAST_OPT = opts.reduce((m, o) => o.updated_at > m ? o.updated_at : m, "");
   await loadRatings();
 }
@@ -429,7 +429,7 @@ async function refresh() {
     await loadMeta();
     if (LAST_OPT) {
       const ch = await all(() => sb.from("tc_options").select("*").gt("updated_at", LAST_OPT).order("updated_at"));
-      ch.forEach(o => { OPTS[o.id] = o; if (o.updated_at > LAST_OPT) LAST_OPT = o.updated_at; });
+      ch.forEach(o => { OPTS[o.id] = nowNamed(o); if (o.updated_at > LAST_OPT) LAST_OPT = o.updated_at; });
     }
     if (!refresh.n || ++refresh.n % 6 === 0) {        // every few minutes: drop the ones the PC removed
       const ids = new Set((await all(() => sb.from("tc_options").select("id"))).map(x => x.id));
@@ -504,7 +504,7 @@ function pairings() {
 }
 const codeQuery = q => { const m = q.trim().toUpperCase().match(/^([A-Z?]{2})2([A-Z?]{2})(?:-(\d+)(?:V(\d+))?)?$/); return m ? { pair: m[1] + "2" + m[2], opt: m[3] ? +m[3] : null, v: m[4] ? +m[4] : null } : null; };
 const FILTERS = () => ADMIN
-  ? [["rate", "To rate", p => p.todo > 0 || p.ready > 0], ["refine", "Review", p => p.n4 > 0], ["arrange", "In Arrange", p => p.n5 > 0], ["fixing", "Being fixed", p => p.fixing > 0], ["all", "All", () => true]]
+  ? [["rate", "To rate", p => p.todo > 0 || p.ready > 0], ["refine", "Review", p => p.n4 > 0], ["arrange", "In Arrange", p => p.n5 > 0], ["fixing", "In progress", p => p.fixing > 0], ["all", "All", () => true]]
   : [["rate", "To rate", p => p.todo > 0], ["mine", "Rated by you", p => p.mine > 0], ["arrange", "In Arrange", p => p.n5 > 0], ["all", "All", () => true]];
 function pairShown(p, ps, q) {
   if (ps && !(ps.has(p.a) && ps.has(p.b))) return false;
@@ -562,7 +562,7 @@ function render() {
   $("fSeg").querySelectorAll("[data-f]").forEach(b => b.onclick = () => { ui.f = b.dataset.f; lsSet("tcr-f", ui.f); ui.shown = 60; render(); });
   const shown = allP.filter(p => pairShown(p, ps, q));
   $("pairList").innerHTML = shown.slice(0, ui.shown).map(p => {
-    const bd = p.ready ? ["LISTEN AGAIN", "#ff4fae"] : p.cmp ? ["COMPARE", "#29e6f5"] : p.reprop ? ["RE-PROPOSAL", "#29e6f5"] : p.todo === p.opts.length ? ["NEW", "#f0c72e"] : p.todo ? null : p.fixing ? ["FIXING", "#ffb547"] : ["DONE", "#4bd98b"];
+    const bd = p.ready ? ["LISTEN AGAIN", "#ff4fae"] : p.cmp ? ["COMPARE", "#29e6f5"] : p.reprop ? ["RE-PROPOSAL", "#29e6f5"] : p.todo === p.opts.length ? ["NEW", "#f0c72e"] : p.todo ? null : p.fixing ? ["IN PROGRESS", "#ffb547"] : ["DONE", "#4bd98b"];
     const sub = `${p.opts.length} way${p.opts.length > 1 ? "s" : ""} · best ${Math.round(p.best)}${p.n5 ? ` · ${p.n5} in Arrange` : ""}${p.n4 ? ` · ${p.n4} in Review` : ""}${!ADMIN && p.mine ? ` · you rated ${p.mine}` : ""}`;
     return `<button type="button" class="pair" aria-pressed="${ui.pair === p.key}" data-pair="${esc(p.key)}"><b>${esc(shortT(song(p.a)))} → ${esc(shortT(song(p.b)))}</b>${bd ? `<span class="bd" style="background:${bd[1]}">${bd[0]}</span>` : "<span></span>"}<span class="sub">${sub}</span><span class="pcode">${esc(p.key)}</span></button>`;
   }).join("") + (shown.length > ui.shown ? `<button type="button" class="btn more" id="moreBtn">Show more (${shown.length - ui.shown} left)</button>` : "")
@@ -839,7 +839,7 @@ function watch(id) {
 function showResult(r, res) {
   const o = OPTS[r.option_id];
   if (!res.findings || !res.findings.length) { toast((o ? o.opt_code + ": " : "") + res.message, 8000); return; }
-  const kindTxt = { glitch: "Glitch · fixing", retry: "Fixable · retrying", real: "Real · lowered" };
+  const kindTxt = { glitch: "Glitch · remaking it", retry: "Trying another way", real: "Real · lowered" };
   sheet(`<div class="h">What TCM found</div><div class="pairnm">${esc(o ? o.opt_code + " · " + shortT(song(o.a)) + " → " + shortT(song(o.b)) : r.option_id)}</div>
     ${res.findings.map(f => `<div class="small"><span class="vtag">${esc(kindTxt[f.kind] || f.kind)}</span><b>${esc(f.label)}.</b> ${esc(f.text)}</div>`).join("")}
     <div class="small" style="border-top:1px solid var(--line);padding-top:8px">${esc(res.message || "")}</div>
@@ -2140,6 +2140,15 @@ SET.pal = PALS[lsGet("tcr-pal")] ? lsGet("tcr-pal") : "synth";
 // the styles by what they are on a mixer (19 Nov 2026: plain names replaced Tower, Glide, Cruise and the rest)
 const MIXN = { tower: "Bass swap", layer: "Vocal over", glide: "Crossfade", cruise: "Low-pass blend", climb: "Filter build", formation: "3-band blend",
   descent: "High-pass blend", handoff: "Hard swap", merge: "Fade in, cut out", direct: "Drop swap" };
+// re-proposals saved before those names say Glide, Cruise and the rest: shown by today's names
+function nowNamed(o) {
+  const d = o.data || {}, v = d.variant, now = s => s && s.replace(/^(\w+)(?=,|$)|(?:You suggested: |Rated on the phone in )(\w+)(?=\.)/, (m, a, b) => {
+    const w = a || b, k = w.toLowerCase(), t = k !== "tower" && k !== "layer" && MIXN[k];
+    return t ? m.slice(0, -w.length) + (/^[a-z]/.test(w) ? t.toLowerCase() : t) : m;
+  });
+  if (v) { const was = v.what; v.what = now(v.what); v.why = now(v.why); if (was && d.name) d.name = d.name.replace(was, v.what); }
+  return o;
+}
 function mixOf(o, gm) {
   if (o.def) return defCurves(o, gm);
   const pv = o.data.pv || {}, fx = pv.fx || [], ex = fx.some(f => EXIT_FX.includes(f)), vol = pv.vol, eq = pv.eq, flt = pv.flt;
