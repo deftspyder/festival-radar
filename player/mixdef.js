@@ -63,7 +63,7 @@
     const event = (name, at, len, params) => { if (exit.includes(name)) events.push({ deck: "a", fx: name, at: r4(at), len: len === null ? null : r4(len), params }); };
     event("brake", back(2), out - back(2), {});
     event("loop_roll", back(4), out - back(4), { slices: [2, 4, 8] });
-    event("echo", out, null, { delay_beats: 1, feedback: 0.65, repeats: 10 });
+    event("echo", out, null, { delay_beats: 1, feedback: 0.75, repeats: 10 });
     event("reverb", out, null, { rt60_s: 4, in_beats: 2 });
     const d2 = t.b_beat_s, b = md.b;
     b.start_s = r4(b.entry_s - (cut ? n * d2 : 0));
