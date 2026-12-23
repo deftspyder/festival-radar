@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Research phone approval migration, its tests and its rollback on a throwaway local PostgreSQL database.
+# Runs the Research migrations (phone approval, song parts), their tests and their rollbacks on a throwaway local PostgreSQL database.
 # Never touches the live Supabase project. Needs psql and a local server you can create databases on.
 #   supabase/tests/run_research_tests.sh            (uses PGHOST/PGUSER etc. if set)
 set -euo pipefail
@@ -28,4 +28,18 @@ echo "  ok  the rollback run a second time is harmless"
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/20261210210918_research_approval.sql"
 echo "  ok  the migration applies again after the rollback"
 run "$here/research_approval_reapply_test.sql"
-echo "All Research phone approval database tests passed."
+# parts of songs for the live player
+psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/stub_storage.sql"
+parts() { psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../$1"; }
+parts migrations/20261223054858_research_song_parts.sql
+run "$here/research_song_parts_test.sql"
+rolled() { psql -X -q -t -o /dev/null -v ON_ERROR_STOP=1 -v state="$1" -d "$db" -f "$here/research_song_parts_rollback_test.sql" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'; }
+parts rollbacks/rollback_research_song_parts.sql
+rolled kept
+psql -X -q -v ON_ERROR_STOP=1 -d "$db" -c "delete from storage.objects where bucket_id = 'tc-parts'"
+parts rollbacks/rollback_research_song_parts.sql
+rolled gone
+parts migrations/20261223054858_research_song_parts.sql
+run "$here/research_song_parts_test.sql"
+echo "  ok  the song parts migration applies again after the rollback"
+echo "All Research database tests passed."

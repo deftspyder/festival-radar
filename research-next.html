@@ -294,7 +294,9 @@ body.one.has-next .o { height: calc(100vh - 48px); height: calc(100dvh - 48px) }
 /* short phones: the screen may scroll a little rather than cut the rating buttons off */
 @media (max-height: 740px) { body.one .o, body.one.has-next .o { height: auto; min-height: calc(100vh - 48px); min-height: calc(100dvh - 48px); overflow: visible } .o-try.icons button { height: 48px } .o-try.icons button svg { height: 26px; width: auto } }
 .o-try.icons .rd { position: absolute; left: 3px; top: 3px; margin: 0; width: 8px; height: 8px; box-shadow: 0 0 0 1.5px #0E0F13 }
-.o-try.icons button.fx { color: #D3D1DC; opacity: .45; padding-top: 5px }
+.o-try.icons button.fx { color: #D3D1DC; padding-top: 5px }
+.o-try.icons button.fx.on { color: #F4F4F8 }
+.o-try.icons.nofx { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 .o-next .dv { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 4px; background: none; border: none; color: #9A9AA6; font: 700 11px system-ui; letter-spacing: .14em }
 .o-next .dv::before, .o-next .dv::after { content: ""; flex: 1; height: 1px; background: #3A3B46 }
 .o-next .dv b { font: 700 12px var(--mono); letter-spacing: 0; color: #D3D1DC; min-width: 16px; text-align: right }
@@ -370,6 +372,8 @@ body.one.has-next .o { height: calc(100vh - 48px); height: calc(100dvh - 48px) }
 <div id="sheetRoot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="player/mixdef.js"></script>
+<script src="player/player.js"></script>
 <script>
 (() => {
 "use strict";
@@ -484,7 +488,7 @@ const fam = o => o.data.fam || o.id;
 const vn = o => o.data.vn || 1;
 const fixingNow = o => !!o.data.fixing_now;
 const hasStems = o => !!(o.data.stems && o.data.stems.a && o.data.pv && o.data.pv.st);
-const hasPv = o => !!o.preview_path || hasStems(o);
+const hasPv = o => !!o.preview_path || hasStems(o) || tcOK(o);
 const rankKey = o => { const r = rating(o.id); return r == null ? 2.5 : r >= 3 ? r : r - 10; };
 function canCompare(o) {
   const v = o.data.variant;
@@ -758,7 +762,7 @@ const isLocal = id => { const p = myLatest(id); return !!(p && p.local); };
 async function send(row) {
   if (!ME) return null;
   row = Object.assign({}, row);
-  if (row.kind === "rate" && !row.mix_fp) { const o = OPTS[row.option_id], fp = HEARD[row.option_id] || (o && o.data && o.data.fp); if (fp) row.mix_fp = fp; }   // the version you heard
+  if (row.kind === "rate" && !row.mix_fp) { const o = OPTS[row.option_id], fp = HEARD[row.option_id] || (o && o.data && fpOf(o)); if (fp) row.mix_fp = fp; }   // the version you heard
   const e = { cid: newId(), uid: ME.id, at: new Date().toISOString(), tries: 0, next: 0, row };
   OUTBOX.push(e); obSave();            // on the phone before anything goes out
   const local = obLocal(e);
@@ -933,16 +937,16 @@ async function signAhead(opts) {
   const { data } = await sb.storage.from(BUCKET).createSignedUrls(need, 3600);
   for (const d of data || []) if (d.signedUrl) URLS[d.path] = { url: d.signedUrl, exp: Date.now() + 3300e3 };
 }
-async function urlFor(path) {
+async function urlFor(path, bucket = BUCKET) {
   const u = URLS[path]; if (u && u.exp > Date.now()) return u.url;
-  const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(path, 3600);
+  const { data, error } = await sb.storage.from(bucket).createSignedUrl(path, 3600);
   if (error || !data) return null;
   URLS[path] = { url: data.signedUrl, exp: Date.now() + 3300e3 }; return data.signedUrl;
 }
 const audio = $("audio");
 async function play(id, keepQueue) {
   const o = OPTS[id]; if (!o) return;
-  if (!o.preview_path && hasStems(o)) { ui.cp = o.pair_code; ui.sel = o.id; return setView("one"); }   // mixed live there
+  if (!o.preview_path && (hasStems(o) || tcOK(o))) { ui.cp = o.pair_code; ui.sel = o.id; return setView("one"); }   // mixed live there
   if (!o.preview_path) return;
   if (!keepQueue && ui.playing !== id) ui.queue = [];
   if (ui.playing === id) { stop(); return; }
@@ -1017,6 +1021,7 @@ function bar1(tid) {
 function geom(o) {
   const pv = o.data.pv; if (!pv) return null;
   const A = song(o.a), B = song(o.b), barA = 240 / A.bpm, sa = sec(o.a, o.data.a_sec), lp = o.data.loop;
+  if (o.def) return defGeom(o, A, B);
   const g = { A, B, pv, secs: pv.secs || 30, bIn: pv.b_starts_at, swap: pv.swap_at, aOut: pv.a_out_at, rate: A.bpm / B.bpm };
   g.loopT = lp ? lp.t : Math.max(0, sa ? sa.t0 : 0); g.loopLen = (lp ? lp.len : 4) * barA;
   g.mapA = t => t < g.bIn ? g.loopT - (g.bIn - t) : t > g.aOut + barA ? null : g.loopT + ((t - g.bIn) % g.loopLen);
@@ -1128,10 +1133,10 @@ function pairDone(p) {
 function needs(p) { return !qDone(p) && p.opts.some(o => playable(o) && !pending(o.id) && !styleOnly(o)); }
 // what you rated a way in a style (its own rating, or the version your PC made in that style); null = not tried
 function triedIn(o, s) {
-  const mr = mine().filter(r => r.kind === "rate" && r.option_id === o.id && (String(r.style || "tower").split(":")[0]) === s).pop();
+  const mr = mine().filter(r => r.kind === "rate" && r.option_id === o.id && !/\+/.test(r.style || "") && (String(r.style || "tower").split(":")[0]) === s).pop();   // "+": rated with other effects, a version of its own
   if (mr) return mr.rating;
   if (s === "tower") return (o.data.pv || {}).mix || mine().some(r => r.kind === "rate" && r.option_id === o.id) ? null : o.rating;
-  const v = Object.values(OPTS).find(x => x.data.variant && x.data.variant.mix === s && x.data.variant.base === fam(o));
+  const v = Object.values(OPTS).find(x => x.data.variant && x.data.variant.mix === s && x.data.variant.base === fam(o) && !liveFx(x).length);
   return v ? rating(v.id) : null;
 }
 const triedAny = o => liveOK(o) ? STYLES.some(s => triedIn(o, s) != null) : rating(o.id) != null;
@@ -1153,7 +1158,7 @@ function tally(list) {
   const done = list.filter(qDone).length;
   return { done, total: list.length, noPv: list.filter(p => !qDone(p) && !needs(p)).length };
 }
-const styleOnly = o => { const v = o.data.variant; if (!v || !v.mix) return false; const b = OPTS[v.base]; return !!(b && hasStems(b)); };
+const styleOnly = o => { const v = o.data.variant; if (!v || !v.mix) return false; const b = OPTS[v.base]; return !!(b && (hasStems(b) || tcOK(b))) && !liveFx(o).length; };
 function ways(p) {
   const W = p.opts.filter(o => playable(o) && !styleOnly(o));   // best first, and they stay put while you try them
   const c = ui.aq ? aqCands(p.key) : [];                        // approvals: the mixes your PC says would fix a set come first
@@ -1343,7 +1348,7 @@ function startAll() {
 }
 function startApprovals(act, set) {
   act = act === "improve" ? "improve" : "complete"; remember(act, set || ui.aset); ui.hOpen = act;
-  ui.aq = act; ui.view = "one"; ui.cp = null; ui.sel = null; ui.bi = 0; ui.cmp = null; ui.style = "tower"; ui.bars = null;
+  ui.aq = act; ui.view = "one"; ui.cp = null; ui.sel = null; ui.bi = 0; ui.cmp = null; ui.style = "tower"; ui.bars = ui.fx = null;
   $("main").dataset.built = ""; renderOne();
   if (OP) oHear();
 }
@@ -1440,14 +1445,15 @@ function renderOne() {
     const ro = liveOK(o) && ui.style && ui.style !== "tower" ? null : r;
     // just the name of what's playing; what each style does is in Settings > Styles
     const hp = heard(o).data.pv || {}, v = o.data.variant;
-    const nm = liveOK(o) ? MIXN[hp.mix] || MIXN.tower : v ? (v.mix && MIXN[v.mix]) || v.what || "" : MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower);
+    const nm = liveOK(o) ? MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower) : v ? (v.mix && MIXN[v.mix]) || v.what || "" : MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower);
     $("oLine").innerHTML = `<b>${esc(nm)}</b>${o.data.stale && !pending(o.id) ? ` · <span style="color:#ffcf86">changed since you rated it: rate again</span>` : ""}${ro ? ` · <span style="color:${OR[ro - 1][0]}">rated ${RATE[ro - 1].l}</span>` : ""}${o.data.beats_off ? ` · <span style="color:#ffb0a8">beats off</span>` : ""}`;
     const A = song(o.a), B = song(o.b);
     $("oScore").textContent = `Score ${Math.round(o.score)}`;
     $("oA").innerHTML = `<b>A</b>${esc(shortT(A))} · ${esc(A.cam || "")} · ${Math.round(A.bpm)}`;
     $("oB").innerHTML = `<b>B</b>${esc(shortT(B))} · ${esc(B.cam || "")} · ${Math.round(B.bpm)}`;
     signAhead(OP.opts); waveGet(o.a); waveGet(o.b);
-    if (stemOK(o)) { stemBuf(o.data.stems.a).catch(() => {}); stemBuf(o.data.stems.b).catch(() => {}); }   // ready before you tap play
+    if (tcOK(o)) TC.ahead(o);
+    else if (stemOK(o)) { stemBuf(o.data.stems.a).catch(() => {}); stemBuf(o.data.stems.b).catch(() => {}); }   // ready before you tap play
     const nx = pickNext(OP.key); if (nx) { signAhead(nx.opts.filter(playable)); waveGet(nx.a); waveGet(nx.b); }
   } else { $("oLine").textContent = ""; $("oScore").textContent = ""; $("oA").innerHTML = ""; $("oB").innerHTML = ""; }
   renderStyles(o);
@@ -1479,7 +1485,7 @@ function renderUpNext() {
 }
 function oGo(key) {
   if (ui.pend) return toast("Finish this rating first");
-  PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = null;
+  PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = ui.fx = null;
   ui.cp = key; ui.sel = null; ui.bi = 0; ui.cmp = null; window.scrollTo({ top: 0, behavior: "smooth" });
   renderOne(); oHear();
 }
@@ -1563,11 +1569,12 @@ const STYLE_SPEC = {   // volume, EQ, filter (null = TCM's own blend: B in to th
   merge: ["ficut", "end", "hp_half"], direct: ["hard", null, null] };
 const STYLE_HINT = { tower: "B in, bass swap halfway, A out", glide: "Smooth fade across the overlap", cruise: "B opens from a low-pass, A closes into one", climb: "B opens up, A thins out, bass swap late", formation: "Highs, mids, then bass hand over",
   descent: "B fills in from a high-pass, A fades and thins away", handoff: "A cut, B in, halfway", merge: "B fades in, A thins out, then cuts", direct: "A plays to the end, B lands on the downbeat" };
-const liveOK = o => !!o && hasStems(o) && !((o.data.pv || {}).fx || []).length && !(o.data.variant && o.data.variant.mix);   // any style, from the strip
+const liveOK = o => tcOK(o) ? !(o.data.variant && o.data.variant.mix) : !!o && hasStems(o) && !((o.data.pv || {}).fx || []).length && !(o.data.variant && o.data.variant.mix);   // any style, from the strip
 // can be mixed live at all: also a version your PC made in one style (it plays in that style)
 const stemOK = o => !!o && hasStems(o) && !((o.data.pv || {}).fx || []).length;
 // the option as you hear it: with live mixing, its timing and curves follow the chosen style
 function heard(o) {
+  if (tcOK(o)) return tcHeard(o);
   if (!stemOK(o)) return o;
   const vm = o.data.variant && o.data.variant.mix;
   const style = vm && STYLE_SPEC[vm] ? vm : STYLE_SPEC[ui.style] ? ui.style : "tower", pv = o.data.pv, st = pv.st;
@@ -1583,15 +1590,16 @@ function heard(o) {
   return Object.assign({}, o, { data: Object.assign({}, o.data, { pv: v }), live: style + ":" + L });
 }
 // the overlap lengths a spot's files allow, and the one playing (TCM's own pick until you change it)
-function barsChoices(o) { const st = ((o || {}).data || {}).pv && o.data.pv.st, full = st ? Math.round((st.beat_t.length - 1) / 4) : 0; return [4, 8, 16, 32].filter(b => b <= full); }
+function barsChoices(o) { if (tcOK(o)) return tcBars(o); const st = ((o || {}).data || {}).pv && o.data.pv.st, full = st ? Math.round((st.beat_t.length - 1) / 4) : 0; return [4, 8, 16, 32].filter(b => b <= full); }
 function barsFor(o) {
   const ch = barsChoices(o); if (!ch.length) return 16;
   const want = ui.bars || tcmBars(o);
   return ch.reduce((a, b) => Math.abs(b - want) < Math.abs(a - want) ? b : a, ch[0]);
 }
-function tcmBars(o) { const ch = barsChoices(o); return o.data.pv.ov_tcm || ch[ch.length - 1] || 16; }
+function tcmBars(o) { if (tcOK(o)) return o.data.live.def.recipe.overlap; const ch = barsChoices(o); return o.data.pv.ov_tcm || ch[ch.length - 1] || 16; }
 function oBarsNext() {
   const o = OPTS[ui.sel]; if (!liveOK(o)) return;
+  if (PL.mode === "tc" && PL.is(o)) return tcChange(() => { const ch = barsChoices(o); ui.bars = ch[(ch.indexOf(barsFor(o)) + 1) % ch.length]; });
   const ch = barsChoices(o), cur = barsFor(o), keep = PL.is(o) && !PL.paused ? PL.time : null;
   ui.bars = ch[(ch.indexOf(cur) + 1) % ch.length];
   renderOne();
@@ -1599,8 +1607,12 @@ function oBarsNext() {
 }
 let actx = null;
 function ctx() {
-  if (!actx) { const C = window.AudioContext || window.webkitAudioContext; actx = C ? new C() : null; }
-  if (actx && actx.state === "suspended") actx.resume().catch(() => {});
+  if (!actx) {
+    const C = window.AudioContext || window.webkitAudioContext; actx = C ? new C() : null;
+    // a call or another app took the sound: show it as paused, and go on from there on the next tap
+    if (actx) actx.onstatechange = () => { if (actx.state !== "running" && PL.mode === "tc" && PL.on) PL.pause(); };
+  }
+  if (actx && (actx.state === "suspended" || actx.state === "interrupted")) actx.resume().catch(() => {});
   return actx;
 }
 const BUF = new Map();   // storage path -> Promise<AudioBuffer>, the last few pairs
@@ -1616,21 +1628,26 @@ function stemBuf(path) {
   while (BUF.size > 6) BUF.delete(BUF.keys().next().value);
   return pr;
 }
-const PL = {   // one player for both kinds: live (two stems) or a rendered preview (the <audio> element)
+const PL = {   // one player for all kinds: Tower Control's own ("tc"), live from two stems, or a rendered preview (the <audio> element)
+  hold: null, on: false,   // hold: how the mix that is playing is played, so a sync or a new folder never changes it half way
   mode: null, id: null, style: null, paused: true, t0: 0, pos: 0, nodes: [], timer: 0, secs: 0, token: 0,
-  get time() { return this.mode === "mp3" ? audio.currentTime || 0 : this.paused ? this.pos : Math.min(this.secs, actx.currentTime - this.t0); },
-  is(o) { return !!o && this.id === o.id && (HEARD[o.id] || null) === (o.data.fp || null) && (this.mode === "mp3" || this.style === heard(o).live); },
+  get time() { return this.mode === "mp3" ? audio.currentTime || 0 : this.mode === "tc" ? (this.on ? TC.now() : this.pos) : this.paused ? this.pos : Math.min(this.secs, actx.currentTime - this.t0); },
+  is(o) { return !!o && this.id === o.id && (HEARD[o.id] || null) === (fpOf(o) || null) && (this.mode === "mp3" || this.style === heard(o).live); },
   playing(o) { return this.is(o) && !this.paused && (this.mode !== "mp3" || !audio.paused); },
   stop() {
     clearTimeout(this.timer);
     for (const n of this.nodes) { try { if (n.stop) n.stop(); } catch (e) {} try { n.disconnect(); } catch (e) {} }
-    this.nodes = [];
+    this.nodes = []; this.hold = null;
     if (this.mode === "mp3") audio.pause();
+    if (this.mode === "tc") { this.on = false; if (TC.node) TC.node.pause(); }
   },
   pause() { if (this.mode !== "mp3") this.pos = this.time; this.stop(); this.paused = true; oControls(); oDraw(); },
   async start(o, from) {
-    const tok = ++this.token, hv = heard(o), wasLive = this.mode === "live" && this.nodes.length > 0;
+    const tok = ++this.token, wasLive = this.mode === "live" && this.nodes.length > 0;
     this.stop(); this.paused = false;
+    const hv = heard(o);
+    this.hold = { id: o.id, tc: !!hv.def };
+    if (hv.def) return this.startTc(o, hv, from, tok);
     // rebuilding a live mix while one plays (new length or style): let the browser drop the old audio graph first
     if (wasLive) { await new Promise(r => setTimeout(r, 80)); if (tok !== this.token) return; }
     if (hv.live) {
@@ -1658,6 +1675,27 @@ const PL = {   // one player for both kinds: live (two stems) or a rendered prev
       if (audio.readyState >= 1) seek(); else audio.addEventListener("loadedmetadata", seek, { once: true });
       audio.play().catch(() => { this.paused = true; oControls(); toast("Tap play to start"); });
     }
+    oControls();
+  },
+  async startTc(o, hv, from, tok) {
+    this.mode = "tc"; this.id = o.id; this.style = hv.live; this.secs = hv.data.pv.secs; this.pos = from;
+    HEARD[o.id] = o.data.live.fp;
+    oControls();
+    let r;
+    try { r = await TC.play(o, hv, from, () => tok === this.token && !this.paused); }
+    catch (e) {
+      if (tok !== this.token) return;
+      if (/[?&]tctest\b/.test(location.search)) console.log("live player: " + e.message);
+      const go = !this.paused; this.paused = true; this.hold = null; this.id = null; delete HEARD[o.id];
+      TC.bad.add(tcKey(o));                                  // this mix goes the way it did before the live player
+      renderOne();
+      if (!playable(o)) return toast("Couldn't load these two songs. Check your connection, or choose your music folder in Settings.");
+      toast("Couldn't mix this one live, so you hear the preview.");
+      return go ? this.start(o, from) : undefined;
+    }
+    if (tok !== this.token) return;
+    if (r === "tap") { this.pause(); return toast("Tap play to start"); }
+    if (r) { this.on = true; oLoop(); }
     oControls();
   },
   seek(t) {
@@ -1720,11 +1758,209 @@ const PL = {   // one player for both kinds: live (two stems) or a rendered prev
     oLoop();
   },
 };
-document.addEventListener("visibilitychange", () => { if (document.hidden && PL.mode === "live" && !PL.paused) PL.pause(); });
-if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, PL, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
+document.addEventListener("visibilitychange", () => { if (document.hidden && (PL.mode === "live" || PL.mode === "tc") && !PL.paused) PL.pause(); });
 audio.addEventListener("play", () => { if (PL.mode === "mp3") { PL.paused = false; oControls(); } });
 audio.addEventListener("pause", () => { if (PL.mode === "mp3") { PL.paused = true; oControls(); } });
 
+// ---------- Tower Control's own player (stage 2, 23 Dec 2026): the owner's mixes play live from the two songs ----------
+// Your PC sends each mix's definition (o.data.live). player/ is a copy of the Tower Control repo's engine/web, so a mix
+// sounds the same here and on the PC. Each song comes from the music folder picked this visit, else from the part of it
+// your PC uploaded (a private bucket only your account can read). With neither, or if anything fails, the page plays the
+// stems or the preview as before.
+const PARTS = "tc-parts", MARK_GAP = 0.15;   // fr_sync.py cut_part: every part starts with a click, then this much silence
+const CAN_TC = !!(window.AudioWorkletNode && window.WebAssembly && window.TcPlayer && window.TcMixdef);
+const MUSIC = new Map();   // file name -> File, from the folder picked this visit. Never uploaded, read only when its mix plays.
+const fold = n => String(n).normalize("NFC").toLowerCase();
+const CAN_FOLDER = "webkitdirectory" in document.createElement("input");
+const tcFile = (o, k) => { const f = (o.data.live.files || {})[k]; return f ? MUSIC.get(fold(f)) : undefined; };
+const tcPart = (o, k) => ((o.data.live.parts || {})[k] || {}).path ? o.data.live.parts[k] : null;
+const tcKey = o => o.id + "|" + o.data.live.fp;
+function tcOK(o) {
+  const lv = o && o.data.live;
+  if (!ADMIN || !CAN_TC || TC.off || !lv || !lv.def) return false;
+  if (PL.hold && PL.hold.id === o.id) return PL.hold.tc;
+  return !TC.bad.has(tcKey(o)) && ["a", "b"].every(k => tcFile(o, k) || tcPart(o, k));
+}
+function fpOf(o) { return tcOK(o) ? o.data.live.fp : o.data.fp; }   // the version a rating is about
+function liveFx(o) { const d = (o.data.live || {}).def; return d ? d.recipe.fx || [] : []; }
+// 4, 8 and 16 bars as before (32 when the mix itself is that long), and always the mix's own length
+function tcBars(o) {
+  const own = o.data.live.def.recipe.overlap;
+  if (o.data.variant && o.data.variant.mix) return [own];
+  return [...new Set([4, 8, 16, 32].filter(b => b <= Math.max(16, own)).concat(own))].sort((a, b) => a - b);
+}
+const tcStyle = o => o.data.variant && o.data.variant.mix ? "tower" : STYLE_SPEC[ui.style] ? ui.style : "tower";   // tower: the mix's own type
+const tcFx = o => (o.data.variant && o.data.variant.mix) || !ui.fx ? liveFx(o) : ui.fx;
+const DEFS = new Map();
+function tcDef(o) {
+  const base = o.data.live.def, was = base.recipe, style = tcStyle(o), bars = barsFor(o), fx = style === "direct" ? [] : [...tcFx(o)].sort();
+  const key = [tcKey(o), style, bars, fx.join("+")].join("|");
+  if (!DEFS.has(key)) {
+    const ch = {};
+    if (bars !== was.overlap) ch.overlap = bars;
+    if (style !== "tower") ch.mix = style;
+    if (fx.join() !== [...was.fx].sort().join()) { ch.fx = fx; if (style === "tower" && was.mix === "layer") ch.mix = null; }
+    if (DEFS.size > 60) DEFS.clear();
+    DEFS.set(key, Object.keys(ch).length ? TcMixdef.remix(base, ch) : base);
+  }
+  return { def: DEFS.get(key), key };
+}
+// the option as you hear it: every time on the page comes from the definition that plays
+function tcHeard(o) {
+  const { def, key } = tcDef(o), t = def.tempo, r = def.recipe, at = m => 16 * t.a_beat_s + TcMixdef.timeAt(t, m), n = t.overlap_beats;
+  const [vol, eq, flt] = TcMixdef.STYLES[r.mix] || [null, null, null];
+  const pv = Object.assign({}, o.data.pv, { secs: at(n + 16), b_starts_at: at(0), swap_at: at(def.swap_at), a_out_at: at(n), b_src0: def.b.start_s, bars: n / 4,
+    mix: r.mix, fx: r.fx, style: r.style, vol, eq, flt });
+  return Object.assign({}, o, { data: Object.assign({}, o.data, { pv }), live: "tc|" + key, def });
+}
+function defGeom(o, A, B) {
+  const d = o.def, t = d.tempo, pv = o.data.pv, n = t.overlap_beats, loop = d.a.loop.len_beats, beat = x => TcMixdef.beatAt(t, x - pv.b_starts_at);
+  const g = { A, B, pv, secs: pv.secs, bIn: pv.b_starts_at, swap: pv.swap_at, aOut: pv.a_out_at, rate: t.b_beat_s / t.a_beat_s, beat };
+  g.loopT = d.a.loop.start_s; g.loopLen = loop * t.a_beat_s; g.bE = d.b.start_s; g.bHeard = pv.style === "cut" ? g.aOut : g.bIn;
+  g.mapA = x => { const m = beat(x); return m > n + 4 ? null : g.loopT + (m < 0 ? m : m % loop) * t.a_beat_s; };
+  g.mapB = x => g.bE + beat(x) * t.b_beat_s;
+  return g;
+}
+function laneOf(def, deck, control) {   // a control's value at a mix beat, or null when the mix leaves it alone (tower/mixdef.py sample)
+  const l = def.lanes.find(x => x.deck === deck && x.control === control); if (!l) return null;
+  const P = l.points;
+  return m => {
+    if (m < P[0].at) return P[0].v;
+    let v = P[0].v;
+    for (let i = 1; i < P.length; i++) {
+      const p = P[i - 1], q = P[i];
+      if (m >= q.at) { v = q.v; continue; }
+      if (m < p.at) return v;
+      const k = (m - p.at) / (q.at - p.at);
+      if (l.interp === "exp") return p.v * Math.pow(q.v / p.v, k);
+      if (l.interp === "equal_power") return q.v > p.v ? p.v + (q.v - p.v) * Math.sin(k * Math.PI / 2) : q.v + (p.v - q.v) * Math.cos(k * Math.PI / 2);
+      return p.v + (q.v - p.v) * k;
+    }
+    return v;
+  };
+}
+function defCurves(o, gm) {   // what mixOf gives, read from the definition's own lanes
+  const L = (d, c) => { const f = laneOf(o.def, d, c); return f && (t => f(gm.beat(t))); }, one = () => 1;
+  const band = d => { const f = ["eq_low", "eq_mid", "eq_high"].map(c => L(d, c) || one); return t => f.map(x => x(t)); };
+  const cl = v => Math.max(0, Math.min(1, v)), into = (f, open, shut) => f && (t => cl(Math.log(f(t) / open) / Math.log(shut / open)));
+  const shut = d => { const f = [into(L(d, "filter_lp"), 18000, 250), into(L(d, "filter_hp"), 30, 2000), into(L(d, "fx_filter_sweep"), 30, 2000)].filter(Boolean); return f.length ? t => Math.max(...f.map(x => x(t))) : null; };
+  const la = L("a", "eq_low"), lb = L("b", "eq_low");
+  return { cut: o.data.pv.style === "cut", fx: o.data.pv.fx, gA: L("a", "volume") || one, gB: L("b", "volume") || one, bandA: band("a"), bandB: band("b"),
+    eqLine: la && lb ? [la, lb] : null, fA: shut("a"), fB: shut("b") };
+}
+// how a rating names what was heard, in tc_ratings.style: "tower" (unchanged), "glide:8", and with other effects than the mix's own
+// "glide:8+echo+flanger" ("glide:8+" = none), so it never counts for the unchanged mix (fr_sync.py _as_heard)
+function tcRated(o) {
+  const style = tcStyle(o), bars = barsFor(o), own = liveFx(o), fx = tcDef(o).def.recipe.fx;
+  const known = style === "tower" ? own : style === "direct" ? [] : own.filter(f => TcMixdef.DURING_FX.includes(f));   // what your PC takes from the type alone
+  const other = [...fx].sort().join("+") !== [...known].sort().join("+");
+  return style + (other || bars !== tcmBars(o) || style !== "tower" ? ":" + bars : "") + (other ? "+" + fx.join("+") : "");
+}
+// another type, length or effect: goes on from the same beat of the music, playing or paused
+function tcChange(fn) {
+  const o = OPTS[ui.sel], was = heard(o), here = PL.mode === "tc" && PL.is(o) && !!was.def, going = here && !PL.paused, m = here ? geom(was).beat(PL.time) : 0;
+  fn();
+  const now = heard(o);
+  if (here && now.def) {
+    const t = Math.max(0, Math.min(now.data.pv.secs - 0.1, now.data.pv.b_starts_at + TcMixdef.timeAt(now.def.tempo, m)));
+    if (going) PL.start(o, t); else { PL.style = now.live; PL.secs = now.data.pv.secs; PL.pos = t; }
+  }
+  renderOne();
+}
+const TC = {
+  off: false, bad: new Set(), node: null, at: 0, deck: [null, null], mix: null, line: Promise.resolve(), one: Promise.resolve(),
+  SND: new Map(),   // the parts in use, decoded: this pair's and the next one's (each about 10 to 35 MB)
+  now() { const p = this.node; return Math.max(0, Math.min(PL.secs, p.time - p.info.start + Math.min(0.15, (performance.now() - this.at) / 1000))); },
+  async player() {
+    if (this.node) return this.node;
+    let p;
+    try { p = await TcPlayer.create(actx, "player/"); } catch (e) { this.off = true; throw e; }   // this browser can't: everything goes the old way
+    p.onupdate = () => {
+      this.at = performance.now();
+      if (PL.mode === "tc" && PL.on && !p.playing && p.time >= p.info.end - 0.05) { PL.on = false; PL.paused = true; PL.pos = 0; PL.hold = null; oEnded(); }
+    };
+    return this.node = p;
+  },
+  // the seconds of a song a mix can use at any type and length offered here (the same as fr_sync.py part_spans)
+  span(o, k) {
+    const d = o.data.live.def, t = d.tempo, n = 4 * Math.max(16, d.recipe.overlap);
+    return k === "a" ? [Math.max(0, d.a.loop.start_s - 16 * t.a_beat_s - 1), d.a.consumed_to_s + 1] : [Math.max(0, d.b.entry_s - n * t.b_beat_s - 1), d.b.entry_s + (n + 16) * t.b_beat_s + 1];
+  },
+  decode(ab) { return new Promise((yes, no) => { const q = actx.decodeAudioData(ab, yes, no); if (q && q.then) q.then(yes, no); }); },
+  async fromFile(o, k, f) {
+    const all = await this.decode(await f.arrayBuffer()), sr = all.sampleRate, [s0, s1] = this.span(o, k), len = song(o[k]).duration;
+    if (len && Math.abs(all.duration - len) > 2) throw new Error("another song with the same file name");
+    const i0 = Math.floor(s0 * sr), i1 = Math.min(all.length, Math.ceil(s1 * sr)), buf = actx.createBuffer(2, i1 - i0, sr);
+    for (const c of [0, 1]) buf.copyToChannel(all.getChannelData(Math.min(c, all.numberOfChannels - 1)).subarray(i0, i1), c);
+    return { buf, from: i0 / sr };   // the rest of the song is let go of here
+  },
+  async fromPart(part) {
+    const u = await urlFor(part.path, PARTS); if (!u) throw new Error("no link");
+    const r = await fetch(u); if (!r.ok) throw new Error("the part didn't load");
+    const buf = await this.decode(await r.arrayBuffer()), x = buf.getChannelData(0), sr = buf.sampleRate;
+    let at = 0; for (let i = 0; i < 0.17 * sr; i++) if (Math.abs(x[i]) > Math.abs(x[at])) at = i;
+    let near = 0; for (let i = 0; i < at + 0.1 * sr; i++) if (Math.abs(i - at) > 100) near = Math.max(near, Math.abs(x[i]));   // a click with silence around it
+    if (Math.abs(x[at]) < 0.2 || near > 0.3 * Math.abs(x[at])) throw new Error("the part has no start mark");
+    return { buf, from: part.from_s - at / sr };
+  },
+  sound(key, make) {
+    let p = this.SND.get(key);
+    if (p) this.SND.delete(key);
+    else { p = make(); p.catch(() => this.SND.delete(key)); }
+    this.SND.set(key, p);
+    while (this.SND.size > 4) this.SND.delete(this.SND.keys().next().value);
+    return p.then(s => Object.assign(s, { key }));
+  },
+  async load(o, k) {
+    const f = tcFile(o, k), part = tcPart(o, k);
+    // whole songs are decoded one at a time (about 100 MB each until the part is copied)
+    if (f) try { return await this.sound(["f", fold(f.name), ...this.span(o, k)].join("|"), () => { const p = this.one.then(() => this.fromFile(o, k, f)); this.one = p.catch(() => {}); return p; }); }
+      catch (e) { if (!part) throw e; }
+    return this.sound("p|" + part.path, () => this.fromPart(part));
+  },
+  ahead(o) { if (ctx()) for (const k of ["a", "b"]) if (!tcFile(o, k)) this.load(o, k).catch(() => {}); },   // ready before you tap play; a file waits for the tap
+  // ok(): still wanted? Resolves to true when it plays, "tap" when the browser waits for a tap.
+  async play(o, hv, from, ok) {
+    const c = ctx(); if (!c) throw new Error("no sound here");
+    const S = await Promise.all([this.load(o, "a"), this.load(o, "b")]);
+    if (ok() && c.state !== "running") {
+      await Promise.race([c.resume().catch(() => {}), new Promise(r => setTimeout(r, 600))]);
+      if (ok() && c.state !== "running") return "tap";
+    }
+    const job = this.line.then(async () => {
+      if (!ok()) return false;
+      const p = await this.player();
+      for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null; await p.track(d, S[d].buf); this.deck[d] = S[d].key; }
+      if (!ok()) return false;
+      const id = [hv.live, ...this.deck].join("|");
+      if (this.mix !== id) { this.mix = null; await p.mix(hv.def, [S[0].from, S[1].from]); this.mix = id; }
+      if (!ok()) return false;
+      await p.seek(from + p.info.start);
+      if (!ok()) return false;
+      await p.play();
+      if (!ok()) { p.pause(); return false; }
+      p.time = from + p.info.start; this.at = performance.now();
+      return true;
+    });
+    this.line = job.catch(() => {});
+    return job;
+  },
+};
+// the folder picked in Settings: its files by name. The list has to be picked again each visit (Chrome does not keep it).
+function addMusic(files) {
+  MUSIC.clear();
+  for (const f of files) if (!MUSIC.has(fold(f.name))) MUSIC.set(fold(f.name), f);
+  TC.bad.clear(); TC.off = false;
+  if (PL.paused) PL.hold = null;
+}
+function musicFound() {   // songs of the list on screen that are in the folder
+  const names = new Map();
+  for (const p of OL) for (const o of p.opts) if (o.data.live && o.data.live.files) for (const k of ["a", "b"]) names.set(o[k], o.data.live.files[k]);
+  return { n: [...names.values()].filter(f => MUSIC.has(fold(f))).length, of: names.size };
+}
+window.addEventListener("online", () => { TC.bad.clear(); TC.off = false; });
+
+if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, geom, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
 // the styles strip: with live mixing every style plays at once; without it, styles are asked of your PC
 // a style drawn as its own curves: A on the top half, B on the bottom half, up = more (the same recipes as mixOf)
 function styleIcon(s) {
@@ -1748,7 +1984,8 @@ function styleIcon(s) {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none" aria-hidden="true"><path d="M2 15.5H${W - 2}" stroke="#4A4B58"/><g stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">`
     + ln(fA, 13, 2, P.f) + ln(fB, 28, 2, P.f) + ln(eA, 13, 1, P.e) + ln(eB, 28, 1, P.e) + ln(gA, 13, 0, P.v) + ln(gB, 28, 0, P.v) + `</g></svg>`;
 }
-// effects sit beside the styles; they switch on once the PC makes effect versions like any other mix (the next update)
+// effects sit beside the styles; only Tower Control's own player can do them, so they show only when it plays the mix
+const FX_ID = { ECH: "echo", REV: "reverb", SWP: "filter_sweep", FLG: "flanger", BRK: "brake", ROL: "loop_roll" };
 const FX_BTN = [["ECH", "Echo out", "M5 5v14M10 8v8M15 10v4M20 11v2"], ["REV", "Reverb wash out", "M5 9a4 4 0 0 1 0 6M10 6a8 8 0 0 1 0 12M15 3a12 12 0 0 1 0 18"],
   ["SWP", "Filter sweep", "M3 7h7c5 0 5 10 11 10"], ["FLG", "Flanger", "M2 9c3-5 6-5 10 0s7 5 10 0M2 15c3-5 6-5 10 0s7 5 10 0"],
   ["BRK", "Brake", "M3 5h5v5h5v5h5v4h3"], ["ROL", "Loop roll out", "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"]];
@@ -1763,14 +2000,16 @@ function renderStyles(o) {
     const ratedIn = s => triedIn(o, s);
     const tried = ui.cmp ? ui.cmp.tried : [];
     // all nine in one row, by their short code; the full name of the one playing leads the line above
-    el.classList.remove("codes"); el.classList.add("icons");
+    el.classList.remove("codes"); el.classList.add("icons"); el.classList.toggle("nofx", !tcOK(o));
+    const fxOn = tcOK(o) ? tcFx(o) : [];
     // nine styles in a fixed 3 by 3 block, each drawn as its own curves; six effects beside them, same three rows
     el.innerHTML = STYLES.map((s, i) => { const r = ratedIn(s), ti = tried.indexOf(o.id + "|" + s);
       return `<button type="button" data-style="${s}" style="grid-column:${i % 3 + 1};grid-row:${Math.floor(i / 3) + 1}" aria-pressed="${s === cur}" aria-label="${esc(MIXN[s])}" class="${s === cur ? "on" : ""}" title="${esc(MIXN[s] + ": " + STYLE_HINT[s])}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(s)}${esc(MIXC[s])}${ti >= 0 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("")
-      + `<span class="dvd"></span>`
-      + FX_BTN.map(([c, name, d], i) => `<button type="button" class="fx" data-fx="${c}" style="grid-column:${5 + i % 2};grid-row:${Math.floor(i / 2) + 1}" aria-disabled="true" aria-label="${esc(name)}: not switched on yet" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>${c}</button>`).join("");
+      + (!tcOK(o) ? "" : `<span class="dvd"></span>`
+      + (cur === "direct" ? [] : FX_BTN).map(([c, name, d], i) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" style="grid-column:${5 + i % 2};grid-row:${Math.floor(i / 2) + 1}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>${c}</button>`).join(""));
     el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oStyle(b.dataset.style, true); });
-    el.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => toast(`${b.title}: effects switch on with the next PC update.`, 3500));
+    el.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; const f = b.dataset.fx;
+      tcChange(() => { const on = new Set(tcFx(o)); on.has(f) ? on.delete(f) : on.add(f); ui.fx = [...on].sort().join() === [...liveFx(o)].sort().join() ? null : [...on]; }); });
   } else {
     el.classList.remove("codes"); el.classList.remove("icons");
     renderTry(o);
@@ -1795,6 +2034,7 @@ function bindTry(o, el, sug) {
 }
 function oStyle(s, play) {
   const o = OPTS[ui.sel];
+  if (play && o && PL.mode === "tc" && PL.playing(o)) return tcChange(() => { ui.style = s; lsSet("tcr-style", s); });   // playing: goes on in the new type
   ui.style = s; lsSet("tcr-style", s);
   renderOne();
   // a new style plays from one bar before B comes in (Bill, 26 Nov 2026), so every style is heard from the same spot
@@ -1826,7 +2066,7 @@ function oHear() {
   if (OP && !ui.heard.has(OP.key) && !ui.cmp && items.length > 1) return oCompare(0);
   const o = OPTS[ui.sel]; if (!o) return;
   if (PL.is(o) && PL.mode === "mp3" && audio.readyState >= 1) { PL.paused = false; audio.play().catch(() => toast("Tap play to start")); return; }
-  if (PL.is(o) && PL.mode === "live" && PL.pos > 0) return PL.start(o, PL.pos);
+  if (PL.is(o) && (PL.mode === "live" || PL.mode === "tc") && PL.pos > 0) return PL.start(o, PL.pos);
   oLoadPlay(o);
 }
 function oSeek(t, play) {
@@ -1909,6 +2149,7 @@ const MIXN = { tower: "Bass swap", layer: "Vocal over", glide: "Crossfade", crui
   descent: "High-pass blend", handoff: "Hard swap", merge: "Fade in, cut out", direct: "Drop swap" };
 const MIXC = { tower: "BSW", glide: "XFD", cruise: "LPB", climb: "FBD", formation: "3BD", descent: "HPB", handoff: "HSW", merge: "FCO", direct: "DSW" };   // the names' initials
 function mixOf(o, gm) {
+  if (o.def) return defCurves(o, gm);
   const pv = o.data.pv || {}, fx = pv.fx || [], ex = fx.some(f => EXIT_FX.includes(f)), vol = pv.vol, eq = pv.eq, flt = pv.flt;
   const cut = vol ? vol === "hard" : pv.style === "cut";
   const s0 = gm.bIn, end = gm.aOut, half = cut ? end : gm.swap, beat = 60 / (song(o.a).bpm || 120);
@@ -2016,7 +2257,7 @@ function oRate(n) {
   if (ui.pend && ui.pend.r === n) return oUndo();      // the same rating again: taken back
   if (ui.pend) { ui.pend.r = n; ui.pend.closed = false; whyWait(); oPrompt(); renderStyles(OPTS[ui.sel]); return; }
   const ro = OPTS[ui.sel], rs = liveOK(ro) ? (STYLE_SPEC[ui.style] ? ui.style : "tower") : null, rl = rs ? barsFor(ro) : null;
-  ui.pend = { id: ui.sel, r: n, t0: Date.now(), why: new Set(), style: rs ? rs + (rl !== tcmBars(ro) ? ":" + rl : "") : null };
+  ui.pend = { id: ui.sel, r: n, t0: Date.now(), why: new Set(), style: !rs ? null : tcOK(ro) ? tcRated(ro) : rs + (rl !== tcmBars(ro) ? ":" + rl : "") };
   whyWait();
   ui.pend.timer = setInterval(() => { if (!ui.pend) return; if (Date.now() - ui.pend.t0 >= ui.pend.wait) oCommit(); else oPrompt(); }, 200);
   oPrompt(); oControls(); renderStyles(OPTS[ui.sel]);
@@ -2067,7 +2308,7 @@ function oDetails() {
   ui.sheetReturn = $("oRates"); openRate(p.id, p.r); if (ui.fv) { ui.fv.style = p.style; if (p.why) { p.why.forEach(k => ui.fv.chips.add(k)); rateSheet(); } } ui.afterRate = oNextPair;
 }
 function oNextPair() {
-  const was = ui.cp; PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = null;
+  const was = ui.cp; PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = ui.fx = null;
   const all = pairings(); OL = listFor(all);
   const nx = pickNext(was);
   if (ui.aq && (!nx || !aqLeft())) return aqFinish();
@@ -2118,6 +2359,7 @@ function setSheet() {
   const s = META.sync, ago = s && s.at ? Date.now() / 1000 - s.at : null;
   const when = ago == null ? "hasn't synced yet" : ago < 90 ? "synced just now" : ago < 3600 ? `synced ${Math.round(ago / 60)} min ago` : ago < 86400 ? `synced ${Math.round(ago / 3600)} h ago` : "synced " + new Date(s.at * 1000).toLocaleDateString();
   const waiting = mine().filter(r => !r.synced_at && !r.local && r.kind !== "request").length, onPhone = obMine().length;
+  const music = ADMIN && CAN_TC && CAN_FOLDER && Object.values(OPTS).some(o => o.data.live && o.data.live.def);
   ui.sheetReturn = $("oGear");
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Settings</h2><button type="button" class="btn" data-close>Done</button></div>
     <div class="o-set"><label class="t" for="sThr">Transition threshold: <span id="sThrV" style="color:#5DCAA5">${SET.thr}</span></label>
@@ -2133,6 +2375,9 @@ function setSheet() {
       <div class="d">On the waveform: <span style="color:${PALS[SET.pal].v}">volume</span> · <span style="color:${PALS[SET.pal].e}">bass (EQ)</span> · <span style="color:${PALS[SET.pal].f}">filter</span></div></div>
     <div class="o-set"><div class="t">Curve colours</div><div class="d">Volume, bass (EQ) and filter lines over the waveform.</div>
       <div class="o-skins">${Object.entries(PALS).map(([k, P]) => `<button type="button" class="o-skin" data-pal="${k}" aria-pressed="${SET.pal === k}" style="--sp:${P.v};font-family:var(--body);letter-spacing:0;font-weight:600">${[P.v, P.e, P.f].map(c => `<i style="background:${c};height:16px;width:6px"></i>`).join("")}${P.name}</button>`).join("")}</div></div>
+    ${music ? `<div class="o-set"><div class="t">Music folder</div><div class="d">Plays the songs on this phone or a USB drive instead of loading parts of them. Choose it again each visit. Nothing in it is uploaded.</div>
+      <div class="d" id="sMusicN" aria-live="polite"></div>
+      <button type="button" class="btn" id="sMusic" style="justify-self:start">Choose music folder</button><input type="file" id="sMusicF" webkitdirectory multiple hidden aria-label="Music folder"></div>` : ""}
     <div class="o-set"><div class="t">Every pairing</div><div class="d">The full list: compare cards, ideas for the next try, and going back to ones you've rated.</div>
       <button type="button" class="btn" id="sList" style="justify-self:start">Open the list</button></div>
     <div class="o-set"><div class="d">Your PC ${when}${onPhone ? ` · ${onPhone} of your ratings saved on this phone, not sent yet` : ""}${waiting ? ` · ${waiting} sent, waiting for your PC` : ""}. It applies ratings when the helper is running and no deck is playing.</div>
@@ -2144,6 +2389,12 @@ function setSheet() {
   $("sDec").onclick = () => step(-1); $("sInc").onclick = () => step(1);
   root.querySelectorAll("[data-skin]").forEach(b => b.onclick = () => { SET.skin = b.dataset.skin; lsSet("tcr-skin", SET.skin); root.querySelectorAll("[data-skin]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); oDraw(true); });
   root.querySelectorAll("[data-pal]").forEach(b => b.onclick = () => { SET.pal = b.dataset.pal; lsSet("tcr-pal", SET.pal); root.querySelectorAll("[data-pal]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); renderOne(); });
+  if (music) {
+    const say = () => { const f = musicFound(); $("sMusicN").textContent = MUSIC.size ? `Found ${f.n} of the ${f.of} songs in this list.` : ""; $("sMusicN").hidden = !MUSIC.size; };
+    say();
+    $("sMusic").onclick = () => $("sMusicF").click();
+    $("sMusicF").onchange = e => { if (!e.target.files.length) return; addMusic(e.target.files); renderOne(); say(); };
+  }
   $("sList").onclick = () => { closeSheet(); setView("list"); };
   if ($("sPeople")) $("sPeople").onclick = () => { closeSheet(); ui.sheetReturn = $("oGear"); people(); };
 }
