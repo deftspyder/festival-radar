@@ -116,6 +116,17 @@ async function playing(T) {
     await p.evaluate(() => { TC_TEST.OPTS()['1-2-4-1'].data.live.parts = null; });
     ok(await p.evaluate(() => TC_TEST.PL.playing(TC_TEST.OPTS()['1-2-4-1'])), 'a sync during a mix leaves it playing');
   }
+  { // ---- the first type is how the PC mixed the pair, and older versions go by today's names
+    const over = JSON.parse(JSON.stringify(O.blend)); over.def.recipe.mix = 'layer';
+    const db = db0({ '1-2-4-1': O.blend, '1-2-2-1': over }), v = db.options[1]; v.data.variant = { n: 2, what: 'Cruise, 8-bar overlap', why: 'You suggested: cruise.', by: 'you' };
+    const p = await T.phone(db, { w: 360, h: 780 }); await p.open('research-next.html');
+    const first = async id => { await sel(p, id); await p.waitForTimeout(100); return p.evaluate(() => [document.querySelector('[data-style]').innerText.trim(), document.querySelector('#oLine b').textContent].join()); };
+    ok(await first('1-2-4-1') === 'Bass swap,Bass swap' && await first('1-2-2-1') === 'Vocal over,Vocal over', 'a vocal over is called that, on its button and above it');
+    await p.click('[data-fx="echo"]'); await p.waitForTimeout(100);
+    ok(await p.innerText('[data-style]') === 'Bass swap', 'with an effect on it is a bass swap');
+    ok(await p.evaluate(() => { const v = TC_TEST.OPTS()['1-2-2-1'].data.variant; return v.what + v.why; }) === 'Low-pass blend, 8-bar overlapYou suggested: low-pass blend.', 'older names show as today\'s');
+    ok(await p.$eval('[data-way="1-2-2-1"]', e => e.innerText.includes('8 bars') && [...e.querySelectorAll('.wn,.wh')].every(x => x.scrollWidth <= x.clientWidth + 1)), 'and fit their tile');
+  }
   { // ---- what a rating says
     const db = db0({ '1-2-4-1': O.blend, '1-2-2-1': O.echo, '2-3-4-1': O.blend }), p = await T.phone(db); await p.open('research-next.html');
     const rated = async (id, acts, r = 4) => {
