@@ -52,6 +52,7 @@ async function playing(T) {
     const a = await at(p); await p.waitForTimeout(700); const b = await at(p);
     ok(b.t - a.t > 0.5 && b.t - a.t < 1.2, `the time on the page moves with the sound (${(b.t - a.t).toFixed(2)} s in 0.7 s)`);
     ok(Math.abs(b.core - b.beat) < 0.6 && Math.abs(b.secs - b.end) < 0.01, 'the page and the player agree on beat and length');
+    ok(await p.$$eval('#oKey b', b => b.map(x => x.textContent).join() === 'VOL,BASS,FILTER' && b.every((x, i) => { const r = x.getBoundingClientRect(), q = b[Math.max(0, i - 1)].getBoundingClientRect(); return Math.abs(r.right - q.right) < 1 && (!i || r.top >= q.bottom); })), 'VOL, BASS and FILTER stand under each other, at the right');
     const bass = await p.evaluate(() => { const T = TC_TEST, h = T.heard(T.OPTS()[T.ui.sel]), out = {};
       for (const both of [true, false]) { const base = JSON.parse(JSON.stringify(h.def)); base.recipe.both_bass = both; const def = TcMixdef.remix(base, { mix: 'descent' }), o = Object.assign({}, h, { def }), g = T.geom(o), e = T.mixOf(o, g).eqLine; out[both] = e && e.map(f => [f(g.bIn), f(g.aOut)]); } return out; });
     ok(JSON.stringify(bass) === '{"true":[[1,0],[0,1]],"false":[[1,1],[1,1]]}', 'the bass line always shows: swapped when both parts have bass, else kept');

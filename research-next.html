@@ -201,7 +201,7 @@ body.one.has-next .o { height: calc(100vh - 44px); height: calc(100dvh - 44px) }
 .o-tag { position: absolute; background: #0b0a0fd9; border-radius: 5px; padding: 3px 7px; font-size: 13px; line-height: 1.25; font-weight: 600; color: #fff; max-width: 74%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none }
 .o-tag small { font-size: 12px; font-weight: 500; color: var(--muted) } .o-tag b { color: var(--muted); margin-right: 6px }
 .o-na { left: 6px; bottom: calc(50% + 5px) } .o-nb { left: 6px; bottom: 6px } .o-time { right: 6px; bottom: 6px; font-variant-numeric: tabular-nums }
-.o-key { position: absolute; right: 6px; top: 5px; display: flex; gap: 3px; pointer-events: none }
+.o-key { position: absolute; right: 6px; top: 5px; display: grid; justify-items: end; gap: 1px; pointer-events: none }
 .o-key b { font: 700 12px/1.2 var(--display); letter-spacing: .06em; background: #0b0a0fd9; padding: 1px 5px; border-radius: 3px }
 .o-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; padding: 16px; color: var(--muted); font-size: 14px; background: var(--panel2) }
 .o-empty b { color: var(--ink); font-size: 16px }
@@ -2230,7 +2230,7 @@ function fxSpans(g, def, fx) {
   return Object.keys(S).filter(k => fx.includes(k)).map(k => { const [t0, t1] = S[k](); return { k, t0, t1: Math.min(t1, g.secs), beat, fb: P("echo").feedback || .65, rt: P("reverb").rt60_s || 4 }; });
 }
 const FX_WORD = { flanger: "Flanger", filter_sweep: "Sweep", loop_roll: "Loop roll", brake: "Brake", reverb: "Reverb", echo: "Echo" }, FX_COL = "#c9a6ff";
-function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall }) {   // tall[x]: how high A stands at pixel x
+function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall, clear = w }) {   // tall[x]: how high A stands at pixel x; clear: names stay left of it
   if (!spans.length) return;
   const X = t => t / g.secs * w, up = (x, h, a, wide = 1) => { c.globalAlpha = a; c.fillRect(x, mid - h, wide, h); };
   c.save(); c.fillStyle = c.strokeStyle = FX_COL; c.lineWidth = 2; c.lineJoin = "round";
@@ -2257,7 +2257,7 @@ function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall }) {   // tall[x]: ho
   c.font = "600 12px system-ui, sans-serif"; c.textBaseline = "middle"; c.textAlign = "left";
   const rows = [], boxes = [];
   for (const s of spans) {
-    const x0 = X(s.t0), x1 = Math.max(x0 + 3, X(s.t1)), tw = c.measureText(FX_WORD[s.k]).width + 10, inside = tw <= x1 - x0, after = s.t1 > g.aOut + .01;
+    const x0 = X(s.t0), x1 = Math.max(x0 + 3, X(s.t1)), tw = c.measureText(FX_WORD[s.k]).width + 10, inside = tw <= x1 - x0 && x0 + tw <= clear, after = s.t1 > g.aOut + .01 && Math.min(x1, w - tw) + tw <= clear;
     const tx = inside ? x0 : after ? Math.min(x1, w - tw) : Math.max(0, x0 - tw), lo = Math.min(x0, tx), hi = Math.max(x1, tx + tw);
     let r = rows.findIndex(q => q.every(([a, b]) => hi <= a + 1 || lo >= b - 1)); if (r < 0) r = rows.push([]) - 1; rows[r].push([lo, hi]); boxes.push([s, r, x0, x1, tx, lo, hi]);
   }
@@ -2330,7 +2330,7 @@ function waveBody(c, w, h, o, gm, wa, wb) {
     c.beginPath(); c.moveTo(x, top); c.lineTo(x, h); c.stroke();
   }
   c.setLineDash([]);
-  fxMarks(c, gm, fxSpans({ ...gm, pvCut: MX.cut }, o.def, MX.fx), { w, top, mid, amp, y0: 24, tall });
+  fxMarks(c, gm, fxSpans({ ...gm, pvCut: MX.cut }, o.def, MX.fx), { w, top, mid, amp, y0: 24, tall, clear: w - $("oKey").offsetWidth - 10 });
 }
 
 // rating: wait 3 s so a slip can be changed, then send it and move on
