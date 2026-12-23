@@ -201,7 +201,7 @@ body.one.has-next .o { height: calc(100vh - 44px); height: calc(100dvh - 44px) }
 .o-tag { position: absolute; background: #0b0a0fd9; border-radius: 5px; padding: 3px 7px; font-size: 13px; line-height: 1.25; font-weight: 600; color: #fff; max-width: 74%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none }
 .o-tag small { font-size: 12px; font-weight: 500; color: var(--muted) } .o-tag b { color: var(--muted); margin-right: 6px }
 .o-na { left: 6px; bottom: calc(50% + 5px) } .o-nb { left: 6px; bottom: 6px } .o-time { right: 6px; bottom: 6px; font-variant-numeric: tabular-nums }
-.o-key { position: absolute; right: 6px; top: 5px; display: grid; justify-items: end; gap: 1px; pointer-events: none }
+.o-key { position: absolute; right: 6px; top: 5px; display: flex; gap: 3px; pointer-events: none }
 .o-key b { font: 700 12px/1.2 var(--display); letter-spacing: .06em; background: #0b0a0fd9; padding: 1px 5px; border-radius: 3px }
 .o-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; padding: 16px; color: var(--muted); font-size: 14px; background: var(--panel2) }
 .o-empty b { color: var(--ink); font-size: 16px }
@@ -1836,9 +1836,10 @@ function defCurves(o, gm) {   // what mixOf gives, read from the definition's ow
   const band = d => { const f = ["eq_low", "eq_mid", "eq_high"].map(c => L(d, c) || one); return t => f.map(x => x(t)); };
   const cl = v => Math.max(0, Math.min(1, v)), into = (f, open, shut) => f && (t => cl(Math.log(f(t) / open) / Math.log(shut / open)));
   const shut = d => { const f = [into(L(d, "filter_lp"), 18000, 250), into(L(d, "filter_hp"), 30, 2000), into(L(d, "fx_filter_sweep"), 30, 2000)].filter(Boolean); return f.length ? t => Math.max(...f.map(x => x(t))) : null; };
-  const la = L("a", "eq_low"), lb = L("b", "eq_low");
+  const la = L("a", "eq_low"), lb = L("b", "eq_low"), r = o.def.recipe;
+  const keeps = r.style !== "cut" && !r.both_bass && (!r.mix || TcMixdef.STYLES[r.mix][1]);   // no bass to swap: both lines stay up
   return { cut: o.data.pv.style === "cut", fx: o.data.pv.fx, gA: L("a", "volume") || one, gB: L("b", "volume") || one, bandA: band("a"), bandB: band("b"),
-    eqLine: la && lb ? [la, lb] : null, fA: shut("a"), fB: shut("b") };
+    eqLine: la && lb ? [la, lb] : keeps ? [one, one] : null, fA: shut("a"), fB: shut("b") };
 }
 // how a rating names what was heard, in tc_ratings.style: "tower" (unchanged), "glide:8", and with other effects than the mix's own
 // "glide:8+echo+flanger" ("glide:8+" = none), so it never counts for the unchanged mix (fr_sync.py _as_heard)
@@ -1955,7 +1956,8 @@ window.addEventListener("online", () => { TC.bad.clear(); TC.off = false; });
 if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, geom, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
 // the styles strip: with live mixing every style plays at once; without it, styles are asked of your PC
 // a style drawn as its own curves: A on the top half, B on the bottom half, up = more (the same recipes as mixOf)
-function styleIcon(s) {
+// keep: one of the two parts has no bass, so this mix has no bass to swap and both keep theirs (recipe.both_bass)
+function styleIcon(s, keep) {
   const [vol, eq, flt] = STYLE_SPEC[s] || [null, null, null], P = PALS[SET.pal];
   const cl = v => Math.max(0, Math.min(1, v)), lin = (t, a, b) => cl((t - a) / Math.max(.001, b - a));
   const half = eq === "end" ? .82 : .5, bt = .05, cut = vol === "hard";
@@ -1969,6 +1971,7 @@ function styleIcon(s) {
   let eA = null, eB = null, fA = null, fB = null;
   if (eq === "band3") { eA = t => 1 - lin(t, 2 / 3, 2 / 3 + bt); eB = t => lin(t, 2 / 3, 2 / 3 + bt); }
   else if (!cut && (vol ? eq === "center" || eq === "end" : true)) { eA = t => 1 - lin(t, half, half + bt); eB = t => lin(t, half, half + bt); }
+  if (keep && eA && eq !== "band3") eA = eB = () => 1;
   if (flt === "lp_lp" || flt === "lp_hp" || flt === "hp_hp") { fB = t => 1 - lin(t, 0, half); fA = t => lin(t, half, 1); }
   else if (flt === "hp_half") fA = t => .5 * lin(t, half, 1);
   const path = (fn, floor, off) => { let d = ""; for (let k = 0; k <= 32; k++) { const t = k / 32; d += (k ? "L" : "M") + (3 + t * 44).toFixed(1) + " " + (floor - off - fn(t) * 10).toFixed(1); } return d; };
@@ -1995,7 +1998,7 @@ function renderStyles(o) {
     const fxOn = tcOK(o) ? tcFx(o) : [];
     // nine styles in a fixed 3 by 3 block, each drawn as its own curves; the six effects in one row under them
     el.innerHTML = STYLES.map((s, i) => { const r = ratedIn(s), ti = tried.indexOf(o.id + "|" + s);
-      return `<button type="button" data-style="${s}" style="grid-column:${i % 3 + 1};grid-row:${Math.floor(i / 3) + 1}" aria-pressed="${s === cur}" aria-label="${esc(MIXN[s])}" class="${s === cur ? "on" : ""}" title="${esc(MIXN[s] + ": " + STYLE_HINT[s])}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(s)}<span>${esc(MIXN[s].replace(" blend", "").replace(", cut out", ", cut"))}</span>${ti >= 0 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("")
+      return `<button type="button" data-style="${s}" style="grid-column:${i % 3 + 1};grid-row:${Math.floor(i / 3) + 1}" aria-pressed="${s === cur}" aria-label="${esc(MIXN[s])}" class="${s === cur ? "on" : ""}" title="${esc(MIXN[s] + ": " + STYLE_HINT[s])}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(s, tcOK(o) && !o.data.live.def.recipe.both_bass)}<span>${esc(MIXN[s].replace(" blend", "").replace(", cut out", ", cut"))}</span>${ti >= 0 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("")
       + (!tcOK(o) ? "" : `<div class="o-fx">` + (cur === "direct" ? [] : FX_BTN).map(([c, name, d]) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><span>${c}</span></button>`).join("") + "</div>");
     el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oStyle(b.dataset.style, true); });
     el.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; const f = b.dataset.fx;
@@ -2181,12 +2184,68 @@ function mixWords(o) {
   const other = fx.filter(x => x !== "filter_sweep").map(x => FXN[x] || x);
   return `${pv.mix && MIXN[pv.mix] ? `<b>${MIXN[pv.mix]}</b> · ` : ""}<span style="color:${P.v}">${v}</span>${e ? ` · <span style="color:${P.e}">${e}</span>` : ""}${f ? ` · <span style="color:${P.f}">${f}</span>` : ""}${other.length ? " · " + esc(other.join(", ")) : ""}`;
 }
+// the effects that are on, over A's half: where each one starts and ends, and what it does there. The times come from
+// the definition (events, lanes); a made preview has none, so they follow its own recipe (analysis/render_clip.py)
+function fxSpans(g, def, fx) {
+  const t = def && def.tempo, n = t ? t.overlap_beats : 0, beat = t ? (t.a_beat_s + (n - 1) * t.b_beat_s) / n : 60 / g.A.bpm;
+  const ev = k => def ? def.events.find(e => e.fx === k) : null, at = (k, back) => { const e = ev(k); return e ? g.bIn + TcMixdef.timeAt(t, e.at) : g.aOut - back * beat; };
+  const from = k => { const l = def && def.lanes.find(x => x.control === k); return l ? g.bIn + TcMixdef.timeAt(t, l.points[0].at) : null; };
+  const P = k => (ev(k) || {}).params || {}, inB = P("reverb").in_beats || 2, S = {
+    flanger: () => [from("fx_flanger") ?? g.bIn, g.aOut], filter_sweep: () => [from("fx_filter_sweep") ?? (g.pvCut ? g.bIn : g.swap), g.aOut],
+    loop_roll: () => [at("loop_roll", 4), g.aOut], brake: () => [at("brake", 2), g.aOut],
+    reverb: () => [g.aOut - inB * beat, g.aOut + (P("reverb").rt60_s || 4) * 2 / 3],                       // until it is 40 dB down
+    echo: () => [g.aOut, g.aOut + 7 * (P("echo").delay_beats || 1) * beat] };                              // until a repeat is under 5 percent
+  return Object.keys(S).filter(k => fx.includes(k)).map(k => { const [t0, t1] = S[k](); return { k, t0, t1: Math.min(t1, g.secs), beat, fb: P("echo").feedback || .65, rt: P("reverb").rt60_s || 4 }; });
+}
+const FX_WORD = { flanger: "Flanger", filter_sweep: "Sweep", loop_roll: "Loop roll", brake: "Brake", reverb: "Reverb", echo: "Echo" }, FX_COL = "#c9a6ff";
+function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall }) {   // tall[x]: how high A stands at pixel x
+  if (!spans.length) return;
+  const X = t => t / g.secs * w, up = (x, h, a, wide = 1) => { c.globalAlpha = a; c.fillRect(x, mid - h, wide, h); };
+  c.save(); c.fillStyle = c.strokeStyle = FX_COL; c.lineWidth = 2; c.lineJoin = "round";
+  for (const s of spans) {
+    const x0 = X(s.t0), x1 = X(s.t1);
+    c.globalAlpha = .08; c.fillRect(x0, top, x1 - x0, mid - top);
+    if (s.k === "echo") {                                            // A's last beat again and again, each one quieter
+      for (let x = Math.ceil(x0); x < x1; x++) { const d = x / w * g.secs - s.t0, k = Math.floor(d / s.beat); up(x, (tall[Math.round(X(s.t0 - s.beat + d - k * s.beat))] || 0) * Math.pow(s.fb, k + 1), .55); }
+      for (let k = 0; s.t0 + k * s.beat < s.t1; k++) up(Math.round(X(s.t0 + k * s.beat)), amp * Math.pow(s.fb, k + 1), .95, 2);
+    } else if (s.k === "reverb") {                                   // fills while A leaves, then dies away
+      const f = t => amp * .6 * (t < g.aOut ? (t - s.t0) / (g.aOut - s.t0) : Math.pow(10, -3 * (t - g.aOut) / s.rt));
+      for (let x = Math.ceil(x0); x < x1; x++) up(x, f(x / w * g.secs), .4);
+    } else if (s.k === "loop_roll") {                                // a beat, then 2, 4 and 8 shorter and shorter repeats
+      for (const [b, m] of [[0, 1], [1, 2], [2, 4], [3, 8]]) for (let i = 0; i < m; i++) up(X(s.t0 + (b + i / m) * (s.t1 - s.t0) / 4), amp * .5, .8);
+    } else if (s.k === "brake") {                                    // the record slows to a stop
+      c.globalAlpha = 1; c.beginPath(); c.moveTo(x0, mid - amp * .6); c.lineTo(x1, mid); c.stroke();
+    } else if (s.k === "flanger") {                                  // swirls in up to the Swap
+      c.globalAlpha = .9; c.beginPath();
+      for (let x = x0; x <= x1; x += 1) { const k = Math.min(1, (x - x0) / Math.max(1, X(g.swap) - x0)), y = mid - amp * .3 - Math.sin((x - x0) / 5) * 6 * k; x === x0 ? c.moveTo(x, y) : c.lineTo(x, y); }
+      c.stroke();
+    }                                                                // the sweep is the filter line itself
+  }
+  // names, each on a bar as long as the effect; a short one has its name beside it. Rows only where they would overlap
+  c.font = "600 12px system-ui, sans-serif"; c.textBaseline = "middle"; c.textAlign = "left";
+  const rows = [], boxes = [];
+  for (const s of spans) {
+    const x0 = X(s.t0), x1 = Math.max(x0 + 3, X(s.t1)), tw = c.measureText(FX_WORD[s.k]).width + 10, inside = tw <= x1 - x0, after = s.t1 > g.aOut + .01;
+    const tx = inside ? x0 : after ? Math.min(x1, w - tw) : Math.max(0, x0 - tw), lo = Math.min(x0, tx), hi = Math.max(x1, tx + tw);
+    let r = rows.findIndex(q => q.every(([a, b]) => hi <= a + 1 || lo >= b - 1)); if (r < 0) r = rows.push([]) - 1; rows[r].push([lo, hi]); boxes.push([s, r, x0, x1, tx, lo, hi]);
+  }
+  const step = Math.max(11, Math.min(17, (mid - y0) / rows.length)), tall1 = Math.min(15, step - 1);   // all of them stay on A's half
+  for (const [s, r, x0, x1, tx, lo, hi] of boxes) {
+    const y = y0 + r * step;
+    c.globalAlpha = .82; c.fillStyle = "#0b0a0f"; c.fillRect(lo, y, hi - lo, tall1);
+    c.globalAlpha = .3; c.fillStyle = FX_COL; c.fillRect(x0, y, x1 - x0, tall1); c.globalAlpha = 1; c.fillRect(x0, y, 2, tall1); c.fillRect(x1 - 1, y, 1, tall1);
+    if (tx > x0) { c.globalAlpha = .9; c.fillStyle = "#0b0a0f"; c.fillRect(tx + 3, y, hi - tx - 3, tall1); c.globalAlpha = 1; }
+    c.fillStyle = "#f0e8ff"; c.fillText(FX_WORD[s.k], tx + 6, y + tall1 / 2 + .5);
+  }
+  c.restore();
+}
 function waveBody(c, w, h, o, gm, wa, wb) {
   // no labels over the lines (B in, Swap, A out): the waveform shows them, so it gets the full height
   const top = 2, mid = top + (h - top) / 2, amp = (h - top) / 2 - 2, S = SKINS[SET.skin] || SKINS.sec, x0 = gm.bIn / gm.secs * w, x1 = gm.aOut / gm.secs * w;
   const MX = mixOf(o, gm), P = PALS[SET.pal];
   c.fillStyle = "rgba(255,255,255,0.05)"; c.fillRect(x0, top, x1 - x0, h - top);
   // gain(t) and bass(t) reshape the waveform the way the mix does: you see A thin out and B fill in
+  const tall = [];   // how high A stands, for the echo
   const half = (wv, map, dir, from, gain, band, secs) => {
     if (!wv || wv.state !== "ok") return false;
     // band levels for every pixel column, then scale this half so its loudest column (before the fades) fills it:
@@ -2206,7 +2265,7 @@ function waveBody(c, w, h, o, gm, wa, wb) {
     let mx = 0; for (const q of cols) mx = Math.max(mx, q[2], q[3], q[4]);
     const k = amp * .96 / Math.max(mx, .4);
     for (const [x, m, l, md, hi, t, sc] of cols) {
-      const g = gain(t), [bl, bm, bh] = band(t);
+      const g = gain(t), [bl, bm, bh] = band(t); if (dir < 0) tall[x] = Math.max(l * bl, md * bm, hi * bh) * k * g;
       const bar = (hgt, col) => { if (hgt < .4) return; c.fillStyle = col; c.fillRect(x, (dir < 0 ? mid : h) - hgt, 1, hgt); };
       if (S.bySec) { const ga = c.globalAlpha; c.globalAlpha = ga * .42; bar(Math.max(l * bl, md * bm, hi * bh) * k * g, sc); bar(md * bm * k * g, sc); bar(hi * bh * k * g, sc); c.globalAlpha = ga; }   // same colour laid over itself: lows, mids and highs still show
       else if (S.blend) { const tot = m[0] * bl + m[1] + m[2] || 1; bar(Math.max(l * bl, md, hi) * k * g, `rgb(${Math.min(255, m[0] * bl / tot * 330) | 0},${Math.min(255, m[1] / tot * 276) | 0},${Math.min(255, m[2] / tot * 357) | 0})`); }
@@ -2220,8 +2279,8 @@ function waveBody(c, w, h, o, gm, wa, wb) {
   if (!okA || !okB) { c.fillStyle = "#aaa5b5"; c.font = "12px system-ui"; c.textAlign = "center"; c.fillText(wa.state === "loading" || wb.state === "loading" ? "Loading the waveform…" : "No waveform for this song yet", w / 2, okA ? mid + amp / 2 : mid - amp / 2); }
   c.strokeStyle = "#6a6379"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, mid + .5); c.lineTo(w, mid + .5); c.stroke();
   // the mix lines: volume, bass (EQ) and filter, A above the middle line, B below; glowing like the mockup
-  const line = (fn, dir, col, inset) => {
-    const pts = []; for (let x = 0; x <= w; x += 2) { const v = fn(x / w * gm.secs); pts.push(v == null ? null : [x, (dir < 0 ? mid : h - 1) - inset - v * (amp - inset - 4)]); }
+  const line = (fn, dir, col, inset, under = 4) => {   // under: how far from the top it stops, so the bass stays visible beside the volume
+    const pts = []; for (let x = 0; x <= w; x += 2) { const v = fn(x / w * gm.secs); pts.push(v == null ? null : [x, (dir < 0 ? mid : h - 1) - inset - v * (amp - inset - under)]); }
     const path = () => { c.beginPath(); let on = false; for (const p of pts) { if (!p) { on = false; continue; } on ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); on = true; } };
     c.save(); c.lineJoin = "round";
     c.shadowColor = col; c.shadowBlur = 6; c.strokeStyle = col; c.globalAlpha = .55; c.lineWidth = 4; path(); c.stroke();
@@ -2229,7 +2288,7 @@ function waveBody(c, w, h, o, gm, wa, wb) {
     c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = .75; path(); c.stroke(); c.restore();
   };
   const onA = fn => t => t > gm.aOut + .05 ? null : fn(t), onB = fn => t => t < gm.bHeard - .05 ? null : fn(t);   // each line only while its song plays
-  if (MX.eqLine) { line(onA(MX.eqLine[0]), -1, P.e, 6); line(onB(MX.eqLine[1]), 1, P.e, 6); }
+  if (MX.eqLine) { line(onA(MX.eqLine[0]), -1, P.e, 6, 10); line(onB(MX.eqLine[1]), 1, P.e, 6, 10); }
   if (MX.fA) line(onA(MX.fA), -1, P.f, 10);
   if (MX.fB) line(onB(MX.fB), 1, P.f, 10);
   line(onA(MX.gA), -1, P.v, 2); line(onB(MX.gB), 1, P.v, 2);
@@ -2239,6 +2298,7 @@ function waveBody(c, w, h, o, gm, wa, wb) {
     c.beginPath(); c.moveTo(x, top); c.lineTo(x, h); c.stroke();
   }
   c.setLineDash([]);
+  fxMarks(c, gm, fxSpans({ ...gm, pvCut: MX.cut }, o.def, MX.fx), { w, top, mid, amp, y0: 24, tall });
 }
 
 // rating: wait 3 s so a slip can be changed, then send it and move on
