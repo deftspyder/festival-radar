@@ -1,0 +1,234 @@
+// The live player on research-next.html (stage 2): the owner's mixes play from the two songs with Tower Control's own
+// player (player/), from the music folder picked this visit or from the private parts, else as before. Changing type,
+// effects or length goes on in place, a rating names what was heard, and the page plays the same samples as the player
+// does from the whole songs. Songs, mixes and parts are made up (live_songs.py).
+// Run: python tools/research-test/live_songs.py <Tower Control checkout> <folder>
+//      node tools/research-test/live_test.js <folder> [play|sound]      (SHOTS=<folder> also saves phone screenshots)
+const H = require('./harness.js'), fs = require('fs'), path = require('path'), os = require('os');
+if (!/UTF-?8/i.test(process.env.LC_ALL || process.env.LANG || '')) process.env.LC_ALL = 'C.UTF-8';   // else the test browser cannot open a file with an accent in its name
+const dir = process.argv[2], only = process.argv[3];
+if (!dir || !fs.existsSync(path.join(dir, 'live.json'))) { console.log('First: python tools/research-test/live_songs.py <Tower Control checkout> <folder>, then give that folder.'); process.exit(2); }
+const L = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'))), O = L.options, SHOTS = process.env.SHOTS;
+const TMP = [];
+const partOf = k => O.blend.parts[k].path;
+// one phone database: the pair Alpha into Bravo with a live mix, the rest without
+function db0(live = { '1-2-4-1': O.blend, '1-2-2-1': O.echo }) {
+  const db = H.baseDb();
+  db.songs[0].duration = L.duration.a; db.songs[1].duration = L.duration.b;
+  for (const k of [0, 1]) Object.assign(db.songs[k], { bpm: k ? 126 : 124 });
+  for (const o of db.options) if (live[o.id]) o.data.live = JSON.parse(JSON.stringify(live[o.id]));
+  db.audio = {};
+  for (const n of fs.readdirSync(path.join(dir, 'parts'))) db.audio[n] = fs.readFileSync(path.join(dir, 'parts', n));
+  return db;
+}
+// a music folder: other letter case and the other way to write an accent, and files that aren't songs of the list
+function folder(swap = false) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'music-')), f = O.blend.files, songs = path.join(dir, 'songs');
+  fs.mkdirSync(path.join(d, 'House'));
+  fs.copyFileSync(path.join(songs, swap ? f.b : f.a), path.join(d, 'House', f.a.normalize('NFD').toUpperCase()));
+  fs.copyFileSync(path.join(songs, f.b), path.join(d, f.b));
+  fs.writeFileSync(path.join(d, 'cover.jpg'), 'x');
+  TMP.push(d);
+  return d;
+}
+const sel = (p, id) => p.evaluate(id => { TC_TEST.ui.heard = new Set(['AA2BB']); document.querySelector(`[data-way="${id}"]`).click(); }, id);
+const plays = (p, mode = 'tc') => p.waitForFunction(m => { const P = TC_TEST.PL; return P.mode === m && !P.paused && (m !== 'tc' || P.on); }, mode, { timeout: 15000 });
+// where the music is: the beat of the mix that plays, by the page's own clock
+const at = p => p.evaluate(() => { const T = TC_TEST, o = T.OPTS()[T.ui.sel], h = T.heard(o), g = T.geom(h); return { t: T.PL.time, beat: g.beat ? g.beat(T.PL.time) : null, core: T.TC.node && T.TC.node.beat, fx: h.data.pv.fx, mix: h.data.pv.mix, bars: h.data.pv.bars, secs: g.secs, end: T.TC.node && T.TC.node.info.end - T.TC.node.info.start, paused: T.PL.paused, on: T.PL.on }; });
+const jump = (p, t) => p.evaluate(t => TC_TEST.PL.seek(t), t);
+const toastText = p => p.evaluate(() => document.getElementById('toast').textContent);
+const wide = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const pick = async (p, d) => { await p.click('#oGear'); await p.setInputFiles('#sMusicF', d); await p.waitForTimeout(100); const t = await p.textContent('#sMusicN'); await p.click('[data-close]'); return t; };
+
+async function playing(T) {
+  const { ok } = T;
+  { // ---- from the private parts
+    const db = db0(), p = await T.phone(db, { w: 360, h: 780, dsf: 2 });
+    await p.addInitScript(() => { window.__ctxs = 0; const A = window.AudioContext; window.AudioContext = class extends A { constructor(...x) { super(...x); window.__ctxs++; } }; }); await p.open('research-next.html');
+    ok(await p.evaluate(() => TC_TEST.PL.paused), 'nothing plays before a tap');
+    await sel(p, '1-2-4-1'); await plays(p);
+    ok(db.fetched.includes(partOf('a')) && db.fetched.includes(partOf('b')), 'plays from the private parts');
+    ok(!db.fetched.some(f => /^[ps]\//.test(f)), 'and loads no preview or stems');
+    const a = await at(p); await p.waitForTimeout(700); const b = await at(p);
+    ok(b.t - a.t > 0.5 && b.t - a.t < 1.2, `the time on the page moves with the sound (${(b.t - a.t).toFixed(2)} s in 0.7 s)`);
+    ok(Math.abs(b.core - b.beat) < 0.6 && Math.abs(b.secs - b.end) < 0.01, 'the page and the player agree on beat and length');
+    ok(await wide(p) <= 0, 'nothing sticks out at 360 px'); ok(await p.locator('[data-fx]').count() === 6, 'the six effects show');
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'live-360.png') });
+
+    // no connection from here on: a change never waits for it
+    const n = db.fetched.length; db.down = true;
+    const change = async (what, act, check) => {
+      await jump(p, 14); await plays(p); await p.waitForTimeout(150);
+      const was = await at(p); await act(); await plays(p); const now = await at(p);
+      ok(check(now) && !now.paused, `${what}: heard at once`);
+      ok(now.beat - was.beat > -0.7 && now.beat - was.beat < 1.6, `${what}: goes on from the same beat (${was.beat.toFixed(1)} to ${now.beat.toFixed(1)})`);
+      ok(Math.abs(now.secs - now.end) < 0.01, `${what}: the page's length is the player's`);
+    };
+    await change('another type', () => p.click('[data-style="climb"]'), x => x.mix === 'climb');
+    await change('an effect', () => p.click('[data-fx="echo"]'), x => x.fx.join() === 'echo');
+    await change('a second effect', () => p.click('[data-fx="flanger"]'), x => x.fx.join() === 'echo,flanger');
+    await change('16 bars', () => p.click('#oBars'), x => x.bars === 16);
+    ok(await p.getAttribute('[data-fx="echo"]', 'aria-pressed') === 'true', 'an effect that is on shows it');
+    await change('4 bars', () => p.click('#oBars'), x => x.bars === 4);
+    await change('an effect off', () => p.click('[data-fx="echo"]'), x => x.fx.join() === 'flanger');
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'live-effects-360.png') });
+    for (const f of ['reverb', 'filter_sweep', 'brake', 'loop_roll']) await change(f, () => p.click(`[data-fx="${f}"]`), x => x.fx.includes(f));
+    await change('Drop swap', () => p.click('[data-style="direct"]'), x => x.mix === 'direct' && !x.fx.length);
+    ok(await p.locator('[data-fx]').count() === 0, 'Drop swap has no effects, so none are offered');
+    ok(db.fetched.length === n, 'and nothing was loaded for any of it'); db.down = false;
+
+    // a quick run of taps ends on the last one
+    await p.evaluate(() => { for (const s of ['glide', 'cruise', 'climb', 'descent', 'merge']) document.querySelector(`[data-style="${s}"]`).click(); });
+    await p.waitForTimeout(700); await plays(p);
+    ok((await at(p)).mix === 'merge' && await p.evaluate(() => TC_TEST.TC.mix.includes('|merge|')), 'fast taps: the last one plays');
+
+    // pause, go on, change while paused
+    await p.click('#oPlay'); const s1 = await at(p); await p.waitForTimeout(300); const s2 = await at(p);
+    ok(s1.paused && s1.t === s2.t, 'pause holds the place');
+    await p.click('[data-style="glide"]').catch(() => {}); await plays(p);
+    ok(Math.abs((await at(p)).beat + 4) < 2, 'a type picked while paused plays from one bar before B, as before');
+    await jump(p, 20); await plays(p); await p.click('#oPlay'); const s3 = await at(p); await p.click('[data-fx="reverb"]'); const s4 = await at(p);
+    ok(s4.paused && Math.abs(s4.beat - s3.beat) < 0.01, 'an effect changed while paused stays paused at the same beat');
+    await p.click('#oPlay'); await plays(p); const s5 = await at(p);
+    ok(s5.beat - s4.beat > -0.1 && s5.beat - s4.beat < 1.2, 'and play goes on from there');
+
+    // the end, with and without Loop
+    await jump(p, s5.secs - 0.4); await plays(p); await p.waitForTimeout(1000);
+    const l = await at(p); ok(!l.paused && l.t < 2, `at the end Loop starts over (${l.t.toFixed(1)} s)`);
+    await p.click('#oLoop'); await jump(p, s5.secs - 0.4); await plays(p); await p.waitForTimeout(900);
+    ok((await at(p)).paused && await p.getAttribute('#oPlay', 'aria-label') === 'Play', 'without Loop it stops there');
+
+    // a call takes the sound away
+    await p.click('#oPlay'); await plays(p); await p.waitForTimeout(300);
+    ok(await p.evaluate(() => { TC_TEST.actx().suspend(); return new Promise(r => setTimeout(() => r(TC_TEST.PL.paused), 300)); }), 'when the phone takes the sound away it shows as paused');
+    await p.click('#oPlay'); await plays(p); const c1 = await at(p); await p.waitForTimeout(400);
+    ok((await at(p)).t > c1.t + 0.2, 'and a tap goes on');
+    ok(await p.evaluate(() => TC_TEST.TC.SND.size) <= 4, 'never more than two pairs of songs in memory');
+    ok(await p.evaluate(() => window.__ctxs) === 1, 'the page opened the phone\'s sound once');
+    // a sync that takes the parts away does not stop what plays
+    db.options[0].data.live.parts = null; db.options[0].updated_at = '2026-12-23T00:00:00Z';
+    await p.evaluate(() => { TC_TEST.OPTS()['1-2-4-1'].data.live.parts = null; });
+    ok(await p.evaluate(() => TC_TEST.PL.playing(TC_TEST.OPTS()['1-2-4-1'])), 'a sync during a mix leaves it playing');
+  }
+  { // ---- what a rating says
+    const db = db0({ '1-2-4-1': O.blend, '1-2-2-1': O.echo, '2-3-4-1': O.blend }), p = await T.phone(db); await p.open('research-next.html');
+    const rated = async (id, acts, r = 4) => {
+      await sel(p, id); await plays(p); for (const a of acts) { await p.click(a); await plays(p); }
+      const n = db.ratings.length; await p.click(`[data-or="${r}"]`); await p.waitForTimeout(3600);
+      const x = db.ratings[n]; if (r === 4) await p.evaluate(() => { TC_TEST.ui.style = 'tower'; TC_TEST.ui.bars = TC_TEST.ui.fx = null; });
+      return x || {};
+    };
+    let r = await rated('1-2-4-1', []);
+    ok(r.style === 'tower' && r.mix_fp === 'live-blend', `the unchanged mix is rated as itself, in the version that played (${r.style})`);
+    r = await rated('1-2-4-1', ['[data-style="glide"]', '#oBars']);
+    ok(r.style === 'glide:16', `type and length as before (${r.style})`);
+    r = await rated('1-2-4-1', ['[data-fx="echo"]', '[data-fx="flanger"]']);
+    ok(r.style === 'tower:8+echo+flanger', `effects are part of what was rated (${r.style})`);
+    r = await rated('1-2-2-1', []);
+    ok(r.style === 'tower' && r.mix_fp === 'live-echo', 'a mix that has an effect of its own is rated as itself');
+    r = await rated('1-2-2-1', ['[data-fx="echo"]']);
+    ok(r.style === 'tower:8+', `taking it off is another version (${r.style})`);
+  }
+  { // ---- from the picked folder
+    const db = db0(); for (const k of ['1-2-4-1', '1-2-2-1']) db.options.find(o => o.id === k).data.live.parts = null;
+    const p = await T.phone(db, { w: 360, h: 780, dsf: 2 }); await p.open('research-next.html');
+    ok(await p.locator('[data-fx]').count() === 0 && await p.evaluate(() => !TC_TEST.tcOK(TC_TEST.OPTS()['1-2-4-1'])), 'no parts and no folder: as before, without effects');
+    await p.click('#oGear'); ok(await wide(p) <= 0, 'Settings fits 360 px');
+    await p.locator('#sMusic').scrollIntoViewIfNeeded(); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'live-folder-360.png') }); await p.click('[data-close]');
+    const said = await pick(p, folder());
+    ok(said === 'Found 2 of the 2 songs in this list.', 'says how many songs it found: ' + said);
+    ok(await p.evaluate(() => TC_TEST.TC.SND.size) === 0, 'picking the folder reads no song');
+    db.fetched = []; await sel(p, '1-2-4-1'); await plays(p);
+    ok(!db.fetched.length, 'plays from the folder and loads nothing');
+    ok(await p.evaluate(async () => { const S = await Promise.all(TC_TEST.TC.SND.values()); return S.length === 2 && S[0].buf.duration < 25 && S[1].buf.duration < 60; }), 'only the part a mix can use stays in memory');
+    ok(!db.calls.some(c => /insert|upload/.test(c)), 'nothing from the folder is sent anywhere');
+  }
+  { // ---- a file with the right name and another song in it: the part is used
+    const db = db0(), p = await T.phone(db); await p.open('research-next.html');
+    await pick(p, folder(true)); await sel(p, '1-2-4-1'); await plays(p);
+    ok(await p.evaluate(() => TC_TEST.TC.deck.map(k => k[0]).join()) === 'p,f', 'another song under the same name is not used: that one comes from its part');
+  }
+  { // ---- neither, or it fails: as before
+    const db = db0(); db.audio[partOf('b')] = null;
+    const p = await T.phone(db); await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p, 'mp3'); await p.waitForTimeout(400);
+    ok(db.fetched.includes('p/1-2-4-1-1.mp3'), 'a part that does not load: the preview plays instead');
+    ok(/preview/.test(await toastText(p)), 'and it says so: ' + await toastText(p));
+    ok(await p.locator('[data-fx]').count() === 0, 'and offers no effects then');
+    const db2 = db0(); db2.audio[partOf('a')] = fs.readFileSync(path.join(dir, 'parts', partOf('a'))).subarray(40000);
+    const q = await T.phone(db2); await q.open('research-next.html'); await sel(q, '1-2-4-1'); await plays(q, 'mp3');
+    ok(true, 'a damaged part (no start mark): the preview plays');
+    const db3 = db0({}), r = await T.phone(db3); await r.open('research-next.html'); await sel(r, '1-2-4-1'); await plays(r, 'mp3');
+    ok(true, 'an older PC that sends no definition: the preview plays');
+    await r.click('#oGear'); ok(await r.locator('#sMusic').count() === 0, 'and there is no Music folder button');
+    const db4 = db0(), s = await T.phone(db4); await s.addInitScript(() => { delete window.AudioWorkletNode; }); await s.open('research-next.html'); await sel(s, '1-2-4-1'); await plays(s, 'mp3');
+    ok(true, 'a browser without the live player: the preview plays');
+  }
+  { // ---- someone else with Research access
+    const db = db0(), p = await T.phone(db, { uid: H.GUEST }); await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p, 'mp3');
+    ok(!db.fetched.includes(partOf('a')), 'someone else hears the preview and never asks for a part');
+    await p.click('#oGear'); ok(await p.locator('#sMusic').count() === 0, 'and has no Music folder button');
+  }
+  { // ---- a mix that has no preview on the phone plays too
+    const db = db0(); const o = db.options.find(x => x.id === '1-2-4-1'); o.preview_path = null; o.data.pv = null; o.data.has_pv = false;
+    const p = await T.phone(db); await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p);
+    ok((await at(p)).on, 'a mix without a preview plays live');
+    db.options.find(x => x.id === '1-2-2-1').data.live = O['12 bars'];
+    const q = await T.phone(db); await q.open('research-next.html'); await sel(q, '1-2-2-1'); await plays(q);
+    ok((await at(q)).bars === 12 && await q.textContent('#oBarsN') === '12', "a mix's own length is kept, also when it is not 4, 8 or 16");
+    ok(await q.evaluate(() => { const T = TC_TEST, o = T.OPTS()['1-2-2-1']; for (const s of ['tower', 'glide', 'cruise', 'climb', 'formation', 'descent', 'handoff', 'merge', 'direct']) { T.ui.style = s; const h = T.heard(o), g = T.geom(h), M = T.mixOf(h, g);
+      for (let t = 0; t < g.secs; t += 0.5) for (const v of [M.gA(t), M.gB(t), ...M.bandA(t), ...M.bandB(t), M.fA ? M.fA(t) : 0, M.fB ? M.fB(t) : 0]) if (!(v >= 0 && v <= 1)) return s;
+      if (M.gA(0) !== 1 || M.gA(g.aOut + 0.1) !== 0 || M.gB(g.aOut + 0.1) !== 1) return s; } return 'ok'; }) === 'ok', 'the drawn curves of every type start with A and end with B');
+  }
+}
+
+// What the page sends to the speaker against the player on its own with the two whole songs.
+async function sound(T) {
+  const { ok } = T;
+  const db = db0({ '1-2-4-1': O.blend, '1-2-2-1': O.cut });
+  const capture = async (p, from, secs) => p.evaluate(async ([from, secs]) => {
+    const T = TC_TEST, c = T.actx();
+    if (!window.__rec) {
+      const code = 'registerProcessor("rec", class extends AudioWorkletProcessor { constructor() { super(); this.k = false; this.port.onmessage = m => { this.k = m.data; }; } process([i]) { if (this.k && i[0]) this.port.postMessage([i[0].slice(), (i[1] || i[0]).slice()]); return true; } });';
+      await c.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+      window.__rec = new AudioWorkletNode(c, 'rec', { channelCount: 2, channelCountMode: 'explicit' }); T.TC.node.node.connect(window.__rec); window.__rec.connect(c.destination);
+    }
+    T.PL.pause(); await new Promise(r => setTimeout(r, 200));
+    const got = []; window.__rec.port.onmessage = m => got.push(m.data); window.__rec.port.postMessage(true);
+    const o = T.OPTS()[T.ui.sel], h = T.heard(o); await T.PL.start(o, from);
+    await new Promise(r => setTimeout(r, secs * 1000 + 600)); window.__rec.port.postMessage(false); T.PL.pause();
+    const flat = k => { const x = new Float32Array(got.length * 128); got.forEach((b, i) => x.set(b[k], i * 128)); return x; };
+    const L = flat(0), R = flat(1); let i0 = 0; while (i0 < L.length && L[i0] === 0 && R[i0] === 0) i0++;
+    // the player alone, whole songs
+    const sr = c.sampleRate, n = Math.floor(secs * sr), off = new OfflineAudioContext(2, n + 1024, sr), q = await TcPlayer.create(off, 'player/');
+    for (const [d, f] of [[0, 'whole-a'], [1, 'whole-b']]) await q.track(d, await off.decodeAudioData(await (await fetch('/__audio/' + f)).arrayBuffer()));
+    const info = await q.mix(h.def); await q.seek(info.start + from); await q.play();
+    const out = await off.startRendering(), l = out.getChannelData(0); let j0 = 0; while (l[j0] === 0) j0++;
+    let err = 0, sum = 0; const skip = 256;                      // the first block carries the last mix's volume over
+    for (const [x, y] of [[L, l], [R, out.getChannelData(1)]]) for (let i = skip; i < n - 2048; i++) { const d = x[i0 + i] - y[j0 + i]; err += d * d; sum += y[j0 + i] ** 2; }
+    let best = 0, top = -2; const seg = Math.floor(sr * 3), mid = Math.floor(n / 2 - seg / 2);
+    for (let lag = -240; lag <= 240; lag++) { let xy = 0, xx = 0, yy = 0; for (let i = mid; i < mid + seg; i += 3) { const a = L[i0 + i + lag], b = l[j0 + i]; xy += a * b; xx += a * a; yy += b * b; } const r = xy / Math.sqrt(xx * yy + 1e-20); if (r > top) { top = r; best = lag; } }
+    let pw = 0, ow = 0; for (let i = skip; i < n - 2048; i++) { pw += L[i0 + i] ** 2; ow += l[j0 + i] ** 2; }
+    return { db: 10 * Math.log10(err / sum), lag: best / sr * 1000, r: top, level: 10 * Math.log10(pw / ow), sr };
+  }, [from, secs]);
+  const files = O.blend.files; db.audio['whole-a'] = fs.readFileSync(path.join(dir, 'songs', files.a)); db.audio['whole-b'] = fs.readFileSync(path.join(dir, 'songs', files.b));
+  const cases = [['1-2-4-1', 'blend', []], ['1-2-4-1', 'Filter build with echo over 16 bars', ['[data-style="climb"]', '[data-fx="echo"]', '#oBars']], ['1-2-2-1', 'Drop swap', []]];
+  for (const from of ['folder', 'parts']) {
+    const p = await T.phone(db); await p.open('research-next.html'); if (from === 'folder') await pick(p, folder());
+    for (const [id, name, acts] of cases) {
+      await p.evaluate(() => { TC_TEST.ui.style = 'tower'; TC_TEST.ui.bars = TC_TEST.ui.fx = null; });
+      await sel(p, id); await plays(p); for (const a of acts) { await p.click(a); await plays(p); }
+      const x = await at(p), g = await capture(p, x.secs - 8 - 12, 14);
+      if (from === 'folder') ok(g.db < -60, `${name}, songs from the folder: the same samples as the player with the whole songs (difference ${g.db.toFixed(0)} dB at ${g.sr} Hz)`);
+      // the player lines the kicks up from what it hears and leaves less than 3 ms alone, so right at that edge MP3 and original can differ by 3 ms
+      else ok(Math.abs(g.lag) < 1 && g.r > 0.85 && Math.abs(g.level) < 0.6, `${name}, from the parts: ${g.lag.toFixed(2)} ms apart, ${g.level.toFixed(2)} dB, match ${g.r.toFixed(3)} (difference ${g.db.toFixed(0)} dB, MP3 against the original)`);
+    }
+  }
+}
+
+(async () => {
+  const T = await H.start();
+  try { if (only !== 'sound') await playing(T); if (only !== 'play') await sound(T); }
+  catch (e) { T.ok(false, 'stopped: ' + e.stack.split('\n').slice(0, 6).join(' | ')); }
+  for (const d of TMP) fs.rmSync(d, { recursive: true, force: true });
+  await T.stop();
+})();

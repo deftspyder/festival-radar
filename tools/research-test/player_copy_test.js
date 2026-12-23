@@ -1,0 +1,19 @@
+// The player in player/ is a copy of the Tower Control repo's engine/web. This fails when the two differ.
+// Run: node tools/research-test/player_copy_test.js <Tower Control checkout>   (or TC_REPO=<checkout>)
+const fs = require('fs'), path = require('path');
+const from = process.argv[2] || process.env.TC_REPO, here = path.resolve(__dirname, '../../player');
+if (!from) { console.log('Say where the Tower Control checkout is: node tools/research-test/player_copy_test.js <folder>'); process.exit(2); }
+let bad = 0;
+for (const f of ['player.js', 'worklet.js', 'mixdef.js', 'dist/tc_engine.wasm']) {
+  const a = path.join(from, 'engine/web', f), b = path.join(here, f);
+  const same = fs.existsSync(a) && fs.existsSync(b) && fs.readFileSync(a).equals(fs.readFileSync(b));
+  if (!same) bad++;
+  console.log((same ? 'ok  ' : 'FAILED: ') + f + (same ? ' is the same' : ' differs: copy it again from engine/web'));
+}
+const lic = fs.readFileSync(path.join(here, 'LICENSES.txt'), 'utf8');
+for (const l of ['signalsmith-stretch', 'signalsmith-linear']) {
+  const ok = lic.includes(fs.readFileSync(path.join(from, 'engine/third_party', l, 'LICENSE.txt'), 'utf8').trim());
+  if (!ok) bad++;
+  console.log((ok ? 'ok  ' : 'FAILED: ') + l + "'s licence is included");
+}
+process.exit(bad ? 1 : 0);
