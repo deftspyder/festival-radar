@@ -53,6 +53,7 @@ async function playing(T) {
     ok(b.t - a.t > 0.5 && b.t - a.t < 1.2, `the time on the page moves with the sound (${(b.t - a.t).toFixed(2)} s in 0.7 s)`);
     ok(Math.abs(b.core - b.beat) < 0.6 && Math.abs(b.secs - b.end) < 0.01, 'the page and the player agree on beat and length');
     ok(await wide(p) <= 0, 'nothing sticks out at 360 px'); ok(await p.locator('[data-fx]').count() === 6, 'the six effects show');
+    ok(await p.$$eval('[data-fx]', b => b.map(x => x.innerText.trim()).join() === 'Echo,Reverb,Sweep,Flanger,Brake,Loop roll' && b.every(x => { const s = x.querySelector('span'), r = s.getBoundingClientRect(), o = x.getBoundingClientRect(); return r.left >= o.left && r.right <= o.right && r.height < 20; })), 'with their full names, each inside its button');
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'live-360.png') });
 
     // no connection from here on: a change never waits for it

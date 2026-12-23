@@ -52,8 +52,8 @@ function db0(approval = true, { improve = true, many = 0 } = {}) {
   ok(/^Research$/.test(await p.textContent('.h-tt b')), 'the screen is called Research (not Approvals)');
   let A = await acts(p);
   ok(A.map(x => x.t).join('|') === 'Complete a set|Improve a set|All mixes', 'three activities: ' + A.map(x => x.t).join(', '));
-  ok(A[0].d === 'Critical unresolved mixes needed to perform a set.' && A[1].d === 'Explore and approve additional mixes for flexibility within a set.'
-    && A[2].d === 'Explore all potential joins throughout the database.', 'each with its line');
+  ok(A[0].d === 'Approve the mixes a set still needs' && A[1].d === 'Find more good mixes for a set'
+    && A[2].d === 'Every pair of songs, no set to pick', 'each with its line');
   ok(A[0].x === 'false' && A[1].x === 'false' && A[2].x === null, 'Complete and Improve open lists (chevrons, closed at first); All mixes does not');
   ok(!(await p.$('.h-row')) && !(await p.$('.h-bar')) && !(await p.$('.h-chip')), 'no set list, no progress bars, no repeated counts at first');
   ok(await p.T(() => document.scrollingElement.scrollHeight <= innerHeight + 1), 'the closed screen fits the phone with no scrolling');
