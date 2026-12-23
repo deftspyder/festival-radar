@@ -2238,12 +2238,14 @@ function fxSpans(g, def, fx) {
   const t = def && def.tempo, n = t ? t.overlap_beats : 0, beat = t ? (t.a_beat_s + (n - 1) * t.b_beat_s) / n : 60 / g.A.bpm;
   const ev = k => def ? def.events.find(e => e.fx === k) : null, at = (k, back) => { const e = ev(k); return e ? g.bIn + TcMixdef.timeAt(t, e.at) : g.aOut - back * beat; };
   const from = k => { const l = def && def.lanes.find(x => x.control === k); return l ? g.bIn + TcMixdef.timeAt(t, l.points[0].at) : null; };
+  // where A leaves: the end, or halfway in a hard swap
+  const last = def && def.events[0], out = last ? g.bIn + TcMixdef.timeAt(t, last.at + (last.len || 0)) : g.aOut, to = k => { const l = def && def.lanes.find(x => x.control === k); return l ? g.bIn + TcMixdef.timeAt(t, l.points[l.points.length - 1].at) : g.aOut; };
   const P = k => (ev(k) || {}).params || {}, inB = P("reverb").in_beats || 2, S = {
-    flanger: () => [from("fx_flanger") ?? g.bIn, g.aOut], filter_sweep: () => [from("fx_filter_sweep") ?? (g.pvCut ? g.bIn : g.swap), g.aOut],
-    loop_roll: () => [at("loop_roll", 4), g.aOut], brake: () => [at("brake", 2), g.aOut],
-    reverb: () => [g.aOut - inB * beat, g.aOut + (P("reverb").rt60_s || 4) * 2 / 3],                       // until it is 40 dB down
-    echo: () => [g.aOut, g.aOut + 7 * (P("echo").delay_beats || 1) * beat] };                              // until a repeat is under 5 percent
-  return Object.keys(S).filter(k => fx.includes(k)).map(k => { const [t0, t1] = S[k](); return { k, t0, t1: Math.min(t1, g.secs), beat, fb: P("echo").feedback || .65, rt: P("reverb").rt60_s || 4 }; });
+    flanger: () => [from("fx_flanger") ?? g.bIn, g.aOut], filter_sweep: () => [from("fx_filter_sweep") ?? (g.pvCut ? g.bIn : g.swap), to("fx_filter_sweep")],
+    loop_roll: () => [at("loop_roll", 4), out], brake: () => [at("brake", 2), out],
+    reverb: () => [out - inB * beat, out + (P("reverb").rt60_s || 4) * 2 / 3],                       // until it is 40 dB down
+    echo: () => [out, out + 7 * (P("echo").delay_beats || 1) * beat] };                              // until a repeat is under 5 percent
+  return Object.keys(S).filter(k => fx.includes(k)).map(k => { const [t0, t1] = S[k](); return { k, t0, t1: Math.min(t1, g.secs), out, beat, fb: P("echo").feedback || .65, rt: P("reverb").rt60_s || 4 }; });
 }
 const FX_WORD = { flanger: "Flanger", filter_sweep: "Sweep", loop_roll: "Loop roll", brake: "Brake", reverb: "Reverb", echo: "Echo" }, FX_COL = "#c9a6ff";
 function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall, clear = w }) {   // tall[x]: how high A stands at pixel x; clear: names stay left of it
@@ -2257,7 +2259,7 @@ function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall, clear = w }) {   // 
       for (let x = Math.ceil(x0); x < x1; x++) { const d = x / w * g.secs - s.t0, k = Math.floor(d / s.beat); up(x, (tall[Math.round(X(s.t0 - s.beat + d - k * s.beat))] || 0) * Math.pow(s.fb, k + 1), .55); }
       for (let k = 0; s.t0 + k * s.beat < s.t1; k++) up(Math.round(X(s.t0 + k * s.beat)), amp * Math.pow(s.fb, k + 1), .95, 2);
     } else if (s.k === "reverb") {                                   // fills while A leaves, then dies away
-      const f = t => amp * .6 * (t < g.aOut ? (t - s.t0) / (g.aOut - s.t0) : Math.pow(10, -3 * (t - g.aOut) / s.rt));
+      const f = t => amp * .6 * (t < s.out ? (t - s.t0) / (s.out - s.t0) : Math.pow(10, -3 * (t - s.out) / s.rt));
       for (let x = Math.ceil(x0); x < x1; x++) up(x, f(x / w * g.secs), .4);
     } else if (s.k === "loop_roll") {                                // a beat, then 2, 4 and 8 shorter and shorter repeats
       for (const [b, m] of [[0, 1], [1, 2], [2, 4], [3, 8]]) for (let i = 0; i < m; i++) up(X(s.t0 + (b + i / m) * (s.t1 - s.t0) / 4), amp * .5, .8);
