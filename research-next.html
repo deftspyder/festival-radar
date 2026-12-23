@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0c0c0d">
+<meta name="theme-color" content="#0b0a0f">
 <meta name="robots" content="noindex">
 <title>Tower Control Research (test version)</title>
 <meta name="description" content="Rate Tower Control's mixes from your phone.">
@@ -16,14 +16,16 @@
    Data comes from Supabase (tc_* tables, synced from the PC by tower/fr_sync.py). Ratings go into tc_ratings and
    the PC applies them; only an admin's ratings change the scores, Review and Arrange. */
 :root {
-  --bg: #0c0c0d; --panel: #161718; --panel2: #121314; --raised: #1c1d20; --raised2: #222427;
-  --line: #2c2e31; --line2: #34373b; --ink: #e9eaec; --muted: #a3a6ab; --faint: #6f737a; --off: #2a2c30;
-  --plan: #3fe0c5; --plan-bg: #10302b; --plan-ink: #8ff0df;
-  --warn: #ffb547; --warn-bg: #2b2112; --bad: #ff6b5e; --bad-bg: #2e1513;
+  --bg: #0b0a0f; --panel: #1c1a22; --panel2: #131218; --raised: #272430; --raised2: #272430;
+  --line: #363143; --line2: #4e4761; --ink: #edeaf2; --muted: #aaa5b5; --faint: #8b8598; --off: #363143;
+  --acc: #29e6f5; --acb: #112c38; --new: #ff4fae; --ok: #4bd98b; --st-bad: #ff6a5d;   /* cyan: on and links; pink: listen and main buttons; green and red: dots only */
+  --plan: var(--acc); --plan-bg: var(--acb); --plan-ink: var(--acc);
+  --warn: #ffb547; --warn-bg: #2b2112; --bad: var(--st-bad); --bad-bg: #2a1a22;
   --sec-peak: #ffa62a; --sec-groove: #35a095; --sec-bassout: #899198; --sec-breakdown: #8a4554; --sec-fade: #596168; --sec-other: #3f8290;
   --display: "Barlow Condensed", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
-  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  --hair: linear-gradient(90deg, #ff4fae, #9b5cff 50%, #29f0ff);
   color-scheme: dark;
 }
 * { box-sizing: border-box }
@@ -41,11 +43,12 @@ a { color: var(--plan-ink) }
 .h { font: 700 19px var(--display); letter-spacing: .07em; text-transform: uppercase; margin: 0 }
 
 /* top bar */
-.top { position: sticky; top: 0; z-index: 20; background: rgba(12,12,13,.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+.top { position: sticky; top: 0; z-index: 20; background: rgba(11,10,15,.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line); padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px 8px; display: grid; gap: 6px }
 .top .row { display: flex; align-items: center; gap: 10px; min-width: 0 }
 .brand { font: 700 20px var(--display); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap }
-.brand b { color: var(--plan) }
+.brand b { color: inherit }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--hair); box-shadow: 0 0 12px #ff4fae66 }
 .top .grow { flex: 1; min-width: 0 }
 .syncl { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .syncl i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--plan); margin-right: 6px; vertical-align: 0 }
@@ -56,19 +59,19 @@ a { color: var(--plan-ink) }
 
 .wrap { padding: 12px 16px; display: grid; gap: 12px; max-width: 1280px; margin: 0 auto }
 .controls { display: grid; gap: 8px }
-select, input[type=search], input[type=text], textarea { background: #0f1011; border: 1px solid var(--line2); border-radius: 8px; padding: 9px 10px; min-height: 44px; width: 100%; font-size: 16px }
+select, input[type=search], input[type=text], textarea { background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; padding: 9px 10px; min-height: 44px; width: 100%; font-size: 16px }
 textarea { min-height: 70px; resize: vertical }
 .seg { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px }
 .seg::-webkit-scrollbar { display: none }
-.seg button { flex: none; background: #0f1011; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-height: 40px; color: var(--muted); font-weight: 600; white-space: nowrap }
-.seg button[aria-pressed="true"] { background: #2a2c30; color: #fff; border-color: var(--line2) }
+.seg button { flex: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-height: 40px; color: var(--muted); font-weight: 600; white-space: nowrap }
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--ink); background: var(--acb); border-color: var(--acc) }
 
 /* pairings */
 .cols { display: grid; gap: 12px }
 @media (min-width: 900px) { .cols { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); align-items: start } .pairs { position: sticky; top: 92px; max-height: calc(100vh - 110px); overflow-y: auto } }
 .pairs { display: grid; gap: 6px; align-content: start }
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); min-height: 56px }
-.pair[aria-pressed="true"] { border-color: var(--plan); background: #142320 }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); min-height: 56px }
+.pair[aria-pressed="true"] { border-color: var(--plan); background: var(--acb) }
 .pair b { font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis }
 .pair .bd { align-self: start; font: 700 11px/20px var(--display); letter-spacing: .08em; padding: 0 8px; border-radius: 999px; color: #0c0c0d; white-space: nowrap }
 .pair .sub { font-size: 12.5px; color: var(--ink) }
@@ -85,33 +88,33 @@ textarea { min-height: 70px; resize: vertical }
 .dtitle { font: 700 22px/1.1 var(--display); letter-spacing: .04em; text-transform: uppercase }
 .opts { display: grid; gap: 8px }
 .opt { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel) }
-.opt.sel { border-color: #3a6f67; background: #121c1b }
-.opt.vari { border-left: 3px solid #6fd3ff }
+.opt.sel { border-color: var(--acc); background: var(--panel) }
+.opt.vari { border-left: 3px solid var(--acc) }
 .opt.dropped { opacity: .6 }
 .opt .r1 { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center }
 .rk { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--raised2); font: 700 14px var(--display) }
-.rk.v { background: #12303a; color: #8fe3ff; font-size: 12px }
+.rk.v { background: var(--acb); color: var(--acc); font-size: 12px }
 .opt .nm { font-weight: 600; font-size: 14px; line-height: 1.25 }
 .opt .why { font-size: 12.5px; color: var(--muted) }
-.vtag { display: inline-block; padding: 0 7px; margin-right: 6px; border-radius: 999px; background: #12303a; color: #8fe3ff; font: 700 11px/18px var(--display); letter-spacing: .07em; vertical-align: 1px }
+.vtag { display: inline-block; padding: 0 7px; margin-right: 6px; border-radius: 999px; background: var(--acb); color: var(--acc); font: 700 11px/18px var(--display); letter-spacing: .07em; vertical-align: 1px }
 .foot { display: flex; align-items: center; gap: 8px; justify-content: space-between }
 .out { padding: 5px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--raised2); color: var(--muted) }
 .ocode { font: 500 11.5px var(--mono); color: var(--faint); white-space: nowrap }
 .others { display: flex; flex-wrap: wrap; gap: 4px }
 .others span { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--raised2); border: 1px solid var(--line2) }
-.others span b { color: var(--rc) }
+.others span b::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--rc); margin: 0 4px 0 2px }
 .pv { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--raised2); font-weight: 600; white-space: nowrap; justify-content: center }
 .pv.playing { border-color: var(--plan); color: var(--plan) }
 .pv.ask { font-size: 13px; color: var(--muted); padding: 0 12px }
 .rate { display: flex; gap: 4px }
-.rate button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 52px; padding: 3px 1px; border-radius: 7px; border: 1px solid var(--line2); background: var(--raised); font: 700 11px var(--display); letter-spacing: .03em; color: var(--rc) }
+.rate button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 52px; padding: 3px 1px; border-radius: 7px; border: 1px solid var(--line2); background: var(--raised); font: 700 11px var(--display); letter-spacing: .03em; color: var(--ink) }
 .rate button span { font: 600 10px var(--mono); color: var(--faint) }
-.rate button[aria-pressed="true"] { border: 2px solid var(--rc); background: #26282c }
+.rate button[aria-pressed="true"] { border: 2px solid var(--rc); background: var(--raised) }
 .rate button.pend { border-style: dashed }
 .rate.off { opacity: .35; pointer-events: none }
-.pendnote { font-size: 12px; color: #8fe3ff }
-.crashbtn { justify-self: start; background: none; border: 0; padding: 4px 0; color: #ffb0a8; font-size: 12.5px; text-decoration: underline }
-.crash { display: grid; gap: 4px; font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: #1d1414; border: 1px solid #3c2422 }
+.pendnote { font-size: 12px; color: var(--acc) }
+.crashbtn { justify-self: start; background: none; border: 0; padding: 4px 0; color: var(--ink); font-size: 12.5px; text-decoration: underline }
+.crash { display: grid; gap: 4px; font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line2) }
 
 /* lanes */
 .lanes { display: grid; gap: 6px; position: relative }
@@ -120,238 +123,217 @@ textarea { min-height: 70px; resize: vertical }
 .lane .lc b { font: 700 12.5px var(--display); letter-spacing: .08em; white-space: nowrap }
 .lane .lc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .lane canvas { width: 100%; display: block; border-radius: 6px }
-.beats { position: relative; height: 22px; border-radius: 6px; background: #121314 }
+.beats { position: relative; height: 22px; border-radius: 6px; background: var(--panel2) }
 .beats i { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; font: 600 9.5px/18px var(--mono); color: #0c0c0d; text-align: center; font-style: normal; overflow: hidden }
 .verdict { font-size: 12.5px }
 .phead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; display: none; box-shadow: 0 0 6px rgba(255,255,255,.6) }
 
 /* cards: compare, suggest */
-.card { display: grid; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid #2c4a52; background: #0f1a1d }
+.card { display: grid; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel2) }
 .cmpgrid { display: grid; gap: 8px; grid-template-columns: 1fr 1fr }
 @media (max-width: 420px) { .cmpgrid { grid-template-columns: 1fr } }
 .cmpside { display: grid; gap: 6px; padding: 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); align-content: start }
 .cmpwin { display: grid; gap: 6px; grid-template-columns: 1fr 1fr 1fr }
-.btn { background: var(--raised2); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 12px; min-height: 44px; font-weight: 600 }
-.btn.primary { background: var(--plan-bg); border-color: #2a6f63; color: var(--plan-ink) }
+.btn { background: var(--raised2); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 12px; min-height: 44px; font-weight: 600 }
+.btn.primary { background: var(--new); border-color: var(--new); color: #0c0c0d; font: 700 17px/1 var(--display); letter-spacing: .04em; text-transform: uppercase }
 .chips { display: flex; flex-wrap: wrap; gap: 6px }
 .schip { min-height: 38px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--raised); font-size: 13px; font-weight: 600 }
-.schip[aria-pressed="true"] { border: 2px solid #6fd3ff; background: #12303a; color: #bfefff }
+.schip[aria-pressed="true"] { border: 2px solid var(--acc); background: var(--acb); color: var(--ink) }
 
 /* sheet (rating popup, people) */
 .back-drop { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; justify-items: center }
-.sheet { width: min(720px, 100%); min-width: 0; overflow-x: hidden; max-height: 92vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line2); border-radius: 16px 16px 0 0;
+.sheet { width: min(720px, 100%); min-width: 0; overflow-x: hidden; max-height: 92vh; overflow-y: auto; background: var(--panel2); border: 1px solid var(--line2); border-bottom: 0; border-radius: 14px 14px 0 0;
   padding: 14px 16px calc(env(safe-area-inset-bottom, 0px) + 16px); display: grid; gap: 10px }
 @media (min-width: 760px) { .back-drop { align-items: center } .sheet { border-radius: 14px } }
 .sheet .pairnm { font-size: 13px; color: var(--muted) }
 .fbg { display: grid; gap: 6px }
 .fbgrid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) }
 .fbc { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 1px 9px; text-align: left; min-height: 56px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--raised) }
-.fbc .bx { grid-row: span 3; width: 16px; height: 16px; margin-top: 2px; border-radius: 4px; border: 2px solid #5a5e64 }
-.fbc.on { border: 2px solid var(--plan); background: #1e2a28 } .fbc.on .bx { background: var(--plan); border-color: var(--plan) }
-.fbc b { font-size: 13.5px } .fbc .mn { font-size: 12px; color: #c9ccd1 } .fbc .tc { font-size: 11.5px; color: var(--plan-ink) }
+.fbc .bx { grid-row: span 3; width: 16px; height: 16px; margin-top: 2px; border-radius: 4px; border: 2px solid var(--line2) }
+.fbc.on { border: 2px solid var(--plan); background: var(--acb) } .fbc.on .bx { background: var(--plan); border-color: var(--plan) }
+.fbc b { font-size: 13.5px } .fbc .mn { font-size: 12px; color: var(--muted) } .fbc .tc { font-size: 11.5px; color: var(--plan-ink) }
 .sheet .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap }
 .rpill { padding: 4px 10px; border-radius: 999px; background: var(--raised2); font-weight: 700; font-family: var(--display); letter-spacing: .05em }
+/* a colour that means something is a dot beside normal text, never the text itself */
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; background: var(--rc, var(--muted)) }
+.sheet .h { font: 700 21px/1.15 var(--body); letter-spacing: 0; text-transform: none; color: #fff }
 .person { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line) }
 .switch { min-width: 88px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line2); background: var(--raised2); font-weight: 600 }
-.switch[aria-pressed="true"] { background: var(--plan-bg); border-color: #2a6f63; color: var(--plan-ink) }
+.switch[aria-pressed="true"] { background: var(--plan-bg); border-color: var(--acc); color: var(--plan-ink) }
 
 /* player */
-.player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: #111213; border-top: 1px solid var(--line2);
+.player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--panel2); border-top: 1px solid var(--line2);
   padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center }
 .player .pn { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .player .pt { font: 500 12px var(--mono); color: var(--muted) }
 .player .prog { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--off); overflow: hidden }
 .player .prog i { display: block; height: 100%; width: 0; background: var(--plan) }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); z-index: 45; max-width: min(560px, calc(100% - 32px));
-  background: #232528; border: 1px solid var(--line2); border-radius: 10px; padding: 10px 14px; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5) }
+  background: var(--raised); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 14px; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5) }
 .gate { max-width: 520px; margin: 12vh auto 0; padding: 22px; display: grid; gap: 12px; text-align: center; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel) }
 .loading { padding: 40px 16px; text-align: center; color: var(--muted) }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important } }
 
-/* one pair at a time (v2 phone Research): everything fits on one screen, no scrolling */
-body.one { background: #0E0F13; padding-bottom: 0 }
+/* one pair at a time: the mix editor of the unified phone design (23 Dec 2026). Everything fits on one screen */
+body.one { padding-bottom: 0 }
 body.one .top, body.one .player { display: none !important }
 body.one .wrap { display: block; padding: 0; max-width: none }
-body.one .toast { top: calc(env(safe-area-inset-top, 0px) + 64px); bottom: auto }
-.o { height: 100vh; height: 100dvh; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px;
-  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px); color: #E8E8EC; overflow: hidden; width: 100%; min-width: 0 }
-body.one.has-next .o { height: calc(100vh - 48px); height: calc(100dvh - 48px) }   /* the Up next heading peeks in */
-.o-next { max-width: 520px; margin: 0 auto; padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 24px); color: #E8E8EC }
-.o-next .hd { display: flex; justify-content: space-between; align-items: baseline; height: 26px; font-size: 15px; border-top: 1px solid #2E2F38; padding-top: 8px; box-sizing: content-box }
-.o-next .hd span { font: 600 12.5px var(--mono); color: #5DCAA5 }
-.o-next .sub { font-size: 12.5px; color: #B8B8C2; margin: 4px 0 10px }
-.o-next ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
-.o-next li button { width: 100%; min-height: 52px; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; padding: 6px 12px 6px 10px;
-  border-radius: 10px; border: 1px dashed #2E2F38; background: transparent; color: #6E6F7A }
-.o-next li button.rd { border: 1px solid #3A3B46; background: #24252D; color: #F4F4F8 }
-.o-next li button:disabled { opacity: 1 }
-.o-next .n { font: 600 12px var(--mono); text-align: right }
-.o-next .t { display: grid; min-width: 0; font-size: 13px; line-height: 1.3 }
-.o-next .t span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.o-next .t span + span { font-size: 12.5px; opacity: .8 }
-.o-next .st { font-size: 11.5px; white-space: nowrap }
-.o-next li button.rd .st { color: #5DCAA5 }
-.o-top { display: flex; gap: 8px; flex: none }
-.o-pick { flex: 1; min-width: 0; height: 44px; border: none; border-radius: 8px; background: #3A3B46; color: #F4F4F8; padding: 0 10px 0 12px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500 }
-.o-pick.done { background: #10302b; color: #8ff0df }
+body.one .toast { top: calc(env(safe-area-inset-top, 0px) + 60px); bottom: auto }
+.o { height: 100vh; height: 100dvh; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px calc(env(safe-area-inset-bottom, 0px) + 10px); overflow: hidden; width: 100%; min-width: 0 }
+body.one.has-next .o { height: calc(100vh - 44px); height: calc(100dvh - 44px) }   /* the Up next heading peeks in */
+.o > * { flex: none; min-width: 0 }
+/* top row */
+.o-top { display: flex; align-items: center; gap: 8px }
+.o-bk, .o-gear { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised); color: var(--ink); display: grid; place-items: center }
+.o-pick { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 9px 0 13px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised); font-size: 15px; font-weight: 700 }
 .o-pick .nm { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.o-pick .ct { flex: none; min-width: 84px; text-align: right; font: 700 15px var(--mono); color: #fff }
-.o-pick.done .ct { color: #8ff0df }
-/* saved on this phone / sent (10 Dec 2026) */
-.o-out { flex: none; height: 44px; padding: 0 9px; border-radius: 8px; border: 1px solid #5a4416; background: #2b2112; color: #ffcf86; font: 600 12px var(--body); white-space: nowrap }
-.o-out.ok { border-color: #1d4d44; background: #10302b; color: #8ff0df } .o-out.bad { border-color: #6b2a25; background: #2e1513; color: #ffb0a8 }
-.o-gear { flex: none; width: 44px; height: 44px; border-radius: 8px; border: none; background: #3A3B46; color: #F4F4F8; display: grid; place-items: center }
-.o-wave { position: relative; flex: 1 1 auto; min-height: 100px; max-height: 200px }
+.o-pick .ct { flex: none; display: flex; align-items: center; gap: 6px; color: var(--new); font: 700 17px/1 var(--display); white-space: nowrap }
+.o-pick .ct svg { width: 19px; height: 19px; overflow: visible }
+.o-pick.done .ct { color: var(--ok) }
+.o-pick > svg { flex: none; color: var(--muted) }
+.o-out { flex: none; max-width: 104px; height: 44px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); font: 600 12px/1.2 var(--body) }
+.o-out::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--warn) }
+.o-out.ok::before { background: var(--ok) } .o-out.bad::before { background: var(--st-bad) }
+/* wave */
+.o .o-wave { position: relative; flex: 1 1 150px; min-height: 88px; max-height: 190px; border-radius: 12px; overflow: hidden; background: var(--panel2); border: 1px solid var(--line2) }
 .o-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation }
-.o-tag { position: absolute; font-size: 12px; background: rgba(14,15,19,.78); padding: 2px 6px; border-radius: 4px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.o-time { right: 4px; top: 6px; min-width: 44px; text-align: center; font-family: var(--mono) }
-.o-key { position: absolute; right: 4px; top: 30px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; pointer-events: none }
-.o-key b { font: 700 10.5px var(--mono); letter-spacing: .06em; background: rgba(14,15,19,.78); padding: 1px 5px; border-radius: 3px }
-.o-names { position: absolute; left: 4px; right: 4px; bottom: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; pointer-events: none }
-.o-names .o-tag { position: static; max-width: 64% }
-.o-names b { font-weight: 600; color: #B8B8C2; margin-right: 4px }
-.o-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; padding: 16px; color: #B8B8C2; font-size: 14px; border: 1px dashed #2E2F38; border-radius: 10px }
-.o-empty b { color: #F4F4F8; font-size: 16px }
-.o-row { display: grid; gap: 6px; flex: none }
-.o-way { position: relative; height: 52px; min-width: 0; border-radius: 10px; border: 1.5px solid transparent; background: #24252D; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 4px }
-.o-way .wn { font-size: 12.5px; letter-spacing: -.01em; font-weight: 600; color: #F4F4F8; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.o-way .wh { font-size: 11px; color: #B8B8C2; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.o-way[aria-pressed="true"] { background: #F4F4F8; border-color: #F4F4F8 } .o-way[aria-pressed="true"] .wn { color: #0E0F13 } .o-way[aria-pressed="true"] .wh { color: #3A3B46 }
-.o-way.mapped { gap: 4px; padding: 0 7px }
-.o-way .map { position: relative; display: block; width: 100%; height: 26px }
-.o-way .trk { position: absolute; left: 0; right: 0; top: 0; height: 9px; display: flex; gap: 1px; border-radius: 2px; overflow: hidden }
-.o-way .trk i { display: block; height: 100%; opacity: .35 }
-.o-way .trk i.hl { opacity: 1; outline: 1.5px solid #fff; outline-offset: -1.5px }
-.o-way .map svg { position: absolute; inset: 0; overflow: visible } .o-way .map line { stroke: #39FF14 }
-.o-way[aria-pressed="true"] .trk i.hl { outline-color: #0E0F13 } .o-way[aria-pressed="true"] .map line { stroke: #0E0F13 }
-.o-way .wc { font-size: 11px; color: #B8B8C2; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.o-way[aria-pressed="true"] .wc { color: #3A3B46 }
-.o-way .bdg { position: absolute; top: 4px; right: 5px; width: 16px; height: 16px; border-radius: 999px; background: #39FF14; color: #0E0F13; font: 700 10px/16px var(--mono); text-align: center }
-.o-way .rt { position: absolute; top: 5px; left: 6px; width: 8px; height: 8px; border-radius: 50% }
-.o-line { flex: none; display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 11.5px; color: #B8B8C2 }
+.o-tag { position: absolute; background: #0b0a0fd9; border-radius: 5px; padding: 3px 7px; font-size: 13px; line-height: 1.25; font-weight: 600; color: #fff; max-width: 74%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none }
+.o-tag small { font-size: 12px; font-weight: 500; color: var(--muted) } .o-tag b { color: var(--muted); margin-right: 6px }
+.o-na { left: 6px; bottom: calc(50% + 5px) } .o-nb { left: 6px; bottom: 6px } .o-time { right: 6px; bottom: 6px; font-variant-numeric: tabular-nums }
+.o-key { position: absolute; right: 6px; top: 5px; display: grid; justify-items: end; gap: 1px; pointer-events: none }
+.o-key b { font: 700 12px/1.2 var(--display); letter-spacing: .06em; background: #0b0a0fd9; padding: 1px 5px; border-radius: 3px }
+.o-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; padding: 16px; color: var(--muted); font-size: 14px; background: var(--panel2) }
+.o-empty b { color: var(--ink); font-size: 16px }
+.o-wave:has(.o-empty:not([hidden])) { max-height: none; flex-grow: 1; min-height: 190px }
+/* ways */
+.o-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 12px 0; margin: -8px -12px 0; scroll-padding: 0 12px }
+.o-row::-webkit-scrollbar { display: none }
+.o-way { position: relative; flex: 0 0 calc((100% - 18px) / 3.25); min-width: 0; height: 56px; padding: 0 5px; border-radius: 10px; border: 1.5px solid var(--line2); background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px }
+.o-row.few .o-way { flex: 1 1 0 }
+.o-way[aria-pressed="true"] { border-color: var(--acc); background: var(--acb) }
+.o-way > span:not(.map) { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; line-height: 1.15; letter-spacing: -.02em }
+.o-way .wn { font-weight: 600 } .o-way .wh { color: var(--muted) }
+.o-way:not(.mapped) { gap: 3px }
+.map { display: block; width: 100% } .map svg { display: block; overflow: visible } .map line { stroke: #fff; stroke-width: 1.5 }
+.trk { display: flex; gap: 1px; height: 9px; border-radius: 2px; overflow: hidden } .trk i { display: block; opacity: .32 } .trk .hl { opacity: 1; outline: 1.5px solid #fff; outline-offset: -1.5px }
+.o-way.psd { border-style: dashed } .o-way.psd .map, .o-way.psd .wn { opacity: .38; filter: grayscale(1) } .o-way.psd .wc, .o-way.psd .wh { opacity: .7 }
+.o-way .pr { position: absolute; z-index: 1; left: 50%; top: 7px; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 9px; background: var(--bg); font: 600 12px/1.4 var(--body); white-space: nowrap }
+.o-way .pr i { width: 8px; height: 8px; border-radius: 50% }
+.o .rt, .o .rd { position: absolute; left: 5px; top: 5px; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); z-index: 1 }
+.o .bdg, .o .nb { position: absolute; right: 4px; top: -7px; width: 19px; height: 19px; border-radius: 50%; background: var(--new); color: #0c0c0d; font: 700 13px/19px var(--body) !important; letter-spacing: 0 !important; text-align: center; z-index: 2 }
+/* the mix that plays */
+.o-line { display: flex; align-items: center; gap: 10px; min-height: 26px; font-size: 13px; color: var(--muted) }
 .o-line .s { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.o-line .s b { color: #F4F4F8; font-weight: 600 }
-.o-more { flex: none; background: none; border: none; color: #D3D1DC; font-size: 12px; padding: 4px 0 4px 6px; min-height: 30px; white-space: nowrap }
-.o-try { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px }
+.o-line .s b { color: #fff; font-size: 15px } #oScore { margin-left: 10px }
+.o-more { flex: none; min-height: 36px; margin-block: -5px; padding: 0 0 0 10px; border: 0; background: none; color: var(--acc); font-size: 13px; font-weight: 600; white-space: nowrap }
+/* nine types and the effects */
+.o-try { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px }
 .o-try::-webkit-scrollbar { display: none }
-.o-try button { flex: none; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid #3A3B46; background: #1A1B21; color: #F4F4F8; font-size: 12.5px; font-weight: 500; white-space: nowrap }
-.o-try button.sent { border-style: dashed; color: #8fe3ff; border-color: #2c4a52 }
-.o-try button.on { background: #F4F4F8; color: #0E0F13; border-color: #F4F4F8; font-weight: 600 }
-.o-try button { position: relative }
-.o-try .rd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px }
-.o-try .nb { position: absolute; top: -5px; right: -4px; width: 16px; height: 16px; border-radius: 999px; background: #39FF14; color: #0E0F13; font: 700 10px/16px var(--mono); text-align: center }
-.o-why { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px 6px }
-.o-why .col { display: grid; gap: 5px; align-content: start }
-.o-why .leg { grid-column: 1 / -1; display: flex; gap: 14px; font-size: 11px; color: #B8B8C2; height: 18px; align-items: center }
-.o-why .leg i, .o-why button i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; flex: none }
-.o-why button[aria-pressed="true"] i { outline: 1.5px solid #0E0F13 }
-@media (max-width: 360px) { .o-why button i { display: none } .o-why button { padding: 0 5px } }   /* narrow phones: room for the words */
-.o-why button { height: 30px; border-radius: 8px; border: 1px solid #2E2F38; background: #1A1B21; color: #F4F4F8; font-size: 12px; padding: 0 4px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left }
-.o-why button[aria-pressed="true"] { background: #F4F4F8; color: #0E0F13; border-color: #F4F4F8; font-weight: 600 }
-.o-why { margin-top: 4px }
-@media (max-height: 720px) { .o-why .col { gap: 4px } }   /* short phones: the reasons take the transport's place for a moment */
-.o-try.codes { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; overflow: visible; margin: 0; padding: 0 }
-.o-try.codes button { padding: 0; height: 36px; justify-content: center; min-width: 0; font: 700 12.5px var(--mono); letter-spacing: .03em }
-.o-try.codes .rd { position: absolute; left: 3px; top: 3px; margin: 0; width: 8px; height: 8px; box-shadow: 0 0 0 1.5px #0E0F13 }
-@media (max-width: 360px) { .o-try.codes { gap: 3px } .o-try.codes button { font-size: 11px; letter-spacing: 0 } }
-.o-try .lb { flex: none; align-self: center; font-size: 11.5px; color: #B8B8C2; white-space: nowrap }
-.o-tr { flex: none; display: flex; align-items: flex-start; justify-content: center; gap: 14px }
-#oBars b { font: 700 16px var(--mono) }
-@media (max-width: 360px) { .o-tr { gap: 6px } .o-tr .c { width: 50px } }
-.o-tr .c { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 10px; font-size: 11px; color: #B8B8C2; width: 58px; text-align: center }
-.o-tr .c button { width: 44px; height: 44px; border-radius: 999px; border: none; background: #24252D; color: #F4F4F8; display: grid; place-items: center }
-.o-tr .c button.on { background: #3A3B46; color: #5DCAA5; box-shadow: inset 0 0 0 1.5px #5DCAA5 }
-.o-play { width: 64px; height: 64px; border-radius: 999px; border: none; background: #F4F4F8; display: grid; place-items: center }
-.o-prompt { flex: none; min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 12.5px; color: #B8B8C2; white-space: nowrap; overflow: hidden; position: relative }
-.o-prompt .pt { flex: 1; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis }
-.o-prompt .o-skip { flex: none; height: 40px; padding: 0 12px 0 14px; border-radius: 10px; border: 1px solid #3A3B46; background: #24252D; color: #F4F4F8; font-size: 13px; font-weight: 600; text-decoration: none; display: flex; align-items: center; gap: 4px }
-.o-prompt button { background: none; border: none; color: #8fe3ff; font-size: 12.5px; padding: 2px 0; text-decoration: underline; min-height: 24px }
-.o-rates { flex: none; display: flex; gap: 6px }
-.o-rates button { flex: 1; min-width: 0; height: 62px; border-radius: 10px; border: none; background: #24252D; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: #F4F4F8; font-size: 11.5px; font-weight: 600; line-height: 1.1 }
-.o-rates button i { width: 12px; height: 12px; border-radius: 999px; background: var(--rc) }
-.o-rates button[aria-pressed="true"] { background: var(--rc); color: var(--rt) } .o-rates button[aria-pressed="true"] i { background: var(--rt) }
+.o-try button { position: relative; flex: none; height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); font-size: 13px; font-weight: 500; white-space: nowrap }
+.o-try button.sent { border-style: dashed; color: var(--acc) }
+.o-try .lb { flex: none; align-self: center; font-size: 12px; color: var(--muted); white-space: nowrap }
+.o-try.icons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 7px; overflow: visible; margin: 0; padding: 0 }
+.o-try.icons button { height: 72px; min-width: 0; padding: 0; border-radius: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 13px; font-weight: 600; line-height: 1.1; letter-spacing: -.01em }
+.o-try.icons button.on { background: var(--acb); border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc) }
+svg.si { display: block; width: calc(100% - 18px); height: 44px } svg.si path { vector-effect: non-scaling-stroke; stroke-width: 2.2 }
+.o-fx { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; min-height: 42px }
+.o-try.icons .o-fx button { height: 42px; gap: 2px; font-size: 12px } .o-fx svg { width: 19px; height: 19px } .o-try.icons .o-fx button.on { color: var(--acc) }
+/* transport */
+.o-tr { display: grid; grid-template-columns: 1fr 1fr 72px 1fr 1fr; align-items: center; justify-items: center }
+.o-tr .c { display: grid; justify-items: center; gap: 3px; font-size: 12px; color: var(--muted); white-space: nowrap }
+.o-tr .c:nth-child(1) { grid-column: 1 } .o-tr .c:nth-child(2) { grid-column: 2 } .o-play { grid-column: 3 } .o-tr .c:nth-child(4) { grid-column: 4 } .o-tr .c:nth-child(5) { grid-column: 5 }
+.o-tr > * { grid-row: 1 }
+.o-tr .c button { width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--line2); background: var(--raised); color: var(--ink); display: grid; place-items: center }
+.o-tr .c button b { font: 700 18px/1 var(--display) }
+.o-tr .c button.on { border-color: var(--acc); color: var(--acc); background: var(--acb) }
+.o-play { width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; background: var(--new); color: #0c0c0d; display: grid; place-items: center }
+/* prompt, ratings, reasons */
+.o-prompt { min-height: 40px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); white-space: nowrap }
+.o-prompt .pt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.o-prompt button { flex: none; height: 40px; display: flex; align-items: center; font-size: 13px; font-weight: 600 }
+.o-auto { gap: 7px; padding: 0 2px; border: 0; background: none; color: var(--muted) }
+.o-auto i { flex: none; width: 40px; height: 24px; border-radius: 99px; background: var(--line2); position: relative }
+.o-auto i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff }
+.o-auto[aria-checked="true"] i { background: var(--acc) } .o-auto[aria-checked="true"] i::after { left: 19px }
+.o-skip { gap: 4px; min-width: 96px; justify-content: center; padding: 0 8px 0 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised); color: var(--muted) }
+.o-skip svg { width: 16px; height: 16px }
+.o-rw { position: relative }
+.o-rates { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
+.o-rates button { height: 62px; min-width: 0; padding: 2px; border-radius: 12px; border: 1px solid var(--line2); background: var(--raised); font: 700 15px/1.05 var(--display); letter-spacing: .03em; text-transform: uppercase }
+.o-rates button i { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--rc); margin: 0 auto 6px }
+.o-rates button[aria-pressed="true"] { background: var(--rc); color: #1a0d05 } .o-rates button[aria-pressed="true"] i { background: #1a0d05 }
 .o-rates.off { opacity: .35; pointer-events: none }
-/* next (26 Nov 2026): the reasons pop up over the rating buttons; Auto next switch; style icons; Working divider */
-.o-rw { flex: none; position: relative }
-.o-rw .o-why { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; margin: 0; padding: 8px 10px 10px; border-radius: 10px; border: 1px solid #4A4B58; background: #1A1B21; box-shadow: 0 -10px 28px rgba(0,0,0,.6) }
-.o-rw .o-why[hidden] { display: none }
-.o-why .whd { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; height: 38px }
-.o-why .whd i { flex: none; width: 12px; height: 12px; border-radius: 50%; margin: 0 }
-.o-why .whd b { font-size: 14px; font-weight: 600; color: #F4F4F8; white-space: nowrap }
-.o-why .whd span { flex: 1; min-width: 0; text-align: right; font-size: 12px; color: #B8B8C2; white-space: nowrap }
-.o-why .whd .x { flex: none; width: 42px; height: 38px; padding: 0; border-radius: 8px; border: 1px solid #3A3B46; background: #24252D; color: #F4F4F8; display: grid; place-items: center; text-align: center }
-.o-rw .o-why button[data-why] { height: 38px }
-.o-prompt .o-auto { flex: none; height: 40px; padding: 0 8px; border-radius: 10px; border: 1px solid #3A3B46; background: #1A1B21; color: #F4F4F8; font-size: 12px; text-decoration: none; display: flex; align-items: center; gap: 6px }
-.o-auto i { flex: none; width: 30px; height: 18px; border-radius: 999px; background: #3A3B46; position: relative }
-.o-auto i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #F4F4F8 }
-.o-auto[aria-checked="true"] i { background: #5DCAA5 } .o-auto[aria-checked="true"] i::after { left: 14px; background: #04342C }
-.o-prompt .o-skip { min-width: 104px; justify-content: center }
-.o-try.icons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 1px repeat(2, minmax(0, 1fr)); gap: 5px; overflow: visible; margin: 0; padding: 0 }
-.o-try.icons button { height: 54px; min-width: 0; padding: 3px 0 4px; border-radius: 10px; border: 1.5px solid #3A3B46; background: #15161B; color: #F4F4F8; display: flex; flex-direction: column; align-items: center; justify-content: space-between; font: 700 11px/1 var(--mono); letter-spacing: .03em }
-.o-try.icons button.on { background: #2C2D38; color: #F4F4F8; border-color: #F4F4F8 }
-.o-try.icons button svg { display: block }
-.o-try.icons .dvd { grid-column: 4; grid-row: 1 / span 3; background: #3A3B46 }
-/* short phones: the screen may scroll a little rather than cut the rating buttons off */
-@media (max-height: 740px) { body.one .o, body.one.has-next .o { height: auto; min-height: calc(100vh - 48px); min-height: calc(100dvh - 48px); overflow: visible } .o-try.icons button { height: 48px } .o-try.icons button svg { height: 26px; width: auto } }
-.o-try.icons .rd { position: absolute; left: 3px; top: 3px; margin: 0; width: 8px; height: 8px; box-shadow: 0 0 0 1.5px #0E0F13 }
-.o-try.icons button.fx { color: #D3D1DC; padding-top: 5px }
-.o-try.icons button.fx.on { color: #F4F4F8 }
-.o-try.icons.nofx { grid-template-columns: repeat(3, minmax(0, 1fr)) }
-.o-next .dv { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 4px; background: none; border: none; color: #9A9AA6; font: 700 11px system-ui; letter-spacing: .14em }
-.o-next .dv::before, .o-next .dv::after { content: ""; flex: 1; height: 1px; background: #3A3B46 }
-.o-next .dv b { font: 700 12px var(--mono); letter-spacing: 0; color: #D3D1DC; min-width: 16px; text-align: right }
-.o-next .dv svg { flex: none; transition: none } .o-next .dv[aria-expanded="true"] svg { transform: rotate(180deg) }
-.o-list { display: grid; gap: 0 }
-/* Research activity screen (v2, Bill 10 Dec 2026): three activities; Complete and Improve open their saved sets
-   underneath, accordion-style, one at a time. A chooser, not a progress dashboard. Big targets near the thumb. */
-.h-home { max-width: 520px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; gap: 10px;
-  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); color: #E8E8EC }
+.o-why { position: absolute; inset: auto 0 0; z-index: 5; padding: 8px 10px 10px; border-radius: 12px; border: 1px solid var(--line2); background: var(--panel); box-shadow: 0 -10px 28px #000a; display: grid; gap: 6px }
+.o-why .whd, .o-why .leg { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px }
+.o-why .whd i { width: 12px; height: 12px; border-radius: 50% } .o-why .whd b { font-size: 16px; white-space: nowrap } .o-why .whd span { flex: 1; text-align: right; font-size: 13px; color: var(--muted) }
+.o-why .whd .x { width: 40px; height: 40px; padding: 0; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised); display: grid; place-items: center }
+.o-why .leg { gap: 14px; font-size: 12px; color: var(--muted) } .o-why .leg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px }
+.o-why button[data-why] { height: 40px; min-width: 0; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line2); background: var(--raised); font-size: 13px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.o-why button[data-why][aria-pressed="true"] { background: var(--ink); color: #0c0c0d; font-weight: 600 }
+/* up next */
+.o-next { max-width: 520px; margin: 0 auto; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 24px) }
+.o-next .hd { display: flex; justify-content: space-between; align-items: center; height: 44px; border-top: 1px solid var(--line) }
+.o-next .hd b { font-size: 16px } .o-next .hd span { color: var(--acc); font-size: 13px; font-weight: 600 }
+.o-next .sub { font-size: 13px; color: var(--muted); margin: 0 0 10px }
+.o-next ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.o-next li button { width: 100%; min-height: 54px; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; padding: 6px 12px; border-radius: 12px; border: 1px dashed var(--line2); background: transparent }
+.o-next li button.rd { border-style: solid; background: var(--panel) } .o-next li button:not(.rd) .t { opacity: .55 }
+.o-next li button:disabled { opacity: 1 }
+.o-next .n { color: var(--muted); font-size: 13px }
+.o-next .t { display: grid; min-width: 0; font-size: 14px; line-height: 1.35 } .o-next .t span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .o-next .t span:first-child { font-weight: 700 } .o-next .t span + span { font-size: 13px; color: var(--muted) }
+.o-next .dv { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 4px; background: none; border: none; color: var(--muted); font: 700 13px var(--display); letter-spacing: .1em }
+.o-next .dv::before, .o-next .dv::after { content: ""; flex: 1; height: 1px; background: var(--line) }
+.o-next .dv b { color: var(--ink); letter-spacing: 0 } .o-next .dv svg { flex: none } .o-next .dv[aria-expanded="true"] svg { transform: rotate(180deg) }
+/* shorter phones: smaller rows; the shortest may scroll a little rather than cut the rating buttons off */
+@media (max-height: 859px) { .o { gap: 6px } .o-try.icons { gap: 7px } .o-try.icons button { height: 64px; gap: 3px } svg.si { height: 38px } }
+@media (max-height: 790px) { .o-try.icons { gap: 6px } .o-try.icons button { height: 52px } svg.si { height: 28px } .o-fx { min-height: 36px } .o-try.icons .o-fx button { height: 36px; gap: 0 } .o-fx svg { width: 16px; height: 16px } .o-way { height: 50px; gap: 4px } .o-rates button { height: 54px } .o-play { width: 56px; height: 56px } .o .o-wave { min-height: 104px } }
+@media (max-height: 700px) { body.one .o, body.one.has-next .o { height: auto; min-height: calc(100vh - 44px); min-height: calc(100dvh - 44px); overflow: visible }
+  .o { gap: 5px } .o .o-wave { flex-basis: 88px; min-height: 88px } .o-tag { padding: 1px 6px } .o-try.icons { gap: 5px } .o-try.icons button { height: 42px; gap: 1px; font-size: 12px } svg.si { height: 21px } svg.si path { stroke-width: 1.8 } .o-fx { min-height: 32px } .o-try.icons .o-fx button { height: 32px }
+  .o-way { height: 44px; gap: 3px } .o-rates button { height: 48px } .o-rates button { font-size: 14px; line-height: 1 } .o-rates button i { width: 9px; height: 9px; margin-bottom: 3px } .o-fx svg { width: 14px; height: 14px } .o-try.icons .o-fx button { font-size: 11.5px } .o-tr .c button { width: 38px; height: 38px } .o-line { min-height: 22px } .o-prompt { min-height: 36px } .o-prompt button { height: 36px } }
+/* Research activity screen: three activities; Complete and Improve open their saved sets underneath, one at a time */
+.h-home { max-width: 520px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; gap: 14px; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 14px) }
+.h-top { position: relative; margin: 0 -12px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px 6px }
+.h-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--hair); box-shadow: 0 0 12px #ff4fae66 }
 .h-tt { flex: 1; min-width: 0; display: grid; gap: 1px }
-.h-tt b { font: 700 26px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; color: #F4F4F8 }
-.h-tt span { font-size: 12px; color: #B8B8C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.h-acts { margin-top: auto; display: grid; gap: 10px }
-.h-act { width: 100%; min-height: 76px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid #2E2F38;
-  background: #17181E; color: #F4F4F8; text-align: left }
-.h-act .tx { flex: 1; min-width: 0; display: grid; gap: 3px }
-.h-act .tx b { font: 700 23px/1.05 var(--display); letter-spacing: .04em; text-transform: uppercase }
-.h-act .tx span { font-size: 13px; line-height: 1.3; color: #B8B8C2 }
-.h-act svg { flex: none; width: 22px; height: 22px; color: #D3D1DC; transition: transform .15s }
-.h-act[aria-expanded="true"] { border-color: #5DCAA5; background: #13221F; border-bottom-left-radius: 0; border-bottom-right-radius: 0 }
-.h-act[aria-expanded="true"] svg { transform: rotate(180deg) }
-.h-act.last:not([aria-expanded="true"]) { border-color: #2a6f63 }
-.h-panel { margin-top: -10px; border: 1.5px solid #5DCAA5; border-top: none; border-radius: 0 0 14px 14px; background: #101814; padding: 4px 8px 8px; display: grid; gap: 6px }
-.h-find { width: 100%; height: 44px; margin-top: 4px; padding: 0 12px; border-radius: 10px; border: 1px solid #34373b; background: #0c0c0d; font-size: 16px }
-.h-list { max-height: min(50vh, 420px); overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 0; -webkit-overflow-scrolling: touch }
-.h-row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: none; border-bottom: 1px solid #22302b; background: none;
-  color: #F4F4F8; text-align: left; border-radius: 8px }
-.h-row:last-child { border-bottom: none }
-.h-row .nm { flex: 1; min-width: 0; display: grid; gap: 1px } .h-row .nm span { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.h-row .nm small { font-size: 12px; color: #A9B4AF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.h-row .ct { flex: none; min-width: 34px; height: 30px; padding: 0 9px; border-radius: 999px; display: grid; place-items: center; font: 700 15px var(--mono); background: #10302b; color: #8ff0df }
-.h-row .ct.z { background: none; color: #8A8D96 }
-.h-row.all .nm span { color: #8ff0df }
-.h-row[aria-current="true"] { background: #173a33 }
+.h-tt b { font: 700 22px/1.1 var(--display); letter-spacing: .04em; text-transform: uppercase }
+.h-tt span { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.h-acts { display: grid; gap: 12px }
+.h-act { width: 100%; min-height: 78px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 14px; border: 1.5px solid #62597a; background: var(--panel2); text-align: left }
+.h-act svg { overflow: visible } .h-act > svg:first-child { color: var(--new) }
+.h-act .tx b { display: block; font-size: 19px; color: #fff } .h-act .tx span { display: block; font-size: 14px; line-height: 1.3; color: var(--muted); margin-top: 2px }
+.h-act[aria-expanded="true"] { border-color: var(--new); border-bottom-color: transparent; border-radius: 14px 14px 0 0 } .h-act[aria-expanded="true"] > svg:last-child { transform: rotate(90deg) }
+.h-panel { margin-top: -13.5px; border: 1.5px solid var(--new); border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; background: var(--panel2); overflow: hidden }
+.h-find { width: calc(100% - 20px) !important; margin: 10px }
+.h-list { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none }
+.h-row { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 10px; padding: 6px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left }
+.h-row:last-child { border-bottom: 0 }
+.h-row .nm { flex: 1; min-width: 0; display: grid; gap: 1px } .h-row .nm span { font-size: 15px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.h-row .nm small { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.h-row .ct { flex: none; min-width: 30px; text-align: right; font: 700 20px/1 var(--display); color: var(--new) } .h-row .ct.z { color: var(--ok) }
+.h-row[aria-current="true"] { background: var(--acb) }
 .h-row:disabled { opacity: .55 }
-.h-note { padding: 12px 8px; font-size: 14px; color: #D3D1DC; display: grid; gap: 4px } .h-note b { color: #ffcf86 }
-.h-empty { padding: 18px 4px; color: #B8B8C2; font-size: 14px; display: grid; gap: 6px } .h-empty b { color: #F4F4F8; font-size: 16px }
-.o-li { width: 100%; min-height: 48px; border: none; border-top: 1px solid #23242C; background: none; color: #F4F4F8; display: flex; align-items: center; gap: 8px; padding: 4px 0; text-align: left; font-size: 14px }
-.o-li .nm { flex: 1; min-width: 0; display: grid; gap: 1px } .o-li .nm span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.o-li .nm small { color: #B8B8C2; font-size: 12px }
-.o-li .ct { flex: none; font: 700 14px var(--mono) }
-.o-set { border-top: 1px solid #2E2F38; padding: 12px 0; display: grid; gap: 6px }
-.o-set .t { font-size: 14px; font-weight: 600; color: #F4F4F8 } .o-set .d { font-size: 12.5px; color: #B8B8C2 }
-.o-set input[type=range] { width: 100%; accent-color: #5DCAA5; margin: 4px 0 0; min-height: 32px; padding: 0; border: 0; background: none }
-.o-step { display: flex; align-items: center; gap: 8px } .o-step button { width: 40px; height: 40px; border-radius: 8px; border: none; background: #24252D; font-size: 18px } .o-step b { width: 22px; text-align: center; font: 700 16px var(--mono) }
-.o-skins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
-.o-skin { height: 46px; border-radius: 999px; border: 2px solid #3A3B46; background: #16171C; display: flex; align-items: center; justify-content: center; gap: 6px; opacity: .55; font: 700 12px var(--mono); letter-spacing: .08em }
-.o-skin i { width: 8px; height: 22px; border-radius: 2px } .o-skin[aria-pressed="true"] { opacity: 1; border-color: var(--sp) }
+.h-note { padding: 12px 14px; font-size: 14px; color: var(--muted); display: grid; gap: 4px } .h-note b { color: var(--ink) }
+/* rows of the sheets */
+.o-li { width: 100%; min-height: 52px; border: 0; border-top: 1px solid var(--line); background: none; display: flex; align-items: center; gap: 8px; padding: 6px 0; text-align: left; font-size: 15px }
+.o-li .nm { flex: 1; min-width: 0; display: grid; gap: 1px } .o-li .nm span { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .o-li .nm small { color: var(--muted); font-size: 13px }
+.o-li .ct { flex: none; font: 700 17px var(--display) }
+.o-list { display: grid }
+.o-set { border-top: 1px solid var(--line); padding: 12px 0; display: grid; gap: 6px }
+.o-set .t { font-size: 15px; font-weight: 600 } .o-set .d { font-size: 13px; color: var(--muted) }
+.o-set .hp svg.si { width: 52px; height: 30px } .o-set .hp svg.si path { stroke-width: 1.6 }
+.o-set input[type=range] { width: 100%; accent-color: var(--acc); margin: 4px 0 0; min-height: 32px; padding: 0; border: 0; background: none }
+.o-step { display: flex; align-items: center; gap: 8px } .o-step button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised); font-size: 18px } .o-step b { width: 22px; text-align: center; font: 700 18px var(--display) }
+.o-skins { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px }
+.o-skin { height: 46px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600 }
+.o-skin i { width: 8px; height: 22px; border-radius: 2px } .o-skin[aria-pressed="true"] { border-color: var(--acc); background: var(--acb); box-shadow: inset 0 0 0 1px var(--acc) }
 </style>
 </head>
 <body>
 <header class="top">
   <div class="row">
     <span class="brand">Tower <b>Control</b></span>
-    <span class="lab" style="color:var(--plan-ink)">Research</span>
+    <span class="lab">Research</span>
     <span class="grow"></span>
     <button type="button" class="iconbtn" id="oneBtn" aria-label="Back to one pair at a time">One pair</button>
     <button type="button" class="iconbtn" id="peopleBtn" hidden>People</button>
@@ -390,15 +372,15 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 function toast(t, ms = 6000) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, ms); }
 
 const RATE = [
-  { n: 1, l: "Crash", c: "#ff6b5e", r: 40, m: "doesn't work at all" },
-  { n: 2, l: "Go-around", c: "#ffb547", r: -20, m: "abort, try another approach" },
-  { n: 3, l: "Bumpy", c: "#f0c72e", r: 7, m: "got down, not pretty" },
-  { n: 4, l: "Smooth", c: "#3fe0c5", r: 0, m: "a good mix, worth refining" },
-  { n: 5, l: "G6", c: "#e9eaec", r: 0, m: "perfect: goes to Arrange" },
+  { n: 1, l: "Crash", c: "#E24B4A", r: 40, m: "doesn't work at all" },
+  { n: 2, l: "Go-around", c: "#EF9F27", r: -20, m: "abort, try another approach" },
+  { n: 3, l: "Bumpy", c: "#FAC775", r: 7, m: "got down, not pretty" },
+  { n: 4, l: "Smooth", c: "#97C459", r: 0, m: "a good mix, worth refining" },
+  { n: 5, l: "G6", c: "#5DCAA5", r: 0, m: "perfect: goes to Arrange" },
 ];
 const plane = (rot, col, w = 24) => `<svg aria-hidden="true" width="${w}" height="${Math.round(w * .58)}" viewBox="0 0 34 20" style="transform:rotate(${rot}deg)"><path d="M2 10 L13 9 L19 2 L22 2 L18 9 L28 9 Q33 10 28 11 L18 11 L22 18 L19 18 L13 11 L2 10 Z M3 10 L6 6 L8 6 L7 10 L8 14 L6 14 Z" fill="${col}"/></svg>`;
 const SEC_VAR = { Peak: "--sec-peak", Groove: "--sec-groove", "Bass out": "--sec-bassout", Breakdown: "--sec-breakdown", Fade: "--sec-fade" };
-const SKIN = { low: "#ff2a9d", mid: "#9b5cff", high: "#29f0ff", bg: "#160b26" };
+const SKIN = { low: "#ff2a9d", mid: "#9b5cff", high: "#29f0ff", bg: "#131218" };
 
 let ME = null, ADMIN = false, NAMES = {}, META = { sync: null, feedback: null };
 let SONGS = {}, PLS = [], OPTS = {}, RAT = [], LAST_OPT = null;
@@ -580,7 +562,7 @@ function render() {
   $("fSeg").querySelectorAll("[data-f]").forEach(b => b.onclick = () => { ui.f = b.dataset.f; lsSet("tcr-f", ui.f); ui.shown = 60; render(); });
   const shown = allP.filter(p => pairShown(p, ps, q));
   $("pairList").innerHTML = shown.slice(0, ui.shown).map(p => {
-    const bd = p.ready ? ["LISTEN AGAIN", "#d25cff"] : p.cmp ? ["COMPARE", "#6fd3ff"] : p.reprop ? ["RE-PROPOSAL", "#6fd3ff"] : p.todo === p.opts.length ? ["NEW", "#f0c72e"] : p.todo ? null : p.fixing ? ["FIXING", "#ffb547"] : ["DONE", "#3fe0c5"];
+    const bd = p.ready ? ["LISTEN AGAIN", "#ff4fae"] : p.cmp ? ["COMPARE", "#29e6f5"] : p.reprop ? ["RE-PROPOSAL", "#29e6f5"] : p.todo === p.opts.length ? ["NEW", "#f0c72e"] : p.todo ? null : p.fixing ? ["FIXING", "#ffb547"] : ["DONE", "#4bd98b"];
     const sub = `${p.opts.length} way${p.opts.length > 1 ? "s" : ""} · best ${Math.round(p.best)}${p.n5 ? ` · ${p.n5} in Arrange` : ""}${p.n4 ? ` · ${p.n4} in Review` : ""}${!ADMIN && p.mine ? ` · you rated ${p.mine}` : ""}`;
     return `<button type="button" class="pair" aria-pressed="${ui.pair === p.key}" data-pair="${esc(p.key)}"><b>${esc(shortT(song(p.a)))} → ${esc(shortT(song(p.b)))}</b>${bd ? `<span class="bd" style="background:${bd[1]}">${bd[0]}</span>` : "<span></span>"}<span class="sub">${sub}</span><span class="pcode">${esc(p.key)}</span></button>`;
   }).join("") + (shown.length > ui.shown ? `<button type="button" class="btn more" id="moreBtn">Show more (${shown.length - ui.shown} left)</button>` : "")
@@ -602,9 +584,9 @@ window.addEventListener("popstate", () => { if (ui.view !== "list") return; cons
 
 function optOutcome(o, p) {
   const r = billRating(o.id), mr = rating(o.id);
-  if (ADMIN && pending(o.id)) return [mr == null ? "Clearing: waiting for the PC" : `Rated ${mr}: waiting for the PC`, "#12303a", "#8fe3ff"];
-  if (o.status === "arrange") return [`In Arrange · option ${p.opts.filter(x => billRating(x.id) === 5).indexOf(o) + 1}`, "#10302b", "#8ff0df"];
-  const map = { review: ["#2b2712", "#f6dc77"], looking: ["#2b2712", "#f6dc77"], dropped: ["#2e1513", "#ffb0a8"], ready: ["#3a1f40", "#eab6ff"], fixing: ["#2b2112", "#ffcf86"], making: ["#2b2112", "#ffcf86"] };
+  if (ADMIN && pending(o.id)) return [mr == null ? "Clearing: waiting for the PC" : `Rated ${mr}: waiting for the PC`, "var(--acb)", "var(--acc)"];
+  if (o.status === "arrange") return [`In Arrange · option ${p.opts.filter(x => billRating(x.id) === 5).indexOf(o) + 1}`, "var(--acb)", "var(--acc)"];
+  const map = { review: ["var(--raised)", "#ffe14d"], looking: ["var(--raised)", "#ffe14d"], dropped: ["var(--raised)", "var(--ink)"], ready: ["#3a1f3a", "#ff9ed8"], fixing: ["var(--raised)", "#ffcf86"], making: ["var(--raised)", "#ffcf86"] };
   const c = map[o.status];
   if (!ADMIN && o.status === "todo") return [r == null ? "Bill hasn't rated it" : "", "", ""];
   return [o.data.out || "Not rated yet", c ? c[0] : "", c ? c[1] : ""];
@@ -639,7 +621,7 @@ function optCard(o, i, p) {
   const crash = ADMIN && o.data.crash;
   return `<article class="opt${sel ? " sel" : ""}${v ? " vari" : ""}${dropped ? " dropped" : ""}" data-opt="${esc(o.id)}">
     <div class="r1"><span class="rk${v ? " v" : ""}">${v ? "v" + v.n : i}</span><div style="display:grid;gap:2px;min-width:0"><span class="nm">${esc(who(o.data.name))}</span><span class="why">${sub}</span></div>${pvBtn(o)}</div>
-    ${o.data.held ? `<span class="small" style="color:#ffcf86">${esc(o.data.out)}. It comes back to rate when the new preview is ready.</span>` : o.data.beats_off && hasPv(o) ? `<span class="small" style="color:#ffb0a8">Beat check: the kicks don't line up in this preview. Rate what you hear.</span>` : ""}
+    ${o.data.held ? `<span class="small"><i class="dot" style="--rc:#ffb547"></i>${esc(o.data.out)}. It comes back to rate when the new preview is ready.</span>` : o.data.beats_off && hasPv(o) ? `<span class="small"><i class="dot" style="--rc:var(--st-bad)"></i>Beat check: the kicks don't line up in this preview. Rate what you hear.</span>` : ""}
     ${othHtml}
     ${rateButtons(o.id, r, "data-rate", !hasPv(o) || o.data.held)}
     ${ADMIN && pending(o.id) ? `<span class="pendnote">${isLocal(o.id) ? "Saved on this phone. It sends by itself when you are online." : "Sent. Your PC applies it on its next sync."}</span>` : ""}
@@ -691,10 +673,10 @@ function renderCompare(p) {
   if (!o) { el.innerHTML = ""; return; }
   const v = o.data.variant, old = OPTS[v.parent || v.base], r = rating(old.id);
   el.innerHTML = `<div class="card">
-    <div><span class="lab" style="color:#8fe3ff">Compare: which is better?</span><div class="small muted">${v.by === "you" ? "TCM made the change you asked for" : "TCM tried a change after your rating"}. Listen to both, then pick.</div></div>
+    <div><span class="lab" style="color:var(--acc)">Compare: which is better?</span><div class="small muted">${v.by === "you" ? "TCM made the change you asked for" : "TCM tried a change after your rating"}. Listen to both, then pick.</div></div>
     <div class="cmpgrid">
       <div class="cmpside"><span><span class="vtag">${vlab(old).toUpperCase()} · BEFORE</span></span><b class="small">${esc(old.data.variant ? old.data.variant.what : old.data.name)}</b><span class="small muted">${r ? `Rated ${r} · ${RATE[r - 1].l}` : "Not rated yet"}</span>${pvBtn(old)}</div>
-      <div class="cmpside" style="border-color:#2c4a52"><span><span class="vtag">${vlab(o).toUpperCase()} · THE CHANGE</span></span><b class="small">${esc(v.what)}</b><span class="small muted">${esc(who(v.why))}</span>${pvBtn(o)}</div>
+      <div class="cmpside" style="border-color:var(--acc)"><span><span class="vtag">${vlab(o).toUpperCase()} · THE CHANGE</span></span><b class="small">${esc(v.what)}</b><span class="small muted">${esc(who(v.why))}</span>${pvBtn(o)}</div>
     </div>
     <button type="button" class="btn" id="cmpBoth">Play ${vlab(old)} then ${vlab(o)}</button>
     <div class="cmpwin"><button type="button" class="btn" data-win="old">${vlab(old)} is better</button><button type="button" class="btn" data-win="same">About the same</button><button type="button" class="btn primary" data-win="new">${vlab(o)} is better</button></div>
@@ -718,7 +700,7 @@ function renderSuggest(p, keep) {
   const kids = Object.values(OPTS).filter(x => x.data.variant && x.data.variant.base === fam(o));
   const next = 2 + kids.length, sel = ui.sg;
   el.innerHTML = `<div class="card">
-    <div><span class="lab" style="color:#8fe3ff">${ADMIN ? "Not there yet? Suggest the next try" : "Got an idea? Send it to Bill"}</span><div class="small muted">for ${o.data.variant ? "v" + o.data.variant.n : "this option"}, rated ${r} · ${RATE[r - 1].l}</div></div>
+    <div><span class="lab" style="color:var(--acc)">${ADMIN ? "Not there yet? Suggest the next try" : "Got an idea? Send it to Bill"}</span><div class="small muted">for ${o.data.variant ? "v" + o.data.variant.n : "this option"}, rated ${r} · ${RATE[r - 1].l}</div></div>
     <div class="chips">${sug.map(s => `<button type="button" class="schip" aria-pressed="${sel.has(s.id)}" data-sg="${esc(s.id)}" title="${esc(s.what || "")}">${esc(s.label)}</button>`).join("")}</div>
     <input type="text" id="sgNote" placeholder="Or say it in your own words" aria-label="Your idea for this mix" maxlength="500">
     <button type="button" class="btn primary" id="sgMake">${ADMIN ? (sel.size > 1 ? `Make v${next} to v${next + sel.size - 1}` : `Make v${next}`) : "Send the idea"}</button>
@@ -893,12 +875,12 @@ function rateSheet() {
       return items.length ? `<div class="fbg">${g.label ? `<div><span class="lab" style="color:${gcol[g.id] || "var(--muted)"}">${esc(g.label)}</span> <span class="small muted">${esc(g.note || "")}</span></div>` : ""}<div class="fbgrid">${items.map(chip).join("")}</div></div>` : ""; }).join("")
       + `<div class="fbgrid">${(FB.symptoms || []).filter(s => s.id === "unsure").map(chip).join("")}</div><label class="small muted" for="fbNote" style="display:grid;gap:4px">Anything else? (optional)<textarea id="fbNote" maxlength="500"></textarea></label>`
     : `<div class="fbgrid">${(FB.good || []).map(g => `<button type="button" class="fbc${fv.good.has(g.id) ? " on" : ""}" aria-pressed="${fv.good.has(g.id)}" data-good="${esc(g.id)}"><span class="bx"></span><b>${esc(g.label)}</b></button>`).join("")}</div>
-      ${r === 4 && (FB.suggest || []).length ? `<div class="lab" style="color:#8fe3ff">What would get it to a G6? <span class="small muted" style="text-transform:none;letter-spacing:0;font-family:var(--body)">optional${ADMIN ? " · each becomes a re-proposal to rate" : ""}</span></div><div class="chips">${FB.suggest.map(s => `<button type="button" class="schip" aria-pressed="${fv.sugg.has(s.id)}" data-sugg="${esc(s.id)}">${esc(s.label)}</button>`).join("")}</div>` : ""}
+      ${r === 4 && (FB.suggest || []).length ? `<div class="lab" style="color:var(--acc)">What would get it to a G6? <span class="small muted" style="text-transform:none;letter-spacing:0;font-family:var(--body)">optional${ADMIN ? " · each becomes a re-proposal to rate" : ""}</span></div><div class="chips">${FB.suggest.map(s => `<button type="button" class="schip" aria-pressed="${fv.sugg.has(s.id)}" data-sugg="${esc(s.id)}">${esc(s.label)}</button>`).join("")}</div>` : ""}
       <label class="small muted" for="fbNote" style="display:grid;gap:4px">${r === 4 ? "Or say it in your own words (optional)" : "Anything else? (optional)"}<textarea id="fbNote" maxlength="500"></textarea></label>`;
   const q = r <= 2 ? "What did you hear?" : r === 3 ? "What would make it better?" : "What made it good? (optional)";
-  sheet(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 class="h" id="shTitle">Rate the landing</h2><span class="rpill" style="color:${R.c}">${r} · ${R.l}</span></div>
+  sheet(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 class="h" id="shTitle">Rate the landing</h2><span class="rpill"><i class="dot" style="--rc:${R.c}"></i>${r} · ${R.l}</span></div>
     <div class="pairnm">${esc(o.opt_code)} · ${esc(shortT(song(o.a)))} → ${esc(shortT(song(o.b)))}</div>
-    ${fv.ctx ? `<div class="small" style="color:#8fe3ff">${esc(fv.ctx)}</div>` : ""}
+    ${fv.ctx ? `<div class="small" style="color:var(--acc)">${esc(fv.ctx)}</div>` : ""}
     ${rateButtons(fv.id, r, "data-fr")}
     <div class="small muted">${esc(R.m)}${ADMIN ? (r === 5 ? ". It goes to Arrange's approved mixes." : r === 4 ? ". Kept for refining, not for a set yet." : "") : ". Bill sees your rating; only his move the mixes."}</div>
     <div class="lab" style="color:var(--ink)">${q}</div>
@@ -1089,10 +1071,10 @@ function drawLanes(redrawOnly) {
   lane($("lnM"), { wave: wM, map: t => t, secs: gm.secs, ticks: [tA, tB], marks });
   const qc = gm.pv.qc, offs = (qc && qc.bar_offsets_ms) || [], bw = (gm.aOut - gm.bIn) / Math.max(1, offs.length);
   $("lnBeats").innerHTML = offs.map((x, i) => { const a = Math.abs(x), left = (gm.bIn + i * bw) / gm.secs * 100, wd = bw / gm.secs * 100;
-    return `<i style="left:calc(${left.toFixed(2)}% + 1px);width:calc(${wd.toFixed(2)}% - 2px);background:${a <= 8 ? "#3fe0c5" : a <= 20 ? "#ffb547" : "#ff6b5e"}" title="Bar ${i + 1}: B ${a.toFixed(1)} ms ${x < 0 ? "early" : "late"}">${Math.round(a)}</i>`; }).join("");
+    return `<i style="left:calc(${left.toFixed(2)}% + 1px);width:calc(${wd.toFixed(2)}% - 2px);background:${a <= 8 ? "#4bd98b" : a <= 20 ? "#ffb547" : "#ff6a5d"}" title="Bar ${i + 1}: B ${a.toFixed(1)} ms ${x < 0 ? "early" : "late"}">${Math.round(a)}</i>`; }).join("");
   const good = qc && qc.beats_max_ms <= 15;
   $("lnVerdict").innerHTML = !qc ? `<span class="muted">No beat check for this preview.</span>`
-    : `<b style="color:${good ? "#3fe0c5" : "#ff6b5e"}">${good ? "Beats line up." : "Beats flam."}</b> <span class="muted">Orange ticks are A's bars, blue are B's; in the mix they should sit on top of each other. Median ${(+qc.beats_median_ms).toFixed(1)} ms, worst ${(+qc.beats_max_ms).toFixed(1)} ms.</span>`;
+    : `<i class="dot" style="--rc:${good ? "#4bd98b" : "#ff6a5d"}"></i><b>${good ? "Beats line up." : "Beats flam."}</b> <span class="muted">Orange ticks are A's bars, blue are B's; in the mix they should sit on top of each other. Median ${(+qc.beats_median_ms).toFixed(1)} ms, worst ${(+qc.beats_max_ms).toFixed(1)} ms.</span>`;
 }
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => drawLanes(true), 150); });
 
@@ -1100,17 +1082,24 @@ let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTime
    One pairing fills the screen. TCM's ways to mix it sit in a row (best first); Compare plays them in turn the
    first time you hear a pair. A rating waits 3 s (tap another to change it), then the next pair loads and plays.
    The list above stays as "Every pairing" in Settings, for compare cards, ideas and going back to old ones. */
-const SET = { thr: +(lsGet("tcr-thr") || 70), n: +(lsGet("tcr-n") || 3), skin: lsGet("tcr-skin") || "syn", loop: lsGet("tcr-loop") !== "0", auto: lsGet("tcr-auto") === "1" };   // auto: move to the next pair after a good rating (off unless switched on)
+const SET = { thr: +(lsGet("tcr-thr") || 70), n: +(lsGet("tcr-n") || 3), skin: lsGet("tcr-skin") || "sec", loop: lsGet("tcr-loop") !== "0", auto: lsGet("tcr-auto") === "1" };   // auto: move to the next pair after a good rating (off unless switched on)
 ui.view = lsGet("tcr-view") === "list" ? "list" : "one";
+const SECN = ["#4f9dff", "#36c9b4", "#9bd24a", "#f2c53d", "#ff9440", "#f2647c", "#c46cf0", "#7d84f5"];   // one colour per section, in song order: the same in the waveform and the little maps
 const SKINS = {
+  sec: { name: "SONG", label: "Each part of the song in its own colour", c: [SECN[0], SECN[1], SECN[5]], p: "#29e6f5", bySec: true },
   syn: { name: "SYN", label: "Syndicate 3 band", c: ["#378ADD", "#EF9F27", "#E8E8EC"], p: "#EF9F27" },
   ser: { name: "SER", label: "Serato", c: ["#E24B4A", "#639922", "#378ADD"], p: "#E24B4A", blend: true },
   rek: { name: "REK", label: "rekordbox", c: ["#1F4FC8", "#5FB4F2", "#FFFFFF"], p: "#5FB4F2" },
 };
 const OR = [["#E24B4A", "#2A0808"], ["#EF9F27", "#412402"], ["#FAC775", "#412402"], ["#97C459", "#173404"], ["#5DCAA5", "#04342C"]];
 const ICON = {
-  play: `<svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true"><path d="M5 3.2c0-1.5 1.6-2.4 2.9-1.6l15.2 9.9c1.2.8 1.2 2.5 0 3.3L7.9 24.6C6.6 25.4 5 24.5 5 23V3.2z" fill="#0E0F13"/></svg>`,
-  pause: `<svg width="24" height="26" viewBox="0 0 24 26" aria-hidden="true"><rect x="3" y="2" width="6.5" height="22" rx="2" fill="#0E0F13"/><rect x="14.5" y="2" width="6.5" height="22" rx="2" fill="#0E0F13"/></svg>`,
+  left: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>`,
+  ok: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+  ear: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0118 0v2M4 14h2a1 1 0 011 1v5a1 1 0 01-1 1H4a1 1 0 01-1-1v-5a1 1 0 011-1zM18 14h2a1 1 0 011 1v5a1 1 0 01-1 1h-2a1 1 0 01-1-1v-5a1 1 0 011-1z"/></svg>`,
+  eared: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0117.400-3.200M4 14h2a1 1 0 011 1v5a1 1 0 01-1 1H4a1 1 0 01-1-1v-5a1 1 0 011-1zM19.200 13.700a1.700 1.700 0 012.400 2.400L15 22.800l-3.300.900.900-3.300z"/></svg>`,
+  chev: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`,
+  play: `<svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true"><path d="M5 3.2c0-1.5 1.6-2.4 2.9-1.6l15.2 9.9c1.2.8 1.2 2.5 0 3.3L7.9 24.6C6.6 25.4 5 24.5 5 23V3.2z" fill="currentColor"/></svg>`,
+  pause: `<svg width="24" height="26" viewBox="0 0 24 26" aria-hidden="true"><rect x="3" y="2" width="6.5" height="22" rx="2" fill="currentColor"/><rect x="14.5" y="2" width="6.5" height="22" rx="2" fill="currentColor"/></svg>`,
   back: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 20L9 12l10-8v16z"/><path d="M5 19V5"/></svg>`,
   loop: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>`,
   cmp: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h16M16 4l4 4-4 4"/><path d="M20 16H4M8 12l-4 4 4 4"/></svg>`,
@@ -1140,7 +1129,7 @@ function triedIn(o, s) {
   return v ? rating(v.id) : null;
 }
 const triedAny = o => liveOK(o) ? STYLES.some(s => triedIn(o, s) != null) : rating(o.id) != null;
-const dotC = r => r <= 3 ? "#E5484D" : OR[r - 1][0];   // tried and not good enough: red
+const dotC = r => OR[r - 1][0];   // tried: the rating's own colour
 // up next: your PC's order (the pairs that best complete a set on the template), ready ones first
 function upRank() { const m = new Map(); (ui.aq ? aqOrder().map(q => q.pair) : (META.up_next || {}).pairs || []).forEach((k, i) => m.set(k, i)); return m; }
 const spots = p => p.opts.filter(o => !o.data.variant && rating(o.id) !== 1 && rating(o.id) !== 2);
@@ -1182,18 +1171,16 @@ function wayName(o, first) {
 
 let OL = [], OP = null;   // pairs in this playlist at or above the threshold; the pair on screen
 // a spot as two tiny song maps: A's sections on top, B's underneath, where A leaves and B comes in outlined and joined
-const SECC = { Peak: "#ffa62a", Groove: "#35a095", "Bass out": "#899198", Breakdown: "#8a4554", Fade: "#596168", Intro: "#596168", Outro: "#596168", Build: "#3f8290" };
 function spotMap(o) {
   const A = song(o.a).sections || [], B = song(o.b).sections || [];
   if (!A.length || !B.length) return "";
   const len = s => Math.max(1, s.bars || (s.t1 != null && s.t0 != null ? s.t1 - s.t0 : 1));
   const bar = (secs, hi) => { const tot = secs.reduce((x, s) => x + len(s), 0); let at = 0, mid = 50;
-    const html = secs.map(s => { const w = len(s) / tot * 100, on = s.i === hi; if (on) mid = (at + w / 2); at += w;
-      return `<i class="${on ? "hl" : ""}" style="flex:${len(s)};background:${SECC[s.label] || "#3f8290"}"></i>`; }).join("");
+    const html = secs.map((s, k) => { const w = len(s) / tot * 100, on = s.i === hi; if (on) mid = (at + w / 2); at += w;
+      return `<i class="${on ? "hl" : ""}" style="flex:${len(s)};background:${SECN[k % 8]}"></i>`; }).join("");
     return { html, mid }; };
   const a = bar(A, o.data.a_sec), b = bar(B, o.data.b_sec);
-  return `<span class="map" aria-hidden="true"><span class="trk">${a.html}</span><span class="trk" style="top:17px">${b.html}</span>
-    <svg width="100%" height="26"><line x1="${a.mid.toFixed(1)}%" y1="9" x2="${b.mid.toFixed(1)}%" y2="17" stroke-width="1.5"/></svg></span>`;
+  return `<span class="map" aria-hidden="true"><span class="trk">${a.html}</span><svg width="100%" height="8"><line x1="${a.mid.toFixed(1)}%" y1="0" x2="${b.mid.toFixed(1)}%" y2="8"/></svg><span class="trk">${b.html}</span></span>`;
 }
 /* ---------- Research activities (v2; Bill 10 Dec 2026) ----------
    Your PC publishes META.approval (tower/fr_sync.py approval_queue): every saved set, what blocks it, a queue of
@@ -1208,9 +1195,9 @@ ui.aq = false;                     // while you listen through a set: "complete"
 ui.hOpen = undefined;              // the activity open on the home (one at a time); first time: the last one used
 ui.impSkip = new Set();            // Improve: pairs skipped this visit (only here: a skip is not sent to the PC)
 const ACTS = {
-  complete: { t: "Complete a set", d: "Critical unresolved mixes needed to perform a set." },
-  improve: { t: "Improve a set", d: "Explore and approve additional mixes for flexibility within a set." },
-  all: { t: "All mixes", d: "Explore all potential joins throughout the database." },
+  complete: { t: "Complete a set", d: "Approve the mixes a set still needs", i: "ok" },
+  improve: { t: "Improve a set", d: "Find more good mixes for a set", i: "eared" },
+  all: { t: "All mixes", d: "Every pair of songs, no set to pick", i: "ear" },
 };
 const hasApprovals = () => ADMIN && !!(META.approval && (META.approval.sets || []).length);
 const hasImprove = () => ((META.approval || {}).sets || []).some(s => Array.isArray(s.improve));   // an older PC does not send it
@@ -1317,11 +1304,11 @@ function renderHome() {
   const act = k => {
     const ac = ACTS[k], acc = k !== "all", open = ui.hOpen === k;
     return `<button type="button" class="h-act${lastAct === k ? " last" : ""}" id="hAct-${k}" data-open="${k}" ${acc ? `aria-expanded="${open}" aria-controls="hPanel"` : ""}>
-      <span class="tx"><b>${ac.t}</b><span>${ac.d}</span></span>${acc ? ICON.down : ICON.right}</button>${open ? panel(k) : ""}`;
+      ${ICON[ac.i]}<span class="tx"><b>${ac.t}</b><span>${ac.d}</span></span>${ICON.chev}</button>${open ? panel(k) : ""}`;
   };
   main.dataset.built = "home";
   main.innerHTML = `<div class="h-home">
-    <div class="o-top"><div class="h-tt"><b>Research</b><span id="hSync"></span></div>
+    <div class="o-top h-top"><a class="o-bk" href="./" aria-label="Back to Festival Radar">${ICON.left}</a><div class="h-tt"><b>Research</b><span id="hSync"></span></div>
       <button type="button" class="o-out" id="oOut" hidden></button>
       <button type="button" class="o-gear" id="oGear" aria-label="Settings">${ICON.gear}</button></div>
     <div class="h-acts">${act("complete")}${act("improve")}${act("all")}</div>
@@ -1364,30 +1351,31 @@ function renderOne() {
   if (main.dataset.built !== "one") {
     main.dataset.built = "one";
     main.innerHTML = `<div class="o">
-      <div class="o-top"><button type="button" class="o-pick" id="oPick" aria-haspopup="dialog"><span class="nm" id="oPl"></span><span class="ct" id="oCt"></span>${ICON.down}</button>
+      <div class="o-top"><button type="button" class="o-bk" id="oBk" aria-label="Back to Research" ${hasApprovals() ? "" : "hidden"}>${ICON.left}</button>
+        <button type="button" class="o-pick" id="oPick" aria-haspopup="dialog"><span class="nm" id="oPl"></span><span class="ct" id="oCt"></span>${ICON.down}</button>
         <button type="button" class="o-out" id="oOut" hidden></button>
         <button type="button" class="o-gear" id="oGear" aria-label="Settings">${ICON.gear}</button></div>
       <div class="o-wave" id="oWaveBox"><canvas id="oWave" aria-label="Track A on the top half fading out, track B on the bottom half coming in. Up means more. Tap to jump."></canvas>
         <span class="o-tag o-time" id="oTime"></span>
         <span class="o-key" id="oKey" aria-hidden="true"></span>
-        <div class="o-names"><span class="o-tag" id="oScore" style="color:#5DCAA5;font-weight:600"></span><span class="o-tag" id="oA"></span><span class="o-tag" id="oB"></span></div>
+        <span class="o-tag o-na" id="oA"></span><span class="o-tag o-nb" id="oB"></span>
         <div class="o-empty" id="oEmpty" hidden></div></div>
       <div class="o-row" id="oRow"></div>
-      <div class="o-line"><span class="s" id="oLine"></span><button type="button" class="o-more" id="oMore"></button></div>
+      <div class="o-line"><span class="s"><span id="oLine"></span><span id="oScore"></span></span><button type="button" class="o-more" id="oMore"></button></div>
       <div class="o-try" id="oTry" role="group" aria-label="Try another way"></div>
       <div class="o-tr">
         <div class="c"><button type="button" id="oBack" aria-label="Back to B in">${ICON.back}</button>B in</div>
+        <div class="c" id="oBarsC" hidden><button type="button" id="oBars" aria-label="Overlap length: tap for another"><b id="oBarsN"></b></button>Bars</div>
         <button type="button" class="o-play" id="oPlay" aria-label="Play">${ICON.play}</button>
         <div class="c"><button type="button" id="oLoop" aria-label="Loop: play it again from the top">${ICON.loop}</button>Loop</div>
         <div class="c"><button type="button" id="oCmp" aria-label="Compare the ways">${ICON.cmp}</button><span id="oCmpL">Compare</span></div>
-        <div class="c" id="oBarsC" hidden><button type="button" id="oBars" aria-label="Overlap length: tap for another"><b id="oBarsN"></b></button>bars</div>
       </div>
       <div class="o-prompt" id="oPrompt" aria-live="polite"></div>
       <div class="o-rw"><div class="o-rates" id="oRates">${RATE.map((x, i) => `<button type="button" data-or="${x.n}" style="--rc:${OR[i][0]};--rt:${OR[i][1]}" aria-label="${x.n} ${x.l}: ${x.m}"><i></i>${x.l === "Go-around" ? "Go around" : x.l}</button>`).join("")}</div>
       <div class="o-why" id="oWhy" role="group" aria-label="What went wrong" hidden></div></div>
     </div>
     <section class="o-next" id="oNext" aria-label="Up next" hidden></section>`;
-    toast("Test version of Research, 26 Nov", 3500);
+    $("oBk").onclick = goHome;
     $("oPick").onclick = () => ui.aq ? goHome() : plSheet();
     $("oGear").onclick = setSheet;
     $("oOut").onclick = obTap; obShow();
@@ -1406,7 +1394,7 @@ function renderOne() {
   const t = tally(OL), plName = ui.aq ? aqLabel() : String(ui.pl || "all") === "all" ? "All playlists" : (PLS.find(x => String(x.id) === String(ui.pl)) || {}).name || "All playlists";
   const finished = t.total > 0 && t.done === t.total;
   $("oPick").classList.toggle("done", finished);
-  $("oPl").textContent = plName; $("oCt").textContent = (finished ? "✓ " : "") + `${t.done}/${t.total}`;
+  $("oPl").textContent = plName; $("oCt").innerHTML = finished ? "✓ Done" : t.total ? `${ICON.eared}${t.total - t.done} to go` : "";
   $("oPick").setAttribute("aria-label", ui.aq ? `${ACTS[ui.aq].t}: ${plName}, ${t.done} of ${t.total} done. Back to Research activities` : `Playlist ${plName}, ${t.done} of ${t.total} reviewed. Change playlist`);
   // the pair on screen stays put until you rate it or pick another
   OP = OL.find(p => p.key === ui.cp) || null;
@@ -1426,18 +1414,22 @@ function renderOne() {
     if ($("oList")) $("oList").onclick = () => setView("list");
     if ($("oHome")) $("oHome").onclick = goHome;
   } else em.hidden = true;
-  // the row of ways
-  const n = Math.max(2, Math.min(5, SET.n)), bi = ui.bi || 0, row = W.slice(bi * n, bi * n + n);
-  $("oRow").style.gridTemplateColumns = `repeat(${Math.max(1, row.length)}, minmax(0, 1fr))`;
+  // the ways, sideways: every one that plays. Rated below Smooth = passed: greyed with your word for it, never the one that is open
+  const el = $("oRow"), at = el.dataset.for === (OP ? OP.key : "") ? el.scrollLeft : 0;
+  el.dataset.for = OP ? OP.key : ""; el.classList.toggle("few", W.length < 4);
   const tried = ui.cmp ? ui.cmp.tried : [];
-  $("oRow").innerHTML = row.map(w => { const [nm, h] = wayName(w, bi === 0 && w === W[0] && !w.data.variant), ti = tried.indexOf(w.id);
-    const r = liveOK(w) ? STYLES.map(s => triedIn(w, s)).filter(x => x != null).reduce((m, x) => Math.max(m, x), 0) || null : rating(w.id);
+  el.innerHTML = W.map(w => { const [nm, h] = wayName(w, w === W[0] && !w.data.variant), ti = tried.indexOf(w.id), on = w.id === ui.sel;
+    const r = liveOK(w) ? STYLES.map(s => triedIn(w, s)).filter(x => x != null).reduce((m, x) => Math.max(m, x), 0) || null : rating(w.id), psd = r && r < 4 && !on, word = r ? RATE[r - 1].l.replace("-", " ") : "";
     const map = w.data.variant ? "" : spotMap(w), sa = w.data.sa || {}, sbx = w.data.sb || {};
     const body = map ? `${map}<span class="wc">${esc(sa.label || "?")} → ${esc(sbx.label || "?")}</span>` : `<span class="wn">${esc(nm)}</span><span class="wh">${esc(h)}</span>`;
-    return `<button type="button" class="o-way${map ? " mapped" : ""}" data-way="${esc(w.id)}" aria-pressed="${w.id === ui.sel}" aria-label="${esc(nm + ", " + h)}">${r ? `<span class="rt" style="background:${dotC(r)}" title="Tried: best was ${RATE[r - 1].l}"></span>` : ""}${body}${ti >= 0 ? `<span class="bdg">${ti + 1}</span>` : ""}</button>`; }).join("");
-  $("oRow").querySelectorAll("[data-way]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oSelect(b.dataset.way, true); });
+    return `<button type="button" class="o-way${map ? " mapped" : ""}${psd ? " psd" : ""}" data-way="${esc(w.id)}" aria-pressed="${on}" aria-label="${esc(nm + ", " + h + (r ? ", rated " + word : ""))}">${psd ? `<b class="pr"><i style="background:${OR[r - 1][0]}"></i>${esc(word)}</b>` : r ? `<span class="rt" style="background:${OR[r - 1][0]}" title="Tried: best was ${esc(word)}"></span>` : ""}${body}${ti >= 0 ? `<span class="bdg">${ti + 1}</span>` : ""}</button>`; }).join("");
+  el.scrollLeft = at;
+  const cur = el.querySelector('[aria-pressed="true"]');
+  if (cur && el.dataset.sel !== ui.sel) { const x = cur.offsetLeft - el.offsetLeft; if (x < el.scrollLeft || x + cur.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = x - 16; }
+  el.dataset.sel = ui.sel || "";
+  el.querySelectorAll("[data-way]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oSelect(b.dataset.way, true); });
   const rest = W.length + (OP ? OP.opts.filter(x => !playable(x)).length : 0);
-  $("oMore").textContent = OP ? (rest > row.length ? `All ways (${rest}) ▾` : "More ▾") : "";
+  $("oMore").textContent = OP ? `All ways (${rest})` : "";
   $("oMore").hidden = !OP;
   // the line under the row: what this way does
   if (o) {
@@ -1446,11 +1438,11 @@ function renderOne() {
     // just the name of what's playing; what each style does is in Settings > Styles
     const hp = heard(o).data.pv || {}, v = o.data.variant;
     const nm = liveOK(o) ? MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower) : v ? (v.mix && MIXN[v.mix]) || v.what || "" : MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower);
-    $("oLine").innerHTML = `<b>${esc(nm)}</b>${o.data.stale && !pending(o.id) ? ` · <span style="color:#ffcf86">changed since you rated it: rate again</span>` : ""}${ro ? ` · <span style="color:${OR[ro - 1][0]}">rated ${RATE[ro - 1].l}</span>` : ""}${o.data.beats_off ? ` · <span style="color:#ffb0a8">beats off</span>` : ""}`;
+    $("oLine").innerHTML = `<b>${esc(nm)}</b>${o.data.stale && !pending(o.id) ? ` · <span><i class="dot" style="--rc:#ffb547"></i>changed since you rated it: rate again</span>` : ""}${ro ? ` · <span><i class="dot" style="--rc:${OR[ro - 1][0]}"></i>${RATE[ro - 1].l.replace("-", " ")}</span>` : ""}${o.data.beats_off ? ` · <span><i class="dot" style="--rc:var(--st-bad)"></i>beats off</span>` : ""}`;
     const A = song(o.a), B = song(o.b);
     $("oScore").textContent = `Score ${Math.round(o.score)}`;
-    $("oA").innerHTML = `<b>A</b>${esc(shortT(A))} · ${esc(A.cam || "")} · ${Math.round(A.bpm)}`;
-    $("oB").innerHTML = `<b>B</b>${esc(shortT(B))} · ${esc(B.cam || "")} · ${Math.round(B.bpm)}`;
+    $("oA").innerHTML = `<b>A</b>${esc(shortT(A))} <small>${esc(A.cam || "")} · ${Math.round(A.bpm)}</small>`;
+    $("oB").innerHTML = `<b>B</b>${esc(shortT(B))} <small>${esc(B.cam || "")} · ${Math.round(B.bpm)}</small>`;
     signAhead(OP.opts); waveGet(o.a); waveGet(o.b);
     if (tcOK(o)) TC.ahead(o);
     else if (stemOK(o)) { stemBuf(o.data.stems.a).catch(() => {}); stemBuf(o.data.stems.b).catch(() => {}); }   // ready before you tap play
@@ -1458,7 +1450,7 @@ function renderOne() {
   } else { $("oLine").textContent = ""; $("oScore").textContent = ""; $("oA").innerHTML = ""; $("oB").innerHTML = ""; }
   renderStyles(o);
   for (const id of ["oScore", "oA", "oB", "oTime", "oKey"]) $(id).hidden = !o;
-  const P = PALS[SET.pal]; $("oKey").innerHTML = `<b style="color:${P.v}">VOL</b><b style="color:${P.e}">BAS</b><b style="color:${P.f}">FIL</b>`;   // what the lines are
+  const P = PALS[SET.pal]; $("oKey").innerHTML = `<b style="color:${P.v}">VOL</b><b style="color:${P.e}">BASS</b><b style="color:${P.f}">FILTER</b>`;   // what the lines are
   $("oRates").classList.toggle("off", !o);
   for (const id of ["oPlay", "oBack", "oLoop"]) $(id).disabled = !o;
   oControls(); oPrompt(); oDraw(true); renderUpNext();
@@ -1539,7 +1531,7 @@ function renderTry(o) {
   const chip = x => {
     const m = x.id.replace(/^mix_/, ""), mv = styles.includes(x) ? made(m) : null, cur = (o.data.pv || {}).mix === m;
     const name = x.label.replace(/^Try (an? )?/, "").replace(/^./, c => c.toUpperCase());
-    if (cur) return `<button type="button" class="sent" aria-pressed="true" style="border-style:solid;color:#0E0F13;background:#F4F4F8;border-color:#F4F4F8" title="${esc(x.what || "")}">${esc(name)}</button>`;
+    if (cur) return `<button type="button" class="sent" aria-pressed="true" style="border-style:solid;color:#0E0F13;background:var(--ink);border-color:var(--ink)" title="${esc(x.what || "")}">${esc(name)}</button>`;
     if (mv) return playable(mv) ? `<button type="button" data-play="${esc(mv.id)}" title="${esc(x.what || "")}">▶ ${esc(name)}</button>`
       : `<button type="button" class="sent" aria-disabled="true" data-try="${esc(x.id)}" title="${esc(x.what || "")}">Making: ${esc(name)}</button>`;
     const a = asked(x.id);
@@ -1979,9 +1971,9 @@ function styleIcon(s) {
   else if (!cut && (vol ? eq === "center" || eq === "end" : true)) { eA = t => 1 - lin(t, half, half + bt); eB = t => lin(t, half, half + bt); }
   if (flt === "lp_lp" || flt === "lp_hp" || flt === "hp_hp") { fB = t => 1 - lin(t, 0, half); fA = t => lin(t, half, 1); }
   else if (flt === "hp_half") fA = t => .5 * lin(t, half, 1);
-  const W = 50, H = 30, path = (fn, floor, off) => { let d = ""; for (let k = 0; k <= 32; k++) { const t = k / 32; d += (k ? "L" : "M") + (3 + t * (W - 6)).toFixed(1) + " " + (floor - off - fn(t) * 10).toFixed(1); } return d; };
+  const path = (fn, floor, off) => { let d = ""; for (let k = 0; k <= 32; k++) { const t = k / 32; d += (k ? "L" : "M") + (3 + t * 44).toFixed(1) + " " + (floor - off - fn(t) * 10).toFixed(1); } return d; };
   const ln = (fn, floor, off, col) => fn ? `<path d="${path(fn, floor, off)}" stroke="${col}"/>` : "";
-  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none" aria-hidden="true"><path d="M2 15.5H${W - 2}" stroke="#4A4B58"/><g stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">`
+  return `<svg class="si" viewBox="1 0 48 30" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M2 15.5H48" stroke="#5a5468" style="stroke-width:1"/><g stroke-linejoin="round" stroke-linecap="round">`
     + ln(fA, 13, 2, P.f) + ln(fB, 28, 2, P.f) + ln(eA, 13, 1, P.e) + ln(eB, 28, 1, P.e) + ln(gA, 13, 0, P.v) + ln(gB, 28, 0, P.v) + `</g></svg>`;
 }
 // effects sit beside the styles; only Tower Control's own player can do them, so they show only when it plays the mix
@@ -1999,14 +1991,12 @@ function renderStyles(o) {
     const cur = STYLE_SPEC[ui.style] ? ui.style : "tower", fam0 = fam(o);
     const ratedIn = s => triedIn(o, s);
     const tried = ui.cmp ? ui.cmp.tried : [];
-    // all nine in one row, by their short code; the full name of the one playing leads the line above
     el.classList.remove("codes"); el.classList.add("icons"); el.classList.toggle("nofx", !tcOK(o));
     const fxOn = tcOK(o) ? tcFx(o) : [];
-    // nine styles in a fixed 3 by 3 block, each drawn as its own curves; six effects beside them, same three rows
+    // nine styles in a fixed 3 by 3 block, each drawn as its own curves; the six effects in one row under them
     el.innerHTML = STYLES.map((s, i) => { const r = ratedIn(s), ti = tried.indexOf(o.id + "|" + s);
-      return `<button type="button" data-style="${s}" style="grid-column:${i % 3 + 1};grid-row:${Math.floor(i / 3) + 1}" aria-pressed="${s === cur}" aria-label="${esc(MIXN[s])}" class="${s === cur ? "on" : ""}" title="${esc(MIXN[s] + ": " + STYLE_HINT[s])}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(s)}${esc(MIXC[s])}${ti >= 0 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("")
-      + (!tcOK(o) ? "" : `<span class="dvd"></span>`
-      + (cur === "direct" ? [] : FX_BTN).map(([c, name, d], i) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" style="grid-column:${5 + i % 2};grid-row:${Math.floor(i / 2) + 1}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>${c}</button>`).join(""));
+      return `<button type="button" data-style="${s}" style="grid-column:${i % 3 + 1};grid-row:${Math.floor(i / 3) + 1}" aria-pressed="${s === cur}" aria-label="${esc(MIXN[s])}" class="${s === cur ? "on" : ""}" title="${esc(MIXN[s] + ": " + STYLE_HINT[s])}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(s)}<span>${esc(MIXN[s].replace(" blend", "").replace(", cut out", ", cut"))}</span>${ti >= 0 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("")
+      + (!tcOK(o) ? "" : `<div class="o-fx">` + (cur === "direct" ? [] : FX_BTN).map(([c, name, d]) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><span>${c}</span></button>`).join("") + "</div>");
     el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oStyle(b.dataset.style, true); });
     el.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; const f = b.dataset.fx;
       tcChange(() => { const on = new Set(tcFx(o)); on.has(f) ? on.delete(f) : on.add(f); ui.fx = [...on].sort().join() === [...liveFx(o)].sort().join() ? null : [...on]; }); });
@@ -2127,7 +2117,7 @@ function oDraw(full) {
     const off = document.createElement("canvas"), r = window.devicePixelRatio || 1;
     off.width = Math.round(w * r); off.height = Math.round(h * r);
     const c = off.getContext("2d"); c.setTransform(r, 0, 0, r, 0, 0);
-    c.fillStyle = "#0E0F13"; c.fillRect(0, 0, w, h);
+    c.fillStyle = "#131218"; c.fillRect(0, 0, w, h);
     if (gm) waveBody(c, w, h, o, gm, wa, wb);
     oCache = { key, off };
   }
@@ -2142,12 +2132,11 @@ function oDraw(full) {
 // one beat, A fades out by A out (to about half if an exit effect catches it); cut = A plays to A out, then B.
 const EXIT_FX = ["echo", "reverb", "brake", "loop_roll"];
 const FXN = { echo: "echo out", reverb: "reverb wash", brake: "brake", loop_roll: "loop roll", flanger: "flanger on A", filter_sweep: "filter sweep on A" };
-const PALS = { neon: { name: "Neon City", v: "#39FF14", e: "#FF00FF", f: "#00F0FF" }, synth: { name: "Synthwave", v: "#FF2E97", e: "#00E5FF", f: "#FFE14D" }, outrun: { name: "Outrun", v: "#FF6EC7", e: "#B967FF", f: "#FF9E2C" } };
-SET.pal = PALS[lsGet("tcr-pal")] ? lsGet("tcr-pal") : "neon";
+const PALS = { synth: { name: "Synthwave", v: "#ff5fb4", e: "#29e6f5", f: "#ffe14d" }, neon: { name: "Neon City", v: "#39FF14", e: "#FF00FF", f: "#00F0FF" }, outrun: { name: "Outrun", v: "#FF6EC7", e: "#B967FF", f: "#FF9E2C" } };
+SET.pal = PALS[lsGet("tcr-pal")] ? lsGet("tcr-pal") : "synth";
 // the styles by what they are on a mixer (19 Nov 2026: plain names replaced Tower, Glide, Cruise and the rest)
 const MIXN = { tower: "Bass swap", layer: "Vocal over", glide: "Crossfade", cruise: "Low-pass blend", climb: "Filter build", formation: "3-band blend",
   descent: "High-pass blend", handoff: "Hard swap", merge: "Fade in, cut out", direct: "Drop swap" };
-const MIXC = { tower: "BSW", glide: "XFD", cruise: "LPB", climb: "FBD", formation: "3BD", descent: "HPB", handoff: "HSW", merge: "FCO", direct: "DSW" };   // the names' initials
 function mixOf(o, gm) {
   if (o.def) return defCurves(o, gm);
   const pv = o.data.pv || {}, fx = pv.fx || [], ex = fx.some(f => EXIT_FX.includes(f)), vol = pv.vol, eq = pv.eq, flt = pv.flt;
@@ -2194,11 +2183,11 @@ function mixWords(o) {
 }
 function waveBody(c, w, h, o, gm, wa, wb) {
   // no labels over the lines (B in, Swap, A out): the waveform shows them, so it gets the full height
-  const top = 2, mid = top + (h - top) / 2, amp = (h - top) / 2 - 2, S = SKINS[SET.skin] || SKINS.syn, x0 = gm.bIn / gm.secs * w, x1 = gm.aOut / gm.secs * w;
+  const top = 2, mid = top + (h - top) / 2, amp = (h - top) / 2 - 2, S = SKINS[SET.skin] || SKINS.sec, x0 = gm.bIn / gm.secs * w, x1 = gm.aOut / gm.secs * w;
   const MX = mixOf(o, gm), P = PALS[SET.pal];
-  c.fillStyle = "rgba(93,202,165,0.08)"; c.fillRect(x0, top, x1 - x0, h - top);
+  c.fillStyle = "rgba(255,255,255,0.05)"; c.fillRect(x0, top, x1 - x0, h - top);
   // gain(t) and bass(t) reshape the waveform the way the mix does: you see A thin out and B fill in
-  const half = (wv, map, dir, from, gain, band) => {
+  const half = (wv, map, dir, from, gain, band, secs) => {
     if (!wv || wv.state !== "ok") return false;
     // band levels for every pixel column, then scale this half so its loudest column (before the fades) fills it:
     // a quiet part (a bass-out section, say) still reads clearly on a phone
@@ -2210,24 +2199,26 @@ function waveBody(c, w, h, o, gm, wa, wb) {
       if (fb <= fa) fb = fa + 1; if (fb <= 0 || fa >= wv.n) continue;
       const m = [0, 0, 0];
       for (let f = Math.max(0, fa); f < Math.min(wv.n, fb); f++) for (let b = 0; b < 3; b++) { const v = wv.data[f * 3 + b]; if (v > m[b]) m[b] = v; }
+      let sx = 0; if (S.bySec) while (sx < secs.length - 1 && s0 >= secs[sx + 1].t0) sx++;
       // each band on its own, as Syndicate draws it (and the PC's Research lanes): low widest, mid and high inside it
-      cols.push([x, m, m[0] / 255, m[1] / 255 * .74, m[2] / 255 * .5, t0]);
+      cols.push([x, m, m[0] / 255, m[1] / 255 * .74, m[2] / 255 * .5, t0, SECN[sx % 8]]);
     }
     let mx = 0; for (const q of cols) mx = Math.max(mx, q[2], q[3], q[4]);
     const k = amp * .96 / Math.max(mx, .4);
-    for (const [x, m, l, md, hi, t] of cols) {
+    for (const [x, m, l, md, hi, t, sc] of cols) {
       const g = gain(t), [bl, bm, bh] = band(t);
       const bar = (hgt, col) => { if (hgt < .4) return; c.fillStyle = col; c.fillRect(x, (dir < 0 ? mid : h) - hgt, 1, hgt); };
-      if (S.blend) { const tot = m[0] * bl + m[1] + m[2] || 1; bar(Math.max(l * bl, md, hi) * k * g, `rgb(${Math.min(255, m[0] * bl / tot * 330) | 0},${Math.min(255, m[1] / tot * 276) | 0},${Math.min(255, m[2] / tot * 357) | 0})`); }
+      if (S.bySec) { const ga = c.globalAlpha; c.globalAlpha = ga * .42; bar(Math.max(l * bl, md * bm, hi * bh) * k * g, sc); bar(md * bm * k * g, sc); bar(hi * bh * k * g, sc); c.globalAlpha = ga; }   // same colour laid over itself: lows, mids and highs still show
+      else if (S.blend) { const tot = m[0] * bl + m[1] + m[2] || 1; bar(Math.max(l * bl, md, hi) * k * g, `rgb(${Math.min(255, m[0] * bl / tot * 330) | 0},${Math.min(255, m[1] / tot * 276) | 0},${Math.min(255, m[2] / tot * 357) | 0})`); }
       else { bar(l * bl * k * g, S.c[0]); bar(md * bm * k * g, S.c[1]); bar(hi * bh * k * g, S.c[2]); }
     }
     return true;
   };
   c.globalAlpha = .55;
-  const okA = half(wa, gm.mapA, -1, null, MX.gA, MX.bandA), okB = half(wb, gm.mapB, 1, gm.bHeard, MX.gB, MX.bandB);
+  const okA = half(wa, gm.mapA, -1, null, MX.gA, MX.bandA, gm.A.sections || []), okB = half(wb, gm.mapB, 1, gm.bHeard, MX.gB, MX.bandB, gm.B.sections || []);
   c.globalAlpha = 1;
-  if (!okA || !okB) { c.fillStyle = "#8A8A96"; c.font = "12px system-ui"; c.textAlign = "center"; c.fillText(wa.state === "loading" || wb.state === "loading" ? "Loading the waveform…" : "No waveform for this song yet", w / 2, okA ? mid + amp / 2 : mid - amp / 2); }
-  c.strokeStyle = "#4A4B58"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, mid + .5); c.lineTo(w, mid + .5); c.stroke();
+  if (!okA || !okB) { c.fillStyle = "#aaa5b5"; c.font = "12px system-ui"; c.textAlign = "center"; c.fillText(wa.state === "loading" || wb.state === "loading" ? "Loading the waveform…" : "No waveform for this song yet", w / 2, okA ? mid + amp / 2 : mid - amp / 2); }
+  c.strokeStyle = "#6a6379"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, mid + .5); c.lineTo(w, mid + .5); c.stroke();
   // the mix lines: volume, bass (EQ) and filter, A above the middle line, B below; glowing like the mockup
   const line = (fn, dir, col, inset) => {
     const pts = []; for (let x = 0; x <= w; x += 2) { const v = fn(x / w * gm.secs); pts.push(v == null ? null : [x, (dir < 0 ? mid : h - 1) - inset - v * (amp - inset - 4)]); }
@@ -2327,7 +2318,7 @@ async function askNext() {
 function plSheet() {
   const all = pairsCache || pairings();
   const rows = [{ id: "all", name: "All playlists" }, ...PLS].map(p => { const t = tally(pairsIn(p.id, all)), done = t.total > 0 && t.done === t.total;
-    return `<button type="button" class="o-li" data-pl="${esc(p.id)}" aria-pressed="${String(ui.pl || "all") === String(p.id)}"><span class="nm"><span>${String(ui.pl || "all") === String(p.id) ? "● " : ""}${esc(p.name)}</span></span><span class="ct" style="color:${done ? "#5DCAA5" : "#fff"}">${done ? "✓ " : ""}${t.done}/${t.total}</span></button>`; }).join("");
+    return `<button type="button" class="o-li" data-pl="${esc(p.id)}" aria-pressed="${String(ui.pl || "all") === String(p.id)}"><span class="nm"><span>${String(ui.pl || "all") === String(p.id) ? "● " : ""}${esc(p.name)}</span></span><span class="ct" style="color:${done ? "var(--acc)" : "var(--ink)"}">${done ? "✓ " : ""}${t.done}/${t.total}</span></button>`; }).join("");
   ui.sheetReturn = $("oPick");
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Playlist</h2><button type="button" class="btn" data-close>Close</button></div>
     ${hasApprovals() ? `<button type="button" class="btn primary" id="shHome" style="justify-self:start">Research activities</button>` : ""}
@@ -2343,7 +2334,7 @@ function waysSheet() {
   // ideas your PC can make (echo out, longer blend...): here, so the main screen stays simple
   const sug = (META.feedback && META.feedback.suggest) || [], ideas = sug.filter(x => !(x.mix || /^mix_/.test(x.id)) && x.id !== "longer" && x.id !== "shorter");
   const li = (o, i) => { const [nm, h] = wayName(o, i === 0 && !o.data.variant), r = rating(o.id);
-    return `<button type="button" class="o-li" data-w="${esc(o.id)}"><span class="nm"><span>${esc(nm)}${h ? " · " + esc(h) : ""}</span><small>${esc(who(o.data.name))} · score ${Math.round(o.score)}</small></span><span class="ct" style="font-size:12px;color:${r ? OR[r - 1][0] : "#B8B8C2"}">${r ? RATE[r - 1].l : o.id === ui.sel ? "playing" : ""}</span></button>`; };
+    return `<button type="button" class="o-li" data-w="${esc(o.id)}"><span class="nm"><span>${esc(nm)}${h ? " · " + esc(h) : ""}</span><small>${esc(who(o.data.name))} · score ${Math.round(o.score)}</small></span><span class="ct" style="font:600 13px var(--body);color:var(--muted)">${r ? `<i class="dot" style="--rc:${OR[r - 1][0]}"></i>` + RATE[r - 1].l.replace("-", " ") : o.id === ui.sel ? "playing" : ""}</span></button>`; };
   ui.sheetReturn = $("oMore");
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Every way to mix it</h2><button type="button" class="btn" data-close>Close</button></div>
     <div class="pairnm">${esc(OP.key)} · ${esc(shortT(song(OP.a)))} → ${esc(shortT(song(OP.b)))}</div>
@@ -2362,16 +2353,16 @@ function setSheet() {
   const music = ADMIN && CAN_TC && CAN_FOLDER && Object.values(OPTS).some(o => o.data.live && o.data.live.def);
   ui.sheetReturn = $("oGear");
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Settings</h2><button type="button" class="btn" data-close>Done</button></div>
-    <div class="o-set"><label class="t" for="sThr">Transition threshold: <span id="sThrV" style="color:#5DCAA5">${SET.thr}</span></label>
+    <div class="o-set"><label class="t" for="sThr">Transition threshold: <span id="sThrV" style="color:var(--acc)">${SET.thr}</span></label>
       <div class="d">Only pairs scoring this or higher count toward a playlist.</div>
       <input type="range" id="sThr" min="40" max="95" step="1" value="${SET.thr}">
-      <div style="display:flex;justify-content:space-between;font:12px var(--mono);color:#8A8A96"><span>40</span><span>95</span></div></div>
+      <div style="display:flex;justify-content:space-between;font:12px var(--mono);color:var(--muted)"><span>40</span><span>95</span></div></div>
     <div class="o-set" style="grid-template-columns:1fr auto;align-items:center"><div><div class="t">Ways to compare</div><div class="d">Plays by itself the first time you hear a pair.</div></div>
       <div class="o-step"><button type="button" id="sDec" aria-label="Fewer">−</button><b id="sN">${SET.n}</b><button type="button" id="sInc" aria-label="More">+</button></div></div>
     <div class="o-set"><div class="t">Waveform style</div>
       <div class="o-skins">${Object.entries(SKINS).map(([k, S]) => `<button type="button" class="o-skin" data-skin="${k}" aria-pressed="${SET.skin === k}" aria-label="${S.label}" style="--sp:${S.p}">${S.c.map(c => `<i style="background:${c}"></i>`).join("")}${S.name}</button>`).join("")}</div></div>
     <div class="o-set"><div class="t">Styles</div>
-      <div style="display:grid;grid-template-columns:auto auto 1fr;gap:6px 10px;align-items:baseline;font-size:12.5px">${STYLES.map(k => `<b style="font:700 12px var(--mono);color:#F4F4F8">${MIXC[k]}</b><span style="color:#F4F4F8;white-space:nowrap">${esc(MIXN[k])}</span><span class="d">${esc(STYLE_HINT[k])}</span>`).join("")}</div>
+      <div style="display:grid;grid-template-columns:52px auto 1fr;gap:8px 10px;align-items:center;font-size:12.5px">${STYLES.map(k => `<span class="hp">${styleIcon(k)}</span><b>${esc(MIXN[k])}</b><span class="d">${esc(STYLE_HINT[k])}</span>`).join("")}</div>
       <div class="d">On the waveform: <span style="color:${PALS[SET.pal].v}">volume</span> · <span style="color:${PALS[SET.pal].e}">bass (EQ)</span> · <span style="color:${PALS[SET.pal].f}">filter</span></div></div>
     <div class="o-set"><div class="t">Curve colours</div><div class="d">Volume, bass (EQ) and filter lines over the waveform.</div>
       <div class="o-skins">${Object.entries(PALS).map(([k, P]) => `<button type="button" class="o-skin" data-pal="${k}" aria-pressed="${SET.pal === k}" style="--sp:${P.v};font-family:var(--body);letter-spacing:0;font-weight:600">${[P.v, P.e, P.f].map(c => `<i style="background:${c};height:16px;width:6px"></i>`).join("")}${P.name}</button>`).join("")}</div></div>
