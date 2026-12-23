@@ -3,7 +3,7 @@
 // effects or length goes on in place, a rating names what was heard, and the page plays the same samples as the player
 // does from the whole songs. Songs, mixes and parts are made up (live_songs.py).
 // Run: python tools/research-test/live_songs.py <Tower Control checkout> <folder>
-//      node tools/research-test/live_test.js <folder> [play|sound]      (SHOTS=<folder> also saves phone screenshots)
+//      node tools/research-test/live_test.js <folder> [play|change|sound]    (SHOTS=<folder> also saves phone screenshots)
 const H = require('./harness.js'), fs = require('fs'), path = require('path'), os = require('os');
 if (!/UTF-?8/i.test(process.env.LC_ALL || process.env.LANG || '')) process.env.LC_ALL = 'C.UTF-8';   // else the test browser cannot open a file with an accent in its name
 const dir = process.argv[2], only = process.argv[3];
@@ -67,7 +67,8 @@ async function playing(T) {
       const was = await at(p); await act(); await plays(p); const now = await at(p);
       ok(check(now) && !now.paused, `${what}: heard at once`);
       ok(now.beat - was.beat > -0.7 && now.beat - was.beat < 1.6, `${what}: goes on from the same beat (${was.beat.toFixed(1)} to ${now.beat.toFixed(1)})`);
-      ok(Math.abs(now.secs - now.end) < 0.01, `${what}: the page's length is the player's`);
+      await p.waitForFunction(() => TC_TEST.TC.def === TC_TEST.TC.want, null, { timeout: 5000 });      // the new mix has taken over
+      const then = await at(p); ok(Math.abs(then.secs - then.end) < 0.01, `${what}: the page's length is the player's`);
     };
     await change('another type', () => p.click('[data-style="climb"]'), x => x.mix === 'climb');
     await change('an effect', () => p.click('[data-fx="echo"]'), x => x.fx.join() === 'echo');
@@ -84,7 +85,7 @@ async function playing(T) {
 
     // a quick run of taps ends on the last one
     await p.evaluate(() => { for (const s of ['glide', 'cruise', 'climb', 'descent', 'merge']) document.querySelector(`[data-style="${s}"]`).click(); });
-    await p.waitForTimeout(700); await plays(p);
+    await p.waitForFunction(() => TC_TEST.TC.mix, null, { timeout: 5000 });
     ok((await at(p)).mix === 'merge' && await p.evaluate(() => TC_TEST.TC.mix.includes('|merge|')), 'fast taps: the last one plays');
 
     // pause, go on, change while paused
@@ -186,6 +187,64 @@ async function playing(T) {
   }
 }
 
+// A change while it plays: the sound never stops, and what plays afterwards is the new mix on the same beat.
+async function seamless(T) {
+  { // the songs and the mix are in the player before the tap, so Play starts at once
+    const p = await T.phone(db0()); await p.open('research-next.html');
+    const id = await p.evaluate(() => TC_TEST.ui.sel);
+    if (id !== '1-2-4-1') { await sel(p, '1-2-4-1'); await plays(p); await p.evaluate(() => { TC_TEST.PL.pause(); }); }
+    else {
+      await p.waitForFunction(() => TC_TEST.TC.mix, null, { timeout: 10000 });
+      T.ok(await p.evaluate(() => TC_TEST.PL.paused && !TC_TEST.TC.node.playing), 'the mix on screen is loaded before the tap, silently');
+      await p.evaluate(() => { window.__l = 0; for (const k of ['track', 'mix']) { const f = TcPlayer.prototype[k]; TcPlayer.prototype[k] = function (...a) { __l++; return f.apply(this, a); }; } });
+      const t0 = Date.now(); await p.click('#oPlay'); await plays(p); const ms = Date.now() - t0;
+      T.ok(await p.evaluate(() => __l) === 0 && ms < 700, `Play starts at once (${ms} ms), nothing left to load`);
+    }
+  }
+  { // a sound card at 192 kHz would make the player do up to 16 times the work: the page's sound stays at 48 kHz
+    const p = await T.phone(db0()); await p.addInitScript(() => { const A = window.AudioContext; window.AudioContext = class extends A { constructor(o) { super(o || { sampleRate: 192000 }); } }; });
+    await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p);
+    T.ok(await p.evaluate(() => TC_TEST.actx().sampleRate) === 48000 && (await at(p)).on, 'a 192 kHz sound card: plays at 48 kHz');
+  }
+  const { ok } = T, db = db0(), p = await T.phone(db); await p.open('research-next.html');
+  await sel(p, '1-2-4-1'); await plays(p);
+  await p.evaluate(async () => {
+    const c = TC_TEST.actx(), code = 'registerProcessor("rec", class extends AudioWorkletProcessor { process([i]) { if (i[0]) { let m = 0; for (const v of i[0]) m = Math.max(m, Math.abs(v)); this.port.postMessage([currentTime, m, i[0][0], i[0][127]]); } return true; } });';
+    await c.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    const r = window.__rec = new AudioWorkletNode(c, 'rec'); window.__got = []; r.port.onmessage = m => __got.push(m.data); TC_TEST.TC.node.node.connect(r); r.connect(c.destination);
+    window.__stops = 0; const f = TC_TEST.TC.node.pause; TC_TEST.TC.node.pause = function () { __stops++; return f.call(this); };
+  });
+  const change = async (what, act, from = 12) => {
+    await jump(p, from); await plays(p); await p.waitForTimeout(400);
+    const settled = () => p.waitForFunction(() => TC_TEST.TC.mix && TC_TEST.TC.def === TC_TEST.TC.want, null, { timeout: 5000 });
+    await p.evaluate(() => { __got.length = 0; __stops = 0; window.__t = []; window.__iv = setInterval(() => __t.push(TC_TEST.PL.time), 10); });
+    const t0 = Date.now(); await act(); await settled(); const ms = Date.now() - t0; await p.waitForTimeout(400);
+    const r = await p.evaluate(() => {
+      clearInterval(__iv); let quiet = 0, run = 0, holes = 0, jump = 0;
+      for (let i = 0; i < __got.length; i++) { run = __got[i][1] < 1e-4 ? run + 1 : 0; quiet = Math.max(quiet, run); if (i) { if (__got[i][0] - __got[i - 1][0] > 0.004) holes++; jump = Math.max(jump, Math.abs(__got[i][2] - __got[i - 1][3])); } }
+      return { quiet: quiet * 128 / TC_TEST.actx().sampleRate * 1000, holes, jump, stops: __stops, back: Math.min(...__t.slice(1).map((t, i) => t - __t[i])) };
+    }), x = await at(p);
+    ok(r.stops === 0 && r.quiet < 12, `${what}: no pause (quietest stretch ${r.quiet.toFixed(0)} ms, heard after ${ms} ms)`);
+    ok(Math.abs(x.core - x.beat) < 0.6 && Math.abs(x.secs - x.end) < 0.01 && !x.paused, `${what}: page and player agree on the beat (${x.beat.toFixed(1)}, ${x.core.toFixed(1)})`);
+    return x;
+  };
+  ok((await change('another type', () => p.click('[data-style="climb"]'))).mix === 'climb', 'and it is the new type');
+  await change('an effect', () => p.click('[data-fx="echo"]')); await change('reverb', () => p.click('[data-fx="reverb"]'));
+  await change('loop roll', () => p.click('[data-fx="loop_roll"]')); await change('16 bars', () => p.click('#oBars')); await change('4 bars', () => p.click('#oBars'));
+  await change('Drop swap', () => p.click('[data-style="direct"]')); await change('back from it', () => p.click('[data-style="glide"]'));
+  const x = await change('seven taps in a second', async () => { for (const s of ['cruise', 'climb', 'descent', 'merge', 'glide', 'handoff', 'cruise']) { await p.evaluate(s => document.querySelector(`[data-style="${s}"]`).click(), s); await p.waitForTimeout(130); } });
+  ok(x.mix === 'cruise' && await p.evaluate(() => TC_TEST.TC.mix.includes('|cruise|')), 'the last tap wins');
+  // pause and seek half way through a change
+  await jump(p, 12); await plays(p); await p.evaluate(() => { document.querySelector('[data-style="merge"]').click(); TC_TEST.PL.pause(); }); await p.waitForTimeout(500);
+  const a = await at(p); await p.click('#oPlay'); await plays(p); const b = await at(p);
+  ok(a.paused && b.mix === 'merge' && b.beat - a.beat > -0.2 && b.beat - a.beat < 1.2, 'pause during a change: goes on in the new type from there');
+  await p.evaluate(() => { document.querySelector('[data-style="glide"]').click(); TC_TEST.PL.seek(6); }); await plays(p); await p.waitForTimeout(300); const c = await at(p);
+  ok(c.mix === 'glide' && c.t > 6 && c.t < 8 && Math.abs(c.core - c.beat) < 0.6, 'a jump during a change lands where you tapped');
+  // the old mix ends before the new one is ready
+  await p.evaluate(() => { TC_TEST.PL.seek(TC_TEST.PL.secs - 0.25); }); await plays(p); await p.click('[data-style="climb"]'); await p.waitForTimeout(1200); const d = await at(p);
+  ok(d.mix === 'climb' && !d.paused && Math.abs(d.core - d.beat) < 0.6, 'a change right at the end carries on normally');
+}
+
 // What the page sends to the speaker against the player on its own with the two whole songs.
 async function sound(T) {
   const { ok } = T;
@@ -232,7 +291,7 @@ async function sound(T) {
 
 (async () => {
   const T = await H.start();
-  try { if (only !== 'sound') await playing(T); if (only !== 'play') await sound(T); }
+  try { if (!only || only === 'play') await playing(T); if (!only || only === 'change') await seamless(T); if (!only || only === 'sound') await sound(T); }
   catch (e) { T.ok(false, 'stopped: ' + e.stack.split('\n').slice(0, 6).join(' | ')); }
   for (const d of TMP) fs.rmSync(d, { recursive: true, force: true });
   await T.stop();

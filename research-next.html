@@ -1600,7 +1600,7 @@ function oBarsNext() {
 let actx = null;
 function ctx() {
   if (!actx) {
-    const C = window.AudioContext || window.webkitAudioContext; actx = C ? new C() : null;
+    const C = window.AudioContext || window.webkitAudioContext; actx = window.TcPlayer ? TcPlayer.context() : C ? new C() : null;
     // a call or another app took the sound: show it as paused, and go on from there on the next tap
     if (actx) actx.onstatechange = () => { if (actx.state !== "running" && PL.mode === "tc" && PL.on) PL.pause(); };
   }
@@ -1856,14 +1856,28 @@ function tcChange(fn) {
   const now = heard(o);
   if (here && now.def) {
     const t = Math.max(0, Math.min(now.data.pv.secs - 0.1, now.data.pv.b_starts_at + TcMixdef.timeAt(now.def.tempo, m)));
-    if (going) PL.start(o, t); else { PL.style = now.live; PL.secs = now.data.pv.secs; PL.pos = t; }
+    if (going && !PL.on) PL.start(o, t);
+    else { PL.style = now.live; PL.secs = now.data.pv.secs; PL.pos = t; if (going) TC.change(now); }
   }
   renderOne();
 }
 const TC = {
-  off: false, bad: new Set(), node: null, at: 0, deck: [null, null], mix: null, line: Promise.resolve(), one: Promise.resolve(),
+  off: false, bad: new Set(), node: null, at: 0, def: null, want: null, turn: 0, from: [0, 0], deck: [null, null], mix: null, line: Promise.resolve(), one: Promise.resolve(),
   SND: new Map(),   // the parts in use, decoded: this pair's and the next one's (each about 10 to 35 MB)
-  now() { const p = this.node; return Math.max(0, Math.min(PL.secs, p.time - p.info.start + Math.min(0.15, (performance.now() - this.at) / 1000))); },
+  now() {
+    const p = this.node, bIn = d => 16 * d.tempo.a_beat_s; let t = p.time - p.info.start + Math.min(0.15, (performance.now() - this.at) / 1000);
+    if (this.def !== this.want) t = bIn(this.want) + TcMixdef.timeAt(this.want.tempo, TcMixdef.beatAt(this.def.tempo, t - bIn(this.def)));   // the mix on screen is about to take over
+    return Math.max(0, Math.min(PL.secs, t));
+  },
+  // another mix of the two songs that play, without a pause: the old one plays until the new one is ready (well under a second)
+  async change(hv) {
+    const turn = ++this.turn, id = [hv.live, ...this.deck].join("|"), tok = PL.token;
+    this.mix = null; this.want = hv.def;
+    try {
+      if (!await this.node.change(hv.def, this.from)) return;
+      this.def = hv.def; if (turn === this.turn) this.mix = id;
+    } catch (e) { const o = OPTS[PL.id]; if (turn === this.turn && tok === PL.token && PL.on && o) PL.start(o, PL.pos); }   // the usual way then
+  },
   async player() {
     if (this.node) return this.node;
     let p;
@@ -1911,7 +1925,28 @@ const TC = {
       catch (e) { if (!part) throw e; }
     return this.sound("p|" + part.path, () => this.fromPart(part));
   },
-  ahead(o) { if (ctx()) for (const k of ["a", "b"]) if (!tcFile(o, k)) this.load(o, k).catch(() => {}); },   // ready before you tap play; a file waits for the tap
+  // the mix on screen: its songs and itself go into the player before you tap play (a whole file waits for the tap)
+  soon: "", soonT: 0,
+  ahead(o) {
+    if (!ctx()) return;
+    const S = ["a", "b"].filter(k => !tcFile(o, k)).map(k => this.load(o, k));
+    S.forEach(p => p.catch(() => {}));
+    const hv = heard(o), key = o.id + hv.live;
+    if (S.length < 2 || !PL.paused || this.soon === key) return;
+    this.soon = key; clearTimeout(this.soonT);
+    this.soonT = setTimeout(() => Promise.all(S).then(S => {
+      this.line = this.line.then(() => PL.paused && this.soon === key && this.fit(hv, S)).catch(() => {});
+    }).catch(() => { if (this.soon === key) this.soon = ""; }), 250);
+  },
+  // the two songs and the mix into the player, as far as they aren't in it yet
+  async fit(hv, S) {
+    const p = await this.player();
+    for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null; await p.track(d, S[d].buf); this.deck[d] = S[d].key; }
+    const id = [hv.live, ...this.deck].join("|");
+    if (this.mix !== id) { this.mix = null; this.turn++; this.from = [S[0].from, S[1].from]; await p.mix(hv.def, this.from); this.mix = id; }
+    this.def = this.want = hv.def;
+    return p;
+  },
   // ok(): still wanted? Resolves to true when it plays, "tap" when the browser waits for a tap.
   async play(o, hv, from, ok) {
     const c = ctx(); if (!c) throw new Error("no sound here");
@@ -1920,13 +1955,10 @@ const TC = {
       await Promise.race([c.resume().catch(() => {}), new Promise(r => setTimeout(r, 600))]);
       if (ok() && c.state !== "running") return "tap";
     }
+    this.soon = "";
     const job = this.line.then(async () => {
       if (!ok()) return false;
-      const p = await this.player();
-      for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null; await p.track(d, S[d].buf); this.deck[d] = S[d].key; }
-      if (!ok()) return false;
-      const id = [hv.live, ...this.deck].join("|");
-      if (this.mix !== id) { this.mix = null; await p.mix(hv.def, [S[0].from, S[1].from]); this.mix = id; }
+      const p = await this.fit(hv, S);
       if (!ok()) return false;
       await p.seek(from + p.info.start);
       if (!ok()) return false;
