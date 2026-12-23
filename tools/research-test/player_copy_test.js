@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path');
 const from = process.argv[2] || process.env.TC_REPO, here = path.resolve(__dirname, '../../player');
 if (!from) { console.log('Say where the Tower Control checkout is: node tools/research-test/player_copy_test.js <folder>'); process.exit(2); }
 let bad = 0;
-for (const f of ['player.js', 'worklet.js', 'mixdef.js', 'dist/tc_engine.wasm']) {
+for (const f of ['player.js', 'worklet.js', 'mixdef.js', 'level.js', 'dist/tc_engine.wasm']) {
   const a = path.join(from, 'engine/web', f), b = path.join(here, f);
   const same = fs.existsSync(a) && fs.existsSync(b) && fs.readFileSync(a).equals(fs.readFileSync(b));
   if (!same) bad++;
