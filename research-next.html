@@ -1977,10 +1977,10 @@ function styleIcon(s) {
     + ln(fA, 13, 2, P.f) + ln(fB, 28, 2, P.f) + ln(eA, 13, 1, P.e) + ln(eB, 28, 1, P.e) + ln(gA, 13, 0, P.v) + ln(gB, 28, 0, P.v) + `</g></svg>`;
 }
 // effects sit beside the styles; only Tower Control's own player can do them, so they show only when it plays the mix
-const FX_ID = { ECH: "echo", REV: "reverb", SWP: "filter_sweep", FLG: "flanger", BRK: "brake", ROL: "loop_roll" };
-const FX_BTN = [["ECH", "Echo out", "M5 5v14M10 8v8M15 10v4M20 11v2"], ["REV", "Reverb wash out", "M5 9a4 4 0 0 1 0 6M10 6a8 8 0 0 1 0 12M15 3a12 12 0 0 1 0 18"],
-  ["SWP", "Filter sweep", "M3 7h7c5 0 5 10 11 10"], ["FLG", "Flanger", "M2 9c3-5 6-5 10 0s7 5 10 0M2 15c3-5 6-5 10 0s7 5 10 0"],
-  ["BRK", "Brake", "M3 5h5v5h5v5h5v4h3"], ["ROL", "Loop roll out", "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"]];
+const FX_ID = { Echo: "echo", Reverb: "reverb", Sweep: "filter_sweep", Flanger: "flanger", Brake: "brake", "Loop roll": "loop_roll" };
+const FX_BTN = [["Echo", "Echo out", "M5 5v14M10 8v8M15 10v4M20 11v2"], ["Reverb", "Reverb wash out", "M5 9a4 4 0 0 1 0 6M10 6a8 8 0 0 1 0 12M15 3a12 12 0 0 1 0 18"],
+  ["Sweep", "Filter sweep", "M3 7h7c5 0 5 10 11 10"], ["Flanger", "Flanger", "M2 9c3-5 6-5 10 0s7 5 10 0M2 15c3-5 6-5 10 0s7 5 10 0"],
+  ["Brake", "Brake", "M3 5h5v5h5v5h5v4h3"], ["Loop roll", "Loop roll out", "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"]];
 function renderStyles(o) {
   if (ui.pend && LOW(ui.pend.r) && !ui.pend.closed && o) renderWhy(); else endWhy();
   const el = $("oTry"), sug = (META.feedback && META.feedback.suggest) || [];
