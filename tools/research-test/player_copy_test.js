@@ -16,4 +16,9 @@ for (const l of ['signalsmith-stretch', 'signalsmith-linear']) {
   if (!ok) bad++;
   console.log((ok ? 'ok  ' : 'FAILED: ') + l + "'s licence is included");
 }
+// how the effects are drawn on the waveform is the same on the PC (helper/ui/mix-draw.js) and here
+const fxOf = (f, end) => { const s = fs.readFileSync(f, 'utf8').replace(/\r/g, ''), i = s.indexOf('function fxSpans'); return i < 0 ? null : s.slice(i, s.indexOf(end, i)).replace(/^ +/gm, '').trim(); };
+const pc = fxOf(path.join(from, 'helper/ui/mix-draw.js'), '// look: {'), ph = fxOf(path.resolve(__dirname, '../../research-next.html'), 'function waveBody('), alike = !!pc && pc === ph;
+if (!alike) bad++;
+console.log((alike ? 'ok  ' : 'FAILED: ') + 'the effects are drawn as on the PC');
 process.exit(bad ? 1 : 0);
