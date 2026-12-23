@@ -1925,7 +1925,28 @@ const TC = {
       catch (e) { if (!part) throw e; }
     return this.sound("p|" + part.path, () => this.fromPart(part));
   },
-  ahead(o) { if (ctx()) for (const k of ["a", "b"]) if (!tcFile(o, k)) this.load(o, k).catch(() => {}); },   // ready before you tap play; a file waits for the tap
+  // the mix on screen: its songs and itself go into the player before you tap play (a whole file waits for the tap)
+  soon: "", soonT: 0,
+  ahead(o) {
+    if (!ctx()) return;
+    const S = ["a", "b"].filter(k => !tcFile(o, k)).map(k => this.load(o, k));
+    S.forEach(p => p.catch(() => {}));
+    const hv = heard(o), key = o.id + hv.live;
+    if (S.length < 2 || !PL.paused || this.soon === key) return;
+    this.soon = key; clearTimeout(this.soonT);
+    this.soonT = setTimeout(() => Promise.all(S).then(S => {
+      this.line = this.line.then(() => PL.paused && this.soon === key && this.fit(hv, S)).catch(() => {});
+    }).catch(() => { if (this.soon === key) this.soon = ""; }), 250);
+  },
+  // the two songs and the mix into the player, as far as they aren't in it yet
+  async fit(hv, S) {
+    const p = await this.player();
+    for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null; await p.track(d, S[d].buf); this.deck[d] = S[d].key; }
+    const id = [hv.live, ...this.deck].join("|");
+    if (this.mix !== id) { this.mix = null; this.turn++; this.from = [S[0].from, S[1].from]; await p.mix(hv.def, this.from); this.mix = id; }
+    this.def = this.want = hv.def;
+    return p;
+  },
   // ok(): still wanted? Resolves to true when it plays, "tap" when the browser waits for a tap.
   async play(o, hv, from, ok) {
     const c = ctx(); if (!c) throw new Error("no sound here");
@@ -1934,14 +1955,10 @@ const TC = {
       await Promise.race([c.resume().catch(() => {}), new Promise(r => setTimeout(r, 600))]);
       if (ok() && c.state !== "running") return "tap";
     }
+    this.soon = "";
     const job = this.line.then(async () => {
       if (!ok()) return false;
-      const p = await this.player();
-      for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null; await p.track(d, S[d].buf); this.deck[d] = S[d].key; }
-      if (!ok()) return false;
-      const id = [hv.live, ...this.deck].join("|");
-      if (this.mix !== id) { this.mix = null; this.turn++; this.from = [S[0].from, S[1].from]; await p.mix(hv.def, this.from); this.mix = id; }
-      this.def = this.want = hv.def;
+      const p = await this.fit(hv, S);
       if (!ok()) return false;
       await p.seek(from + p.info.start);
       if (!ok()) return false;

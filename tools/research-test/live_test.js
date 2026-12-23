@@ -188,6 +188,18 @@ async function playing(T) {
 
 // A change while it plays: the sound never stops, and what plays afterwards is the new mix on the same beat.
 async function seamless(T) {
+  { // the songs and the mix are in the player before the tap, so Play starts at once
+    const p = await T.phone(db0()); await p.open('research-next.html');
+    const id = await p.evaluate(() => TC_TEST.ui.sel);
+    if (id !== '1-2-4-1') { await sel(p, '1-2-4-1'); await plays(p); await p.evaluate(() => { TC_TEST.PL.pause(); }); }
+    else {
+      await p.waitForFunction(() => TC_TEST.TC.mix, null, { timeout: 10000 });
+      T.ok(await p.evaluate(() => TC_TEST.PL.paused && !TC_TEST.TC.node.playing), 'the mix on screen is loaded before the tap, silently');
+      await p.evaluate(() => { window.__l = 0; for (const k of ['track', 'mix']) { const f = TcPlayer.prototype[k]; TcPlayer.prototype[k] = function (...a) { __l++; return f.apply(this, a); }; } });
+      const t0 = Date.now(); await p.click('#oPlay'); await plays(p); const ms = Date.now() - t0;
+      T.ok(await p.evaluate(() => __l) === 0 && ms < 700, `Play starts at once (${ms} ms), nothing left to load`);
+    }
+  }
   { // a sound card at 192 kHz would make the player do up to 16 times the work: the page's sound stays at 48 kHz
     const p = await T.phone(db0()); await p.addInitScript(() => { const A = window.AudioContext; window.AudioContext = class extends A { constructor(o) { super(o || { sampleRate: 192000 }); } }; });
     await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p);
