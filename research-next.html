@@ -240,7 +240,7 @@ body.one.has-next .o { height: calc(100vh - 44px); height: calc(100dvh - 44px) }
 .o-try.icons button.on { background: var(--acb); border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc) }
 svg.si { display: block; width: calc(100% - 18px); height: 44px } svg.si path { vector-effect: non-scaling-stroke; stroke-width: 2.2 }
 .o-fx { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; min-height: 42px }
-.o-try.icons .o-fx button { height: 42px; gap: 2px; font-size: 12px } .o-fx svg { width: 19px; height: 19px } .o-try.icons .o-fx button.on { color: var(--acc) }
+.o-try.icons .o-fx button { height: 42px; gap: 2px; font-size: 12px } .o-fx svg { width: 19px; height: 19px } .o-try.icons .o-fx button.on { color: var(--acc) } .o-fx [data-fx="reverb"] { -webkit-touch-callout: none; user-select: none }
 /* transport */
 .o-tr { display: grid; grid-template-columns: 1fr 1fr 72px 1fr 1fr; align-items: center; justify-items: center }
 .o-tr .c { display: grid; justify-items: center; gap: 3px; font-size: 12px; color: var(--muted); white-space: nowrap }
@@ -357,6 +357,7 @@ svg.si { display: block; width: calc(100% - 18px); height: 44px } svg.si path { 
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="player/mixdef.js"></script>
+<script src="player/level.js"></script>
 <script src="player/player.js"></script>
 <script>
 (() => {
@@ -1337,7 +1338,7 @@ function startAll() {
 }
 function startApprovals(act, set) {
   act = act === "improve" ? "improve" : "complete"; remember(act, set || ui.aset); ui.hOpen = act;
-  ui.aq = act; ui.view = "one"; ui.cp = null; ui.sel = null; ui.bi = 0; ui.cmp = null; ui.style = "tower"; ui.bars = ui.fx = null;
+  ui.aq = act; ui.view = "one"; ui.cp = null; ui.sel = null; ui.bi = 0; ui.cmp = null; ui.style = "tower"; ui.bars = ui.fx = ui.rv = null;
   $("main").dataset.built = ""; renderOne();
   if (OP) oHear();
 }
@@ -1388,8 +1389,12 @@ function renderOne() {
     $("oBars").onclick = oBarsNext;
     $("oMore").onclick = waysSheet;
     $("oRates").querySelectorAll("[data-or]").forEach(b => b.onclick = () => oRate(+b.dataset.or));
+    window.TcLevel && TcLevel.hold($("oTry"), '[data-fx="reverb"]', b => { const r = b.getBoundingClientRect(); oLevel(r.left + r.width / 2, r.top); });
     const cv = $("oWave");
-    cv.onclick = e => { const o = OPTS[ui.sel], gm = o && geom(heard(o)); if (!gm) return; const r = cv.getBoundingClientRect(); oSeek((e.clientX - r.left) / r.width * gm.secs, true); };
+    cv.onclick = e => { const o = OPTS[ui.sel], gm = o && geom(heard(o)); if (!gm) return; if (window.TcLevel && TcLevel.justShut()) return;
+      const r = cv.getBoundingClientRect(), h = heard(o), t = (e.clientX - r.left) / r.width * gm.secs, rv = window.TcLevel && h.def && liveOK(o) && fxSpans(gm, h.def, h.def.recipe.fx).find(s => s.k === "reverb");
+      if (rv && e.clientY < r.top + r.height / 2 && t >= rv.t0 && t <= rv.t1) return oLevel(e.clientX, e.clientY);      // A's half, where the reverb is drawn
+      oSeek((e.clientX - r.left) / r.width * gm.secs, true); };
   }
   const all = pairings(); pairsCache = all;
   OL = listFor(all);
@@ -1479,7 +1484,7 @@ function renderUpNext() {
 }
 function oGo(key) {
   if (ui.pend) return toast("Finish this rating first");
-  PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = ui.fx = null;
+  PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = ui.fx = ui.rv = null;
   ui.cp = key; ui.sel = null; ui.bi = 0; ui.cmp = null; window.scrollTo({ top: 0, behavior: "smooth" });
   renderOne(); oHear();
 }
@@ -1785,15 +1790,19 @@ function tcBars(o) {
 }
 const tcStyle = o => o.data.variant && o.data.variant.mix ? "tower" : STYLE_SPEC[ui.style] ? ui.style : "tower";   // tower: the mix's own type
 const tcFx = o => (o.data.variant && o.data.variant.mix) || !ui.fx ? liveFx(o) : ui.fx;
+const levelOf = r => TcMixdef.levelOf(r) || 100, ownLevel = o => { const d = (o.data.live || {}).def; return d ? levelOf(d.recipe) : 100; };
+const tcLevel = o => (o.data.variant && o.data.variant.mix) || !ui.rv ? ownLevel(o) : ui.rv;                        // the reverb, in percent of its usual level
+const fxSaid = (fx, level) => [...fx].sort().map(f => f === "reverb" && level !== 100 ? "reverb=" + level : f).join("+");
 const DEFS = new Map();
 function tcDef(o) {
-  const base = o.data.live.def, was = base.recipe, style = tcStyle(o), bars = barsFor(o), fx = style === "direct" ? [] : [...tcFx(o)].sort();
-  const key = [tcKey(o), style, bars, fx.join("+")].join("|");
+  const base = o.data.live.def, was = base.recipe, style = tcStyle(o), bars = barsFor(o), fx = style === "direct" ? [] : [...tcFx(o)].sort(), level = tcLevel(o);
+  const key = [tcKey(o), style, bars, fxSaid(fx, level)].join("|");
   if (!DEFS.has(key)) {
     const ch = {};
     if (bars !== was.overlap) ch.overlap = bars;
     if (style !== "tower") ch.mix = style;
     if (fx.join() !== [...was.fx].sort().join()) { ch.fx = fx; if (style === "tower" && was.mix === "layer") ch.mix = null; }
+    if (fx.includes("reverb") && level !== ownLevel(o)) ch.reverb_level = level;
     if (DEFS.size > 60) DEFS.clear();
     DEFS.set(key, Object.keys(ch).length ? TcMixdef.remix(base, ch) : base);
   }
@@ -1844,12 +1853,18 @@ function defCurves(o, gm) {   // what mixOf gives, read from the definition's ow
     eqLine: la && lb ? [la, lb] : keeps ? [one, one] : null, fA: shut("a"), fB: shut("b") };
 }
 // how a rating names what was heard, in tc_ratings.style: "tower" (unchanged), "glide:8", and with other effects than the mix's own
-// "glide:8+echo+flanger" ("glide:8+" = none), so it never counts for the unchanged mix (fr_sync.py _as_heard)
+// "glide:8+echo+flanger" ("glide:8+" = none, "reverb=60" = its reverb at 60% of the usual level), so it never counts for the unchanged mix (fr_sync.py _as_heard)
 function tcRated(o) {
-  const style = tcStyle(o), bars = barsFor(o), own = liveFx(o), fx = tcDef(o).def.recipe.fx;
+  const style = tcStyle(o), bars = barsFor(o), own = liveFx(o), r = tcDef(o).def.recipe, said = fxSaid(r.fx, levelOf(r));
   const known = style === "tower" ? own : style === "direct" ? [] : own.filter(f => TcMixdef.DURING_FX.includes(f));   // what your PC takes from the type alone
-  const other = [...fx].sort().join("+") !== [...known].sort().join("+");
-  return style + (other || bars !== tcmBars(o) || style !== "tower" ? ":" + bars : "") + (other ? "+" + fx.join("+") : "");
+  const other = said !== fxSaid(known, ownLevel(o));
+  return style + (other || bars !== tcmBars(o) || style !== "tower" ? ":" + bars : "") + (other ? "+" + said : "");
+}
+// the reverb's level, for this mix only: hold its button, or tap it on the waveform
+function oLevel(x, y) {
+  const id = ui.sel, o = OPTS[id]; if (!o || !tcOK(o) || !liveOK(o) || tcStyle(o) === "direct") return;
+  if (!tcFx(o).includes("reverb")) tcChange(() => { ui.fx = [...tcFx(o), "reverb"].sort(); if (ui.fx.join() === [...liveFx(o)].sort().join()) ui.fx = null; });
+  TcLevel.open({ name: "Reverb", value: tcLevel(o), x, y, onlevel: v => { if (ui.sel === id) tcChange(() => { ui.rv = v === ownLevel(OPTS[id]) ? null : v; }); } });
 }
 // another type, length or effect: goes on from the same beat of the music, playing or paused
 function tcChange(fn) {
@@ -1987,7 +2002,7 @@ function musicFound() {   // songs of the list on screen that are in the folder
 }
 window.addEventListener("online", () => { TC.bad.clear(); TC.off = false; });
 
-if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, geom, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
+if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, geom, fxSpans, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
 // the styles strip: with live mixing every style plays at once; without it, styles are asked of your PC
 // a style drawn as its own curves: A on the top half, B on the bottom half, up = more (the same recipes as mixOf)
 // keep: one of the two parts has no bass, so this mix has no bass to swap and both keep theirs (recipe.both_bass)
@@ -2246,7 +2261,7 @@ function fxSpans(g, def, fx) {
     loop_roll: () => [at("loop_roll", 4), out], brake: () => [at("brake", 2), out],
     reverb: () => [out - inB * beat, out + (P("reverb").rt60_s || 4) * 2 / 3],                       // until it is 40 dB down
     echo: () => [out, out + 10 * (P("echo").delay_beats || 1) * beat] };                              // its ten repeats
-  return Object.keys(S).filter(k => fx.includes(k)).map(k => { const [t0, t1] = S[k](); return { k, t0, t1: Math.min(t1, g.secs), out, beat, fb: P("echo").feedback || .75, rt: P("reverb").rt60_s || 4 }; });
+  return Object.keys(S).filter(k => fx.includes(k)).map(k => { const [t0, t1] = S[k](); return { k, t0, t1: Math.min(t1, g.secs), out, beat, fb: P("echo").feedback || .75, rt: P("reverb").rt60_s || 4, lv: P("reverb").level ?? 1 }; });
 }
 const FX_WORD = { flanger: "Flanger", filter_sweep: "Sweep", loop_roll: "Loop roll", brake: "Brake", reverb: "Reverb", echo: "Echo" }, FX_COL = "#c9a6ff";
 function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall, clear = w }) {   // tall[x]: how high A stands at pixel x; clear: names stay left of it
@@ -2260,7 +2275,7 @@ function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall, clear = w }) {   // 
       for (let x = Math.ceil(x0); x < x1; x++) { const d = x / w * g.secs - s.t0, k = Math.floor(d / s.beat); up(x, (tall[Math.round(X(s.t0 - s.beat + d - k * s.beat))] || 0) * 2 * Math.pow(s.fb, k + 1), .55); }
       for (let k = 0; s.t0 + k * s.beat < s.t1; k++) up(Math.round(X(s.t0 + k * s.beat)), amp * Math.min(1, 2 * Math.pow(s.fb, k + 1)), .95, 2);
     } else if (s.k === "reverb") {                                   // fills while A leaves, then dies away
-      const f = t => amp * .7 * (t < s.out ? (t - s.t0) / (s.out - s.t0) : Math.pow(10, -3 * (t - s.out) / s.rt));
+      const f = t => Math.min(1, .7 * s.lv) * amp * (t < s.out ? (t - s.t0) / (s.out - s.t0) : Math.pow(10, -3 * (t - s.out) / s.rt));
       for (let x = Math.ceil(x0); x < x1; x++) up(x, f(x / w * g.secs), .4);
     } else if (s.k === "loop_roll") {                                // a beat, then 2, 4 and 8 shorter and shorter repeats
       for (const [b, m] of [[0, 1], [1, 2], [2, 4], [3, 8]]) for (let i = 0; i < m; i++) up(X(s.t0 + (b + i / m) * (s.t1 - s.t0) / 4), amp * .5, .8);
@@ -2410,7 +2425,7 @@ function oDetails() {
   ui.sheetReturn = $("oRates"); openRate(p.id, p.r); if (ui.fv) { ui.fv.style = p.style; if (p.why) { p.why.forEach(k => ui.fv.chips.add(k)); rateSheet(); } } ui.afterRate = oNextPair;
 }
 function oNextPair() {
-  const was = ui.cp; PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = ui.fx = null;
+  const was = ui.cp; PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = ui.fx = ui.rv = null;
   const all = pairings(); OL = listFor(all);
   const nx = pickNext(was);
   if (ui.aq && (!nx || !aqLeft())) return aqFinish();

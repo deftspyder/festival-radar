@@ -1,11 +1,17 @@
 // Change a mix definition in the page: another mix type, effects or length, heard at once with no trip to the PC.
 //   TcMixdef.remix(definition, { mix: "climb", fx: ["echo"], overlap: 8 })  ->  a new definition
+//   { fx: ["reverb"], reverb_level: 60 } = the reverb at 60% of its usual level (10 to 200), for this mix only
 // The starting definition always comes from the PC (tower/mixdef.py), which knows the songs. The rules here are the
 // ones in mixdef.py; web/test_mixdef.py compares every mix type, effect and length, so the two can't drift apart.
 (function (root) {
   const STYLES = { glide: ["smooth", "center", null], cruise: ["overlap", "center", "lp_lp"], climb: ["overlap", "end", "lp_hp"], formation: ["overlap", "band3", null],
     descent: ["fifo", "center", "hp_hp"], handoff: ["center", null, null], merge: ["ficut", "end", "hp_half"], direct: ["hard", null, null], layer: ["overlap", "end", null] };
   const EXIT_FX = ["echo", "reverb", "brake", "loop_roll"], DURING_FX = ["flanger", "filter_sweep"], EXIT_FLOOR = 0.55, EXIT_HZ = 1000, LP_OPEN = 18000, HP_OPEN = 30;
+  const levelOf = (r) => {                                                    // null = the usual level
+    if (r.reverb_level == null || !(r.fx || []).includes("reverb")) return null;
+    const l = Math.min(200, Math.max(10, Math.round(r.reverb_level)));
+    return l === 100 ? null : l;
+  };
   const r4 = (x) => Math.round(x * 1e4) / 1e4;
   const cum = (k, t) => k * t.a_beat_s + (t.b_beat_s - t.a_beat_s) * k * (k - 1) / (2 * t.overlap_beats);
   // seconds from the moment B comes in to mix beat m, and back
@@ -31,6 +37,7 @@
     if (!mix && !fx.length && was.style !== "cut" && (md.compiled_from || {}).kind === "layer") mix = "layer";
     const [vol, eq, flt] = mix ? STYLES[mix] : [null, null, null], style = mix ? (vol === "hard" ? "cut" : "blend") : (was.mix ? "blend" : was.style);
     if (vol === "hard") fx = [];
+    const level = levelOf({ fx, reverb_level: "reverb_level" in change ? change.reverb_level : was.reverb_level });
     if (eq === "end" && swap === 0.5) swap = 0.9;
     const cut = style === "cut", bars = change.overlap || was.overlap, n = bars * 4, t = md.tempo;
     t.overlap_beats = n;
@@ -64,7 +71,7 @@
     event("brake", back(2), out - back(2), {});
     event("loop_roll", back(4), out - back(4), { slices: [2, 4, 8] });
     event("echo", out, null, { delay_beats: 1, feedback: 0.75, repeats: 10 });
-    event("reverb", out, null, { rt60_s: 4, in_beats: 2 });
+    event("reverb", out, null, Object.assign({ rt60_s: 4, in_beats: 2 }, level && { level: level / 100 }));
     const d2 = t.b_beat_s, b = md.b;
     b.start_s = r4(b.entry_s - (cut ? n * d2 : 0));
     b.end_s = r4(b.start_s + n * d2);
@@ -74,10 +81,11 @@
     md.a.out_at = n;
     md.swap_at = h;
     Object.assign(md, { lanes, events, recipe: Object.assign({}, was, { style, mix: mix || null, fx, swap, overlap: bars }) });
+    if (level) md.recipe.reverb_level = level; else delete md.recipe.reverb_level;
     delete md.fingerprint;                                                // this copy is for playing; the PC gives a kept mix its identity
     delete md.requires;
     return md;
   }
-  const api = { STYLES, EXIT_FX, DURING_FX, remix, timeAt, beatAt };
+  const api = { STYLES, EXIT_FX, DURING_FX, levelOf, remix, timeAt, beatAt };
   if (typeof module !== "undefined") module.exports = api; else root.TcMixdef = api;
 })(typeof window === "undefined" ? globalThis : window);

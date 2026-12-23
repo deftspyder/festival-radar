@@ -146,6 +146,27 @@ async function playing(T) {
     r = await rated('1-2-2-1', ['[data-fx="echo"]']);
     ok(r.style === 'tower:8+', `taking it off is another version (${r.style})`);
   }
+  { // ---- the reverb's level, for one mix: hold its button, or tap it on the waveform
+    const db = db0({ '1-2-4-1': O.blend }), p = await T.phone(db, { w: 360, h: 780, dsf: 2 }); await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p);
+    const there = () => p.locator('#tcLevel').count(), fx = () => p.evaluate(() => { const r = TC_TEST.heard(TC_TEST.OPTS()['1-2-4-1']).def.recipe; return r.fx.join('+') + '=' + (r.reverb_level || 100); });
+    const cdp = await p.context().newCDPSession(p), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const mid = async s => { const b = await p.locator(s).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const hold = async () => { const [x, y] = await mid('[data-fx="reverb"]'); await touch('touchStart', x, y); await p.waitForTimeout(700); await touch('touchEnd'); await p.waitForTimeout(150); };
+    const set = async v => { await p.$eval('#tcLevel input', (i, v) => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }, v); await p.waitForTimeout(400); };
+    ok(await there() === 0, 'nothing of it shows on the page');
+    await hold(); ok(await there() === 1 && await fx() === 'reverb=100', 'holding the button turns the reverb on and opens its level: ' + await fx());
+    ok(await wide(p) <= 0, 'it fits 360 px'); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'live-level-360.png') });
+    await set(60); ok(await fx() === 'reverb=60' && !(await at(p)).paused, 'moving it is heard at once, without a stop: ' + await fx());
+    await p.tap('#oLine'); ok(await there() === 0, 'a tap beside it closes it');
+    const spot = await p.evaluate(() => { const o = TC_TEST.heard(TC_TEST.OPTS()['1-2-4-1']), g = TC_TEST.geom(o), s = TC_TEST.fxSpans(g, o.def, ['reverb'])[0], b = document.getElementById('oWave').getBoundingClientRect(); return { x: b.left + (s.t0 + s.t1) / 2 / g.secs * b.width, y: b.top + b.height * .35, low: b.top + b.height * .8, t: (s.t0 + s.t1) / 2 }; });
+    await p.waitForTimeout(500); const b0 = await at(p); await p.touchscreen.tap(spot.x, spot.y); await p.waitForTimeout(150);
+    ok(await there() === 1 && await p.innerText('#tcLevel output') === '60%' && Math.abs((await at(p)).t - b0.t) < 1.5, 'a tap on the reverb in the waveform opens it too, and does not jump');
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'live-level-wave-360.png') });
+    await p.touchscreen.tap(spot.x, spot.low); await p.waitForTimeout(150); ok(await there() === 0 && Math.abs((await at(p)).t - b0.t) < 2.5, 'the tap that closes it does not jump either');
+    await p.waitForTimeout(500); await p.touchscreen.tap(spot.x, spot.low); await p.waitForTimeout(300); ok(Math.abs((await at(p)).t - spot.t) < 1.5 && await there() === 0, 'a tap on B under it jumps as before');
+    const n = db.ratings.length; await p.click('[data-or="4"]'); await p.waitForTimeout(3600); ok((db.ratings[n] || {}).style === 'tower:8+reverb=60', 'the rating says the level: ' + (db.ratings[n] || {}).style);
+    await p.tap('[data-fx="reverb"]'); await p.waitForTimeout(200); ok(await fx() === '=100' && await there() === 0, 'a short tap still just switches the reverb: ' + await fx());
+  }
   { // ---- from the picked folder
     const db = db0(); for (const k of ['1-2-4-1', '1-2-2-1']) db.options.find(o => o.id === k).data.live.parts = null;
     const p = await T.phone(db, { w: 360, h: 780, dsf: 2 }); await p.open('research-next.html');
