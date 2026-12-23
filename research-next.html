@@ -1863,14 +1863,28 @@ function tcChange(fn) {
   const now = heard(o);
   if (here && now.def) {
     const t = Math.max(0, Math.min(now.data.pv.secs - 0.1, now.data.pv.b_starts_at + TcMixdef.timeAt(now.def.tempo, m)));
-    if (going) PL.start(o, t); else { PL.style = now.live; PL.secs = now.data.pv.secs; PL.pos = t; }
+    if (going && !PL.on) PL.start(o, t);
+    else { PL.style = now.live; PL.secs = now.data.pv.secs; PL.pos = t; if (going) TC.change(now); }
   }
   renderOne();
 }
 const TC = {
-  off: false, bad: new Set(), node: null, at: 0, deck: [null, null], mix: null, line: Promise.resolve(), one: Promise.resolve(),
+  off: false, bad: new Set(), node: null, at: 0, def: null, want: null, turn: 0, from: [0, 0], deck: [null, null], mix: null, line: Promise.resolve(), one: Promise.resolve(),
   SND: new Map(),   // the parts in use, decoded: this pair's and the next one's (each about 10 to 35 MB)
-  now() { const p = this.node; return Math.max(0, Math.min(PL.secs, p.time - p.info.start + Math.min(0.15, (performance.now() - this.at) / 1000))); },
+  now() {
+    const p = this.node, bIn = d => 16 * d.tempo.a_beat_s; let t = p.time - p.info.start + Math.min(0.15, (performance.now() - this.at) / 1000);
+    if (this.def !== this.want) t = bIn(this.want) + TcMixdef.timeAt(this.want.tempo, TcMixdef.beatAt(this.def.tempo, t - bIn(this.def)));   // the mix on screen is about to take over
+    return Math.max(0, Math.min(PL.secs, t));
+  },
+  // another mix of the two songs that play, without a pause: the old one plays until the new one is ready (well under a second)
+  async change(hv) {
+    const turn = ++this.turn, id = [hv.live, ...this.deck].join("|"), tok = PL.token;
+    this.mix = null; this.want = hv.def;
+    try {
+      if (!await this.node.change(hv.def, this.from)) return;
+      this.def = hv.def; if (turn === this.turn) this.mix = id;
+    } catch (e) { const o = OPTS[PL.id]; if (turn === this.turn && tok === PL.token && PL.on && o) PL.start(o, PL.pos); }   // the usual way then
+  },
   async player() {
     if (this.node) return this.node;
     let p;
@@ -1933,7 +1947,8 @@ const TC = {
       for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null; await p.track(d, S[d].buf); this.deck[d] = S[d].key; }
       if (!ok()) return false;
       const id = [hv.live, ...this.deck].join("|");
-      if (this.mix !== id) { this.mix = null; await p.mix(hv.def, [S[0].from, S[1].from]); this.mix = id; }
+      if (this.mix !== id) { this.mix = null; this.turn++; this.from = [S[0].from, S[1].from]; await p.mix(hv.def, this.from); this.mix = id; }
+      this.def = this.want = hv.def;
       if (!ok()) return false;
       await p.seek(from + p.info.start);
       if (!ok()) return false;
