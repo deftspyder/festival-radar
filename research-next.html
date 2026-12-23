@@ -1600,7 +1600,7 @@ function oBarsNext() {
 let actx = null;
 function ctx() {
   if (!actx) {
-    const C = window.AudioContext || window.webkitAudioContext; actx = C ? new C() : null;
+    const C = window.AudioContext || window.webkitAudioContext; actx = window.TcPlayer ? TcPlayer.context() : C ? new C() : null;
     // a call or another app took the sound: show it as paused, and go on from there on the next tap
     if (actx) actx.onstatechange = () => { if (actx.state !== "running" && PL.mode === "tc" && PL.on) PL.pause(); };
   }

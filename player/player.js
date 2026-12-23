@@ -7,6 +7,14 @@ class TcPlayer {
     const [module] = await Promise.all([WebAssembly.compile(bytes), ctx.audioWorklet.addModule(base + "worklet.js")]);
     return new TcPlayer(ctx, module);
   }
+  // The page's sound. Never faster than 48 kHz: a sound card set to 96 or 192 kHz would make the player do 2 to 16 times
+  // the work for nothing (songs hold no more than 48 kHz here), which crackles. The browser converts on the way out.
+  static context() {
+    const C = window.AudioContext || window.webkitAudioContext, c = C ? new C() : null;
+    if (!c || c.sampleRate <= 48000) return c;
+    c.close();
+    return new C({ sampleRate: 48000 });
+  }
   constructor(ctx, module) {
     this.node = new AudioWorkletNode(ctx, "tc-engine", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module } });
     this.time = this.beat = 0;

@@ -81,7 +81,7 @@ async function playing(T) {
 
     // a quick run of taps ends on the last one
     await p.evaluate(() => { for (const s of ['glide', 'cruise', 'climb', 'descent', 'merge']) document.querySelector(`[data-style="${s}"]`).click(); });
-    await p.waitForTimeout(700); await plays(p);
+    await p.waitForFunction(() => TC_TEST.TC.mix, null, { timeout: 5000 });
     ok((await at(p)).mix === 'merge' && await p.evaluate(() => TC_TEST.TC.mix.includes('|merge|')), 'fast taps: the last one plays');
 
     // pause, go on, change while paused
@@ -185,6 +185,11 @@ async function playing(T) {
 
 // A change while it plays: the sound never stops, and what plays afterwards is the new mix on the same beat.
 async function seamless(T) {
+  { // a sound card at 192 kHz would make the player do up to 16 times the work: the page's sound stays at 48 kHz
+    const p = await T.phone(db0()); await p.addInitScript(() => { const A = window.AudioContext; window.AudioContext = class extends A { constructor(o) { super(o || { sampleRate: 192000 }); } }; });
+    await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p);
+    T.ok(await p.evaluate(() => TC_TEST.actx().sampleRate) === 48000 && (await at(p)).on, 'a 192 kHz sound card: plays at 48 kHz');
+  }
   const { ok } = T, db = db0(), p = await T.phone(db); await p.open('research-next.html');
   await sel(p, '1-2-4-1'); await plays(p);
   await p.evaluate(async () => {
