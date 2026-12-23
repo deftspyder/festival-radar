@@ -1,4 +1,4 @@
--- Song parts tests: after supabase/migrations/20261223120000_research_song_parts.sql. Uses the helpers and people of
+-- Song parts tests: after supabase/migrations/20261223054858_research_song_parts.sql. Uses the helpers and people of
 -- research_approval_before.sql: Bill (admin), Rita (Research access), Olly (not invited).
 \set ON_ERROR_STOP 1
 \set QUIET 1

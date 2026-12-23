@@ -31,7 +31,7 @@ run "$here/research_approval_reapply_test.sql"
 # parts of songs for the live player
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/stub_storage.sql"
 parts() { psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../$1"; }
-parts migrations/20261223120000_research_song_parts.sql
+parts migrations/20261223054858_research_song_parts.sql
 run "$here/research_song_parts_test.sql"
 rolled() { psql -X -q -t -o /dev/null -v ON_ERROR_STOP=1 -v state="$1" -d "$db" -f "$here/research_song_parts_rollback_test.sql" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'; }
 parts rollbacks/rollback_research_song_parts.sql
@@ -39,7 +39,7 @@ rolled kept
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -c "delete from storage.objects where bucket_id = 'tc-parts'"
 parts rollbacks/rollback_research_song_parts.sql
 rolled gone
-parts migrations/20261223120000_research_song_parts.sql
+parts migrations/20261223054858_research_song_parts.sql
 run "$here/research_song_parts_test.sql"
 echo "  ok  the song parts migration applies again after the rollback"
 echo "All Research database tests passed."
