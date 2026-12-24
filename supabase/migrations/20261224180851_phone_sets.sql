@@ -1,4 +1,4 @@
--- Tower Control on the phone: sets (24 Dec 2026). NOT APPLIED YET. Rename the file to the applied version once it is.
+-- Tower Control on the phone: sets (24 Dec 2026). Applied live 24 Dec 2026 as 20261224180851 (Bill: "Put it live").
 --
 -- Two new tables, nothing else changes. Both are the owner's alone (is_admin()): people with Research access see
 -- neither. Contract: docs/contracts/phone-sets.md in the tower-control repo.

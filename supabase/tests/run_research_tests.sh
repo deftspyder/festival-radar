@@ -43,7 +43,7 @@ parts migrations/20261223054858_research_song_parts.sql
 run "$here/research_song_parts_test.sql"
 echo "  ok  the song parts migration applies again after the rollback"
 # sets on the phone
-sets_up=migrations/20261224180000_phone_sets.sql
+sets_up=migrations/20261224180851_phone_sets.sql
 parts "$sets_up"
 if parts "$sets_up" >/dev/null 2>&1; then echo "FAILED: the phone sets migration applied a second time"; exit 1; fi
 run "$here/phone_sets_test.sql"

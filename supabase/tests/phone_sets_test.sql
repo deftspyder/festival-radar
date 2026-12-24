@@ -1,4 +1,4 @@
--- Phone sets tests: after supabase/migrations/20261224180000_phone_sets.sql. Uses the helpers and people of
+-- Phone sets tests: after supabase/migrations/20261224180851_phone_sets.sql. Uses the helpers and people of
 -- research_approval_before.sql: Bill (admin), Rita (Research access), Olly (not invited).
 \set ON_ERROR_STOP 1
 \set QUIET 1
