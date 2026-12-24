@@ -356,6 +356,7 @@ svg.si { display: block; width: calc(100% - 18px); height: 44px } svg.si path { 
 <div id="sheetRoot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="tower/music.js"></script>
 <script src="player/mixdef.js"></script>
 <script src="player/level.js"></script>
 <script src="player/player.js"></script>
@@ -1789,7 +1790,9 @@ const CAN_TC = !!(window.AudioWorkletNode && window.WebAssembly && window.TcPlay
 const MUSIC = new Map();   // file name -> File, from the folder picked this visit. Never uploaded, read only when its mix plays.
 const fold = n => String(n).normalize("NFC").toLowerCase();
 const CAN_FOLDER = "webkitdirectory" in document.createElement("input");
-const tcFile = (o, k) => { const f = (o.data.live.files || {})[k]; return f ? MUSIC.get(fold(f)) : undefined; };
+// Also from the folders connected in the Tower Control phone app (tower/music.js); Dropbox only when your PC sent no part, which loads faster.
+const tcFile = (o, k) => { const f = (o.data.live.files || {})[k]; if (!f) return undefined; const m = MUSIC.get(fold(f)) || (window.TCMusic && TCMusic.find(f, !!tcPart(o, k)));
+  return m && !m.arrayBuffer ? { name: m.name, arrayBuffer: () => m.blob().then(b => b.arrayBuffer()) } : m || undefined; };
 const tcPart = (o, k) => ((o.data.live.parts || {})[k] || {}).path ? o.data.live.parts[k] : null;
 const tcKey = o => o.id + "|" + o.data.live.fp;
 function tcOK(o) {
@@ -2017,6 +2020,12 @@ function musicFound() {   // songs of the list on screen that are in the folder
   const names = new Map();
   for (const p of OL) for (const o of p.opts) if (o.data.live && o.data.live.files) for (const k of ["a", "b"]) names.set(o[k], o.data.live.files[k]);
   return { n: [...names.values()].filter(f => MUSIC.has(fold(f))).length, of: names.size };
+}
+let musicT = 0;
+function towerMusic() {   // the owner's folders, once signed in: only those that open without a tap here
+  if (!window.TCMusic || !ADMIN) return;
+  TCMusic.on(() => { clearTimeout(musicT); musicT = setTimeout(() => { if (Object.values(TCMusic.S).some(x => x.n)) { TC.bad.clear(); TC.off = false; if (PL.paused) PL.hold = null; } }, 300); });
+  TCMusic.start().catch(() => {});
 }
 window.addEventListener("online", () => { TC.bad.clear(); TC.off = false; });
 
@@ -2579,7 +2588,7 @@ async function boot() {
   ME = session.user;
   const { data: ok, error } = await sb.rpc("tc_allowed");
   if (error || ok !== true) return gate(`<div class="h">Not on the list yet</div><p class="muted">Tower Control Research is invite only. Ask Bill to turn you on under People.</p><a href="./">Back to Festival Radar</a>`);
-  ADMIN = (await sb.rpc("is_admin")).data === true;
+  ADMIN = (await sb.rpc("is_admin")).data === true; towerMusic();
   $("peopleBtn").hidden = !ADMIN;
   try { NAMES = (await sb.rpc("tc_names")).data || {}; } catch (e) {}
   try { await loadAll(); }

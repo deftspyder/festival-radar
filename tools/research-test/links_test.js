@@ -11,7 +11,7 @@ const H = require('./harness.js');
       { id: 'set_sat', name: 'Saturday peak', songs: 3, joins: 2, ready: 0, left: 2, needs: [], improve: [imp('o1>o2', 'CC2DD', 3, 4, ['3-4-4-1'], 0)] }],
       queue: [{ pair: 'BB2CC', a: 2, b: 3, cands: ['2-3-4-1'], needs: ['set_fri|o2>o3'] }, { pair: 'CC2DD', a: 3, b: 4, cands: ['3-4-4-1'], needs: ['set_sat|o1>o2'] }] };
     return db; };
-  const open = async (db, q, o) => { const p = await t.phone(db, o); await p.route('**/tower/**', r => r.fulfill({ contentType: 'text/html', body: 'TOWER' })); await p.open('research-next.html', q); return p; };
+  const open = async (db, q, o) => { const p = await t.phone(db, o); await p.route(/\/tower\/([?#]|$)/, r => r.fulfill({ contentType: 'text/html', body: 'TOWER' })); await p.open('research-next.html', q); return p; };
   const at = async p => { await p.waitForURL(/\/tower\//, { timeout: 9000 }).catch(() => {}); const u = new URL(p.url()); return u.pathname + u.hash; };
   const pair = p => p.T(() => window.TC_TEST.ui.cp), sel = p => p.T(() => window.TC_TEST.ui.sel);
 

@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const sb = window.AR && AR.sb, OB = "tc-set-outbox";
-  const D = { me: null, ready: false, sets: new Map(), shared: null, noTable: false, songs: {}, playlists: [], five: new Map(), synced: 0, offline: false, waves: {}, plan: null };
+  const D = { me: null, ready: false, sets: new Map(), shared: null, noTable: false, songs: {}, playlists: [], five: new Map(), synced: 0, offline: false, waves: {}, plan: null, lib: [], ref: new Map(), file: new Map() };
   const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   const clone = x => JSON.parse(JSON.stringify(x));
   const uuid = () => crypto.randomUUID ? crypto.randomUUID()
@@ -89,11 +89,30 @@
   }
   async function loadSets() {
     try {
-      const rows = await all(() => sb.from("tc_sets").select("id,value").order("id"));
+      const rows = await all(() => sb.from("tc_sets").select("id,value").neq("id", "_library").order("id"));
       D.noTable = false; D.sets = new Map(); D.shared = null;
       for (const r of rows) if (r.id === "_shared") D.shared = r.value; else D.sets.set(r.id, r.value);
+      loadLib((D.shared || {}).library);
     } catch (e) { if (/^(42P01|PGRST205)$/.test(e.code || "")) D.noTable = true; else throw e; }
   }
+  /* every song on your PC, to tell which file is which song: long, so it is kept here and fetched only when it changed */
+  const LK = "tower-library"; let libAt = null;
+  const kept = f => new Promise((ok, no) => { const r = indexedDB.open(LK, 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onerror = () => no(r.error); r.onsuccess = () => { const q = f(r.result.transaction("kv", "readwrite").objectStore("kv")); q.onsuccess = () => { r.result.close(); ok(q.result); }; q.onerror = () => no(q.error); }; });
+  function useLib(rows) {
+    D.lib = rows.map(([ref, track, file, size, title, artist, duration_s, bpm, cam, state]) => ({ ref, track, file, size, title: title || file, artist, duration_s: duration_s || 0, bpm, cam, state, analysed: state === "done" }));
+    D.ref = new Map(D.lib.map(x => [x.ref, x])); D.file = new Map(); D.lib.forEach(x => { if (x.file) { const k = TCMusic.fold(x.file); (D.file.get(k) || D.file.set(k, []).get(k)).push(x); } }); onChange();
+  }
+  async function loadLib(at) {
+    if (!at || at === libAt) return; const was = libAt; libAt = at;
+    try {
+      const k = await kept(s => s.get(D.me)).catch(() => null); if (k && !was) useLib(k.songs); if (k && k.at === at) return;
+      const { data, error } = await sb.from("tc_sets").select("value").eq("id", "_library").maybeSingle(); if (error || !data) throw new Error();
+      useLib(data.value.songs); kept(s => s.put({ at, songs: data.value.songs }, D.me)).catch(() => {});
+    } catch (e) { libAt = was; }
+  }
+  // the song on your PC that this file is; the size decides between two files with one name
+  const songOfFile = f => { const L = D.file.get(TCMusic.fold(f.name)) || []; return L.length > 1 && f.size ? L.find(x => x.size === f.size) || L[0] : L[0] || null; };
+  const fileOf = x => { const y = D.ref.get(x.ref) || (x.track && D.ref.get("t:" + x.track)); return y ? TCMusic.find(y.file) : null; };
   async function loadMixes() {               // what is approved: only a 5 is an approval
     const [fives, rated] = await Promise.all([
       all(() => sb.from("tc_options").select("id,pair_code,a,b,score,rating,preview_path,data").eq("rating", 5).order("id")),
@@ -156,6 +175,7 @@
   const take = (list, occ) => { const i = list.findIndex(x => x.occ === occ); return i < 0 ? null : list.splice(i, 1)[0]; };
   const songOf = ref => {
     const s = ((D.shared || {}).arrivals || []).find(x => x.ref === ref); if (s) return clone(s);
+    const l = D.ref.get(ref); if (l) return { ref, track: l.track, title: l.title, artist: l.artist, duration_s: l.duration_s, bpm: l.bpm, cam: l.cam, analysed: l.analysed };
     const t = /^t:(\d+)$/.exec(ref), q = t && D.songs[t[1]];
     return q ? { ref, track: q.id, title: q.title, artist: q.artist, duration_s: q.duration, bpm: q.bpm, cam: q.cam, analysed: true } : { ref, track: null, title: "Song", artist: "", duration_s: 0 };
   };
@@ -221,7 +241,7 @@
   function edit(id, kind, payload) { const d = show(id); if (!d) return; (HIST[id] ||= []).push(pic(d)); return add(id, kind, payload); }
   const reorder = ops => ({ ops: ops.concat({ op: "auto_select", keep_user: true }) });
   const T = {
-    D, ls, sb, boot, load, poll, show, list, approved, isOpen, songOf, order, rejoin, autoSelect,
+    D, ls, sb, boot, load, poll, show, list, approved, isOpen, songOf, songOfFile, fileOf, order, rejoin, autoSelect,
     on(change, refused) { onChange = change; onRefused = refused; },
     pending: () => mine().length,
     away: () => !D.synced || Date.now() / 1000 - Math.max(D.synced, (D.shared || {}).at || 0) > 900,
