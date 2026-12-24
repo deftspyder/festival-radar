@@ -129,7 +129,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.tap(`sheet:song:${A}:o1`); await p.tap('song:t:1'); await p.waitForFunction(() => /Pause/.test(document.querySelector('.sheet').textContent), null, { timeout: 3000 }); await p.waitForFunction(() => /Listen/.test(document.querySelector('.sheet').textContent), null, { timeout: 5000 }); ok(true, 'Listen plays the whole song from the drive'); await p.tap('close', { position: { x: 5, y: 5 } });
     await p.tap(`sheet:song:${A}:o2`); ok(!(await p.has('[data-a="song:t:2"]')), 'a song that is not there has no Listen');
     await p.go(); await p.tap('go:settings'); await p.waitForFunction(() => TCMusic.S.usb.status === 'on'); await p.waitForTimeout(150); ok(/USB drive3 songs in My music/.test(await p.txt('.body')), 'the folder is still there on the next visit');
-    ok(!/Dropbox/.test(await p.txt('.body')), 'Dropbox is not offered before it is set up'); await p.tap('sheet:src:usb'); await p.tap('srcoff:usb'); await p.waitForTimeout(150); ok(/Plug it in/.test(await p.txt('.body')), 'Disconnect'); await p.done();
+    ok(/Dropbox/.test(await p.txt('.body')) && !/Google Drive/.test(await p.txt('.body')), 'Dropbox is offered; Google Drive is not before it is set up'); await p.tap('sheet:src:usb'); await p.tap('srcoff:usb'); await p.waitForTimeout(150); ok(/Plug it in/.test(await p.txt('.body')), 'Disconnect'); await p.done();
   };
   parts.dropbox = async () => {
     const seen = []; let signedOut = false; const J = (r, b, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(b) });
