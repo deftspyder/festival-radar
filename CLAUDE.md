@@ -1,7 +1,8 @@
 # Festival Radar
 
 Public GitHub Pages site (`index.html`, `festivals.json`, `f/`) plus the hosted **Arrivals beta** (`arrivals/`) and
-Research page (`research.html`) for Tower Control. Owner: Bill. Data and sign-in: Supabase project `festival-radar`
+Research page (`research.html`, `research-next.html`) for Tower Control, and the owner's **phone app** that joins them
+(`tower/`: Home, Sets, Review). Owner: Bill. Data and sign-in: Supabase project `festival-radar`
 (`supabase/`).
 
 ## Where the requirements live
@@ -9,6 +10,9 @@ Arrivals beta requirements, decisions and technical notes are kept in the Tower 
 - `deftspyder/tower-control` `docs/README.md` (index), `docs/requirements/beta.md` (beta rules and Supabase objects),
   `docs/decisions.md` (status of every decision), `docs/requirements/audition.md` (Audition behaviour the beta mirrors).
 Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here too.
+
+- Phone app (`tower/`): how it talks to the PC is `docs/contracts/phone-sets.md` there. Set logic stays on the PC. Tests:
+  `node tools/tower-test/app_test.js`; clickable preview with made-up data: `tools/tower-test/build_preview.js`.
 
 ## Rules for this repo
 - This repo is **public**: never commit keys, tokens, account IDs, email addresses or other private data. The PC's
@@ -18,7 +22,8 @@ Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here 
 - General external access stays off (`ar_config.sharing_on = false`) until Beatport gives written permission.
   Per-account Arrivals and Arrivals Live Testing switches live in Research's People list, enforced in the database.
 - The PC only sends data out; the only inbound paths are the owner's own picks, the owner's Retry / Auto (`ar_pc`,
-  Bill 9 Dec 2026) and the owner's own chart follows (`ar_subs`, his account only, Bill 17 Dec 2026). Never route other members' picks or requests to the PC.
+  Bill 9 Dec 2026), the owner's own chart follows (`ar_subs`, his account only, Bill 17 Dec 2026) and the owner's own
+  set changes from the phone app (`tc_set_edits`, his account only, enforced in the database, Bill 24 Dec 2026). Never route other members' picks or requests to the PC.
 - Supabase migrations: apply live first (with a rollback script saved), then merge the PR that needs them; keep the
   file name's version equal to the applied version. Tests: `supabase/tests/run_arrivals_tests.sh`.
 - Pages deploy by merging to `main`. Mobile layout: Audition must fit one screen with no scrolling (360-430 px).
