@@ -171,6 +171,57 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.go(); await p.tap('go:settings'); await p.tap('sheet:src:drive'); await p.tap('srcoff:drive'); await p.waitForTimeout(150); ok(await p.evaluate(() => !localStorage.getItem('tc-drv-who') && !sessionStorage.getItem('tc-drv')) && /Not connected/.test(await p.txt('.body')), 'Disconnect forgets it');
     ok(seen.every(x => x.startsWith('GET ')), 'nothing but reading was asked of Google Drive'); await p.done();
   };
+  parts.types = async () => {
+    for (const [w, h] of [[360, 640], [412, 915], [1100, 860]]) {
+      const p = await phone({ w, h }); await p.tap('new:blank'); await p.fill('[data-i="name"]', 'Dusk'); await p.tap('tpl:peak'); await p.tap('tedit');
+      const n = () => p.locator('#tych circle').count(), off = a => p.locator(`[data-a="${a}"]`).isDisabled();
+      const at = f => p.evaluate(f => { const l = document.querySelector('.ln2'), r = document.querySelector('#tych').getBoundingClientRect(), q = l.getPointAtLength(l.getTotalLength() * f); return [q.x + r.left, q.y + r.top]; }, f);
+      ok(await p.title() === 'Peak time' && await n() === 4 && await off('trm') && await off('tsave') && await off('tundo'), `${w}: the editor opens on the type, nothing to save yet`);
+      ok(await p.evaluate(() => { const b = document.querySelector('.tye'); return b.scrollHeight <= b.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth; }), `${w}: it fits on one screen`);
+      await p.tap('tadd'); ok(await n() === 5 && !(await off('trm')) && /BPM/.test(await p.txt('#typt')), `${w}: Add point`); await p.tap('trm'); ok(await n() === 4, `${w}: Remove point`);
+      await p.tap('tundo'); await p.tap('tundo'); ok(await n() === 4 && await off('tundo'), `${w}: Undo takes both back`);
+      await p.mouse.click(...await at(.55)); ok(await n() === 5, `${w}: a tap on the line adds a point`); await p.tap('tundo'); await p.mouse.click(...await at(0)); ok(await off('trm'), `${w}: the first point can't be removed`);
+      const [x, y] = await at(.55); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 5, y + 30, { steps: 5 }); await p.evaluate(() => TC.poll()); await p.waitForTimeout(100); await p.mouse.move(x + 8, y + 50, { steps: 5 }); await p.mouse.up();
+      ok(await n() === 5 && await p.has('.was') && !(await off('tsave')), `${w}: dragging the line bends it, also while the list is refreshed`); await p.tap('trange:hi:1'); await p.tap('trange:lo:-1');
+      await p.goBack(); await p.waitForSelector('.sheet'); ok(/Leave without saving/.test(await p.txt('.sheet')), `${w}: Back asks first`); await p.tap('tsave', { position: { x: 20, y: 10 } }).catch(() => {}); if (!(await p.has('[data-a="tnew"]'))) await p.click('.sheet [data-a="tsave"]');
+      await p.tap('tnew'); ok(/name first/.test(await p.txt('.terr')), `${w}: it needs a name`);
+      await p.fill('[data-i="tname"]', 'peak TIME'); await p.tap('tnew'); ok(/already have/.test(await p.txt('.terr')), `${w}: a name of its own`); await p.fill('[data-i="tname"]', 'Slow <b>burn'); await p.press('[data-i="tname"]', 'Enter'); await p.waitForSelector('.tps');
+      ok(await p.txt('.tpt.on b') === 'Slow <b>burn' && await p.inputValue('[data-i="name"]') === 'Dusk', `${w}: back on New set with your type picked and the name kept`);
+      const same = await p.evaluate(async () => {
+        const pts = (e, X, Y) => e.getAttribute('d').slice(1).split('L').map(q => q.split(' ').map(Number)).map(q => [X(q[0]), Y(q[1])]);
+        const T = pts(document.querySelector('.tpt.on .ln'), x => x / 150, y => y / 100); document.querySelector('[data-a="tedit"]').click(); await new Promise(r => setTimeout(r, 60));
+        const W = document.querySelector('#tych').clientWidth - 56, H = Math.round(W * 2 / 3), E = pts(document.querySelector('.ln2'), x => (x - 40) / W, y => (y - 30) / H);
+        const f = x => { let i = 1; while (i < E.length - 1 && E[i][0] < x) i++; const a = E[i - 1], b = E[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };
+        return Math.max(...T.map(q => Math.abs(q[1] - f(q[0])))); });
+      ok(same < .01, `${w}: tile and editor show the same line (${(same * 100).toFixed(1)}%)`);
+      if (w === 360) {
+        await p.waitForFunction(() => TC.pending() === 0, null, { timeout: 15000 }); await p.tap('tadd'); await p.tap('tsave'); await p.tap('tover'); await p.waitForSelector('.tps');
+        await p.waitForFunction(() => TC.pending() === 0 && DEMO.DB.shared.templates.at(-1).knots.length === 6, null, { timeout: 15000 }); ok(true, 'Save over reaches the PC');
+        await p.tap('create'); await p.waitForFunction(() => DEMO.DB.edits.some(e => e.kind === 'create' && /^own_[0-9a-f]{8}$/.test(e.payload.template))); ok(true, 'a new set carries your type');
+        await p.go(); await p.tap('new:blank'); ok(await p.txt('.tpt.on b') === 'Slow <b>burn', 'and it is picked the next time');
+        await p.tap('tedit'); await p.tap('sheet:tdel'); await p.tap('tdelete'); await p.waitForSelector('.tps'); ok((await p.$$('.tpt')).length === 6 && await p.txt('.tpt.on b') === 'Peak time', 'Delete');
+        await p.waitForFunction(() => TC.pending() === 0 && DEMO.DB.shared.templates.length === 6, null, { timeout: 15000 });
+        await p.flag({ refuse: 'You already have a type with that name.' }); await p.tap('tedit'); await p.tap('tadd'); await p.tap('tsave'); await p.fill('[data-i="tname"]', 'Other'); await p.tap('tnew');
+        await p.waitForFunction(() => /already have/.test((document.querySelector('.toast') || {}).textContent), null, { timeout: 15000 }); ok((await p.$$('.tpt')).length === 6, 'when the PC says no, the type goes away and it says why');
+      }
+      await p.done();
+    }
+    const p = await phone(); await p.evaluate(() => { TC.D.shared.templates.forEach(t => { t.knots = undefined; }); }); await p.tap('new:blank'); ok(!(await p.has('[data-a="tedit"]')) && (await p.$$('.tpt')).length === 6, 'an older PC: no editor offered'); await p.done();
+  };
+  parts.twice = async () => {
+    const p = await phone(); const open = async () => { await p.tap('open:' + A); await p.tap(`stage:${A}:discover`); };
+    const fill = more => p.evaluate(more => {
+      const f = (name, folder, size) => ({ name, folder, size, blob: async () => new Blob([new Uint8Array(size || 1)]) }), M = L => new Map(L.map(x => [TCMusic.fold(x.name), x]));
+      const set = (k, L) => Object.assign(TCMusic.S[k], { status: 'on', folder: 'MUSIC', files: M(L), n: L.length }), a = 'Mara Vento - Copper Skyline.wav', b = 'Tessa Lund - Runway Lights.wav';
+      set('phone', [f(a, 'House'), f(b, 'MUSIC')]); set('dropbox', [f(a, 'MUSIC/House', 7), f(b, 'MUSIC', 5)].concat(more ? [f('Rhea Malone - Tidewater.wav', 'MUSIC/Late', 5)] : [])); }, more);
+    await fill(false); await open(); ok(await p.has(`[data-a="source:${A}:phone"]`) && !(await p.has(`[data-a="source:${A}:dropbox"]`)), 'the same folder twice: one entry to pick songs from');
+    await p.back(); await p.tap('go:settings'); ok(/Dropbox\s*Same songs as This phone/.test(await p.txt('.body')), 'Settings says so'); await p.back();
+    await fill(true); await open(); ok(/1 more song\. The rest are also under This phone/.test(await p.txt(`[data-a="source:${A}:dropbox"]`)), 'only what Dropbox has on its own is counted there');
+    await p.tap(`source:${A}:dropbox`); ok((await p.$$('.list .li')).length === 1 && /Tidewater/.test(await p.txt('.list')), 'and listed there');
+    const pick = await p.evaluate(async () => { const f = (size, folder) => ({ name: 'x.wav', folder, blob: async () => new Blob([new Uint8Array(size)]) }), a = f(3, 'A'); a.also = [f(9, 'B')]; TCMusic.S.phone.files = new Map([['x.wav', a]]);
+      const out = []; for (const s of [9, 3, 0]) out.push((await TCMusic.find('x.wav', false, s).blob()).size); return out.join(); });
+    ok(pick === '9,3,3', 'two files with one name: the size your PC knows decides which one plays'); await p.done();
+  };
   const only = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => ok(false, `${k}: ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/app_test\.js:\d+:\d+/g) || []).join(' ')}`))));
   ok(!errs.length, 'no page errors ' + errs.join(' | ')); await browser.close(); srv.close(); console.log(failed ? `${failed} FAILED` : 'All passed.');

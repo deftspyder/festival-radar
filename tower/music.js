@@ -20,6 +20,10 @@
   const kv = async (mode, f) => { const d = await idb(); return new Promise((ok, no) => { const q = f(d.transaction("kv", mode).objectStore("kv")); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
   const get = k => kv("readonly", s => s.get(k)).catch(() => undefined), put = (k, v) => kv("readwrite", s => s.put(v, k)).catch(() => {}), del = k => kv("readwrite", s => s.delete(k)).catch(() => {});
 
+  // files: Map of name -> file. Another file with the same name (another folder, maybe another version) is in `also`
+  const put1 = (m, f) => { const k = fold(f.name), a = m.get(k); if (a) (a.also ||= []).push(f); else m.set(k, f); };
+  const every = m => [...m.values()].flatMap(f => [f, ...(f.also || [])]), count = m => every(m).length;
+
   /* ---------- a folder on the phone or a drive ---------- */
   const turn = {};
   async function read(kind, dir) {
@@ -29,7 +33,7 @@
       for await (const h of d.values()) {
         if (turn[kind] !== me) return;
         if (h.kind === "directory") { if (!h.name.startsWith(".")) await walk(h, path ? path + "/" + h.name : h.name); }
-        else if (AUDIO.test(h.name) && !h.name.startsWith("._") && !files.has(fold(h.name))) { files.set(fold(h.name), { name: h.name, folder: path, blob: () => h.getFile() }); s.n = files.size; if (Date.now() - t > 400) { t = Date.now(); change(); } }
+        else if (AUDIO.test(h.name) && !h.name.startsWith("._")) { put1(files, { name: h.name, folder: path || dir.name, blob: () => h.getFile() }); s.n++; if (Date.now() - t > 400) { t = Date.now(); change(); } }
       }
     }
     try { await walk(dir, ""); if (turn[kind] === me) Object.assign(s, { status: "on", files }); }
@@ -38,8 +42,8 @@
   }
   function fromInput(kind, list) {                       // a browser without folder handles: for this visit
     const files = new Map(); let top = "";
-    for (const f of list) { if (!AUDIO.test(f.name) || f.name.startsWith("._")) continue; const p = (f.webkitRelativePath || f.name).split("/"); top ||= p.length > 1 ? p[0] : ""; if (!files.has(fold(f.name))) files.set(fold(f.name), { name: f.name, size: f.size, folder: p.slice(1, -1).join("/"), blob: async () => f }); }
-    turn[kind] = (turn[kind] || 0) + 1; Object.assign(S[kind], { status: "on", folder: top, files, n: files.size, once: true, error: "" }); change();
+    for (const f of list) { if (!AUDIO.test(f.name) || f.name.startsWith("._")) continue; const p = (f.webkitRelativePath || f.name).split("/"); top ||= p.length > 1 ? p[0] : ""; put1(files, { name: f.name, size: f.size, folder: p.slice(1, -1).join("/") || top, blob: async () => f }); }
+    turn[kind] = (turn[kind] || 0) + 1; Object.assign(S[kind], { status: "on", folder: top, files, n: count(files), once: true, error: "" }); change();
   }
   const CAN_KEEP = !!window.showDirectoryPicker, CAN_FOLDER = CAN_KEEP || "webkitdirectory" in document.createElement("input");
   let plain = false;
@@ -113,13 +117,13 @@
   const link = path => dbx("files/get_temporary_link", { path }).then(j => j.link);
   function mapOf(kept) {
     const m = new Map();
-    for (const f of Object.values(kept)) for (const [path, [name, size]] of Object.entries(f.files)) if (!m.has(fold(name))) m.set(fold(name), { name, size, folder: (f.show + path.slice(f.path.length)).split("/").slice(1, -1).join("/"), url: () => link(path), blob: async () => { const r = await fetch(await link(path)); if (!r.ok) throw new Error("Dropbox " + r.status); return r.blob(); } });
+    for (const f of Object.values(kept)) for (const [path, [name, size]] of Object.entries(f.files)) put1(m, { name, size, folder: (f.show + path.slice(f.path.length)).split("/").slice(1, -1).join("/"), url: () => link(path), blob: async () => { const r = await fetch(await link(path)); if (!r.ok) throw new Error("Dropbox " + r.status); return r.blob(); } });
     return m;
   }
   async function readDropbox() {                         // the first time everything, later only what changed
     const s = S.dropbox, me = turn.dropbox = (turn.dropbox || 0) + 1, list = await chosen(), kept = (await get("dbx-files")) || {};
     for (const p of Object.keys(kept)) if (!list.some(f => f.path === p)) delete kept[p];
-    const show = () => { s.files = mapOf(kept); s.n = s.files.size; s.folder = list.map(f => f.name).join(", "); s.count = list.length; };
+    const show = () => { s.files = mapOf(kept); s.n = count(s.files); s.folder = list.map(f => f.name).join(", "); s.count = list.length; };
     show(); s.status = "reading"; s.error = ""; change();
     try {
       for (const f of list) {
@@ -207,8 +211,30 @@
     change(); return went;
   }
   // the file of a song, from the nearest place: a drive or the phone first, then Dropbox, then Google Drive
-  function find(name, near) { if (!name) return null; const k = fold(name); for (const kind of near ? ["usb", "phone"] : ["usb", "phone", "dropbox", "drive"]) { const f = S[kind].files.get(k); if (f) return Object.assign({ kind }, f); } return null; }
-  window.TCMusic = { S, NAMES, fold, find, pick, open, forget, start, folders, choose, picked, connect, readDrive, CAN_FOLDER,
+  // size: what the PC says; it picks between files with one name
+  function find(name, near, size) {
+    if (!name) return null; const k = fold(name);
+    for (const kind of near ? ["usb", "phone"] : ["usb", "phone", "dropbox", "drive"]) {
+      const f = S[kind].files.get(k); if (!f) continue; const L = [f, ...(f.also || [])], hit = size && L.find(x => x.size === size);
+      if (hit || L.length === 1 || !size || L.every(x => x.size)) return Object.assign({ kind }, hit || f);
+      return Object.assign({ kind }, f, { async blob() { let first; for (const x of L) { const b = await x.blob(); first ||= b; if (b.size === size) return b; } return first; } });      // a folder tells a file's size only once it is opened
+    }
+    return null;
+  }
+  /* One folder can be connected twice, as Dropbox and as the same folder on this device (Bill, 24 Dec 2026). A cloud song that
+     is also here, same name in a folder of the same name, is the same song: it is listed once, under the folder on this device. */
+  const last = f => fold((f.folder || "").split("/").pop());
+  const known = {};
+  function own(kind) {                       // worked out again only when a list of files changed
+    const key = Object.keys(S).flatMap(k => [S[k].files, S[k].files.size, S[k].n]), c = known[kind];
+    return c && c.key.every((x, i) => x === key[i]) ? c.got : (known[kind] = { key, got: alone(kind) }).got;
+  }
+  function alone(kind) {                     // { files: what only this source has, twin: the source that has the others }
+    const all = every(S[kind].files); if (!(kind in CLOUD)) return { files: all, twin: "" };
+    const here = new Map(); let twin = ""; for (const k of ["phone", "usb"]) for (const f of every(S[k].files)) here.set(fold(f.name) + "/" + last(f), k);
+    return { files: all.filter(f => { const t = here.get(fold(f.name) + "/" + last(f)); twin ||= t || ""; return !t; }), twin };
+  }
+  window.TCMusic = { S, NAMES, fold, find, own, pick, open, forget, start, folders, choose, picked, connect, readDrive, CAN_FOLDER,
     kinds: () => Object.keys(NAMES).filter(k => k in CLOUD ? CLOUD[k] : CAN_FOLDER), on(f) { change = f; },
     src: async f => f.url ? f.url() : URL.createObjectURL(await f.blob()) };
 })();
