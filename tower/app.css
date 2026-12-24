@@ -488,3 +488,4 @@ body{background:var(--bg);overflow:hidden}
 .av,.lab{white-space:nowrap}
 .sheet .key.big{margin-top:9px;width:100%}
 .li .tk{padding:8px 4px 8px 0}.li .fd{flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;min-height:40px}
+.nmr{display:flex;gap:8px}.nmr input{flex:1;min-width:0}.ph .nmr .key{min-height:44px;min-width:56px;border-color:var(--acc);color:var(--acc)}.ph .nmr .key[hidden]{display:none}
