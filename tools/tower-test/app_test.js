@@ -22,7 +22,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     p.tap = (a, o) => p.click(`[data-a="${a}"]`, Object.assign({ timeout: 4000 }, o));
     p.txt = s => p.textContent(s, { timeout: 4000 }); p.has = async s => !!(await p.$(s));
     p.go = async (x = '') => { await p.goto('about:blank'); await p.goto(`${base}/tower/${x}`); if (wait) await p.waitForSelector('.home, .stage, .cards'); };
-    p.show = id => p.evaluate(i => { const s = TC.show(i); return s && { order: s.items.map(x => x.title), standby: s.standby.map(x => x.title), dirty: s.dirty, waiting: s.waiting, seen: s.seen, name: s.name, open: s.joins.filter(TC.isOpen).length, joins: s.joins, dur: s.duration_s }; }, id);
+    p.home = `${base}/tower/`; p.show = id => p.evaluate(i => { const s = TC.show(i); return s && { order: s.items.map(x => x.title), standby: s.standby.map(x => x.title), dirty: s.dirty, waiting: s.waiting, seen: s.seen, name: s.name, open: s.joins.filter(TC.isOpen).length, joins: s.joins, dur: s.duration_s }; }, id);
     p.synced = id => p.waitForFunction(i => { const s = TC.show(i); return TC.pending() === 0 && s && !s.waiting; }, id, { timeout: 15000 });
     p.pcset = id => p.evaluate(i => { const r = DEMO.DB.sets.find(x => x.id === i); return r && { name: r.value.name, order: r.value.items.map(x => x.title), standby: r.value.standby.map(x => x.title), dirty: r.value.dirty, target: r.value.target, template: r.value.template }; }, id);
     p.edits = () => p.evaluate(() => DEMO.DB.edits.map(e => ({ kind: e.kind, set: e.set_id, p: e.payload })));
@@ -48,7 +48,8 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       await p.fill('[data-i="q"]', ''); await p.tap('filter:Complete'); ok((await p.$$('.cards .sc')).length === 2, 'only complete sets');
       await p.tap('open:' + A); ok(p.url().endsWith('#set=' + A), 'a set has its own address'); await p.tap(`sheet:stand:${A}`); await p.back(); ok(!(await p.has('.sheet')) && await p.title() === 'Rooftop', "the phone's Back closes a panel first");
       await p.back(); ok(await p.title() === 'Sets', 'then goes back to Sets'); await p.back(); ok(await p.title() === 'Tower Control', 'then home');
-      await p.go('#set=' + B); ok(await p.title() === 'Warehouse', 'a link opens a set'); await p.tap('back'); await p.waitForTimeout(100); ok(await p.title() === 'Tower Control', 'and Back leads home'); await p.done();
+      await p.go('#set=' + B); ok(await p.title() === 'Warehouse', 'a link opens a set'); await p.tap('back'); await p.waitForTimeout(100); ok(await p.title() === 'Tower Control', 'and Back leads home');
+      await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'a link opens Settings'); await p.done();
     },
     async edits() {
       const p = await phone({ at: '#set=' + A }); const s0 = await p.show(A);

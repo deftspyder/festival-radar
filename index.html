@@ -243,6 +243,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--cyan); outline-
   .mnav .mn-panel button:hover, .mnav .mn-panel a:hover, .mnav .mn-panel button:focus-visible { background: color-mix(in srgb, var(--pink) 12%, transparent); }
   .mnav .mn-sub { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 12px 10px; }
   .mnav .mn-sub button { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); }
+  .mnav .mn-tc { order: 6; } .mnav .mn-tc[hidden] { display: none; }
+  .mnav .mn-panel .mn-tc-list a { font-size: 14px; font-weight: 500; color: var(--muted); padding-right: 28px; }
   .mnav .mn-sep { height: 1px; background: var(--line); margin: 4px 4px; }
   .mnav .mn-panel .mn-cta { color: var(--cyan); }
   .wrap > section, .wrap > header, .wrap > div { scroll-margin-top: 72px; }
@@ -662,8 +664,8 @@ dialog.pcard .pc-inv select { width: auto; flex: 1; min-width: 0; margin: 0; }
 /* Desktop top bar: brand, tabs, and account actions. */
 .dnav { display: none; }
 @media (min-width: 701px) {
-  .dnav { display: flex; position: sticky; top: 0; z-index: 50; align-items: center; gap: 12px; margin: -20px 0 0; padding: 10px 0;
-    background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  .dnav { display: flex; position: sticky; top: 0; z-index: 50; align-items: center; gap: 12px; margin: -20px 0 0; padding: 10px 0; }
+  .dnav::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 92%, transparent), 0 1px 0 100vmax var(--line); clip-path: inset(0 -100vmax -1px); }
   .dnav .dn-title { font-family: var(--display); font-size: 18px; letter-spacing: .03em; white-space: nowrap; text-decoration: none; background: var(--title-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .dnav .dn-links { display: flex; gap: 2px; flex: 1; justify-content: center; min-width: 0; }
@@ -672,6 +674,10 @@ dialog.pcard .pc-inv select { width: auto; flex: 1; min-width: 0; margin: 0; }
   .dnav .dn-links a:hover { color: var(--fg); background: color-mix(in srgb, var(--pink) 10%, transparent); }
   .dnav .dn-links button:hover { color: var(--fg); background: color-mix(in srgb, var(--pink) 10%, transparent); }
   .dnav .dn-links button[aria-current="true"] { color: var(--pink); background: color-mix(in srgb, var(--pink) 15%, transparent); }
+  .dnav .dn-tc { position: relative; display: flex; align-items: center; } .dnav .dn-tc[hidden], .dnav .dn-tc-list[hidden] { display: none; }
+  .dnav .dn-tc > a { padding-right: 4px; } .dnav .dn-links .dn-tc > button { padding: 7px 9px 7px 5px; }
+  .dnav .dn-tc-list { position: absolute; top: calc(100% + 8px); left: 0; min-width: 170px; display: flex; flex-direction: column; padding: 8px; background: var(--menu); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 40px rgba(0,0,0,.55); }
+  .dnav .dn-tc-list a { color: var(--fg); border-radius: 10px; }
   .dnav .dn-right { display: flex; gap: 8px; align-items: center; }
   .dnav .dn-right .abtn { white-space: nowrap; }
   .dnav .acct { width: 36px; height: 36px; font-size: 14px; }
@@ -1187,8 +1193,10 @@ dialog.sheet .linkbox { font-size: 13px; word-break: break-all; background: var(
       <button type="button" data-go="admin" id="dn-admin" hidden>Admin</button>
       <a href="research.html" id="dn-research" hidden>Research</a>
       <a href="arrivals/" id="dn-arrivals" hidden>Arrivals</a>
-      <a href="tower/" id="dn-tower" hidden>Tower Control</a>
-      <a href="research-next.html" id="dn-research2" hidden>Research v2 (test)</a>
+      <div class="dn-tc" id="dn-tower" hidden>
+        <a href="tower/">Tower Control</a><button type="button" id="dn-tc-btn" aria-label="Tower Control sections" aria-expanded="false" aria-controls="dn-tc-list">&#9662;</button>
+        <div class="dn-tc-list" id="dn-tc-list" hidden><a href="arrivals/?from=tower">Arrivals</a><a href="tower/#sets">Sets</a><a href="research-next.html?from=tower">Research</a><a href="tower/#settings">Settings</a></div>
+      </div>
     </div>
     <div class="dn-right">
       <button type="button" class="abtn alt" id="dn-invite" hidden>Invite friends</button>
@@ -3352,17 +3360,18 @@ const pinSvg = () => { const s = mk('span', 'ch-pin'); s.innerHTML = '<svg width
       }
     };
     const { data: isAdmin } = await sb.rpc('is_admin');
+    // Research and Arrivals on their own: for people Bill gave access to. Admins have both under Tower Control.
     // Tower Control Research (research.html): only for people Bill gave access to
-    sb.rpc('tc_allowed').then(({ data }) => { if (data === true) ['dn-research', 'mn-research'].forEach(id => { const x = document.getElementById(id); if (x) x.hidden = false; }); }).catch(() => {});
+    sb.rpc('tc_allowed').then(({ data }) => { if (data === true && isAdmin !== true) ['dn-research', 'mn-research'].forEach(id => { const x = document.getElementById(id); if (x) x.hidden = false; }); }).catch(() => {});
     // Arrivals beta (arrivals/): only for people Bill gave access to, once the beta is switched on (admins always)
-    sb.rpc('ar_allowed').then(({ data }) => { if (data === true) ['dn-arrivals', 'mn-arrivals'].forEach(id => { const x = document.getElementById(id); if (x) x.hidden = false; }); }).catch(() => {});
+    sb.rpc('ar_allowed').then(({ data }) => { if (data === true && isAdmin !== true) ['dn-arrivals', 'mn-arrivals'].forEach(id => { const x = document.getElementById(id); if (x) x.hidden = false; }); }).catch(() => {});
     if (isAdmin === true) {
       document.getElementById('admin').hidden = false; window.FRIsAdmin = true;
       // Crew activity feed: admin only (Bill, Nov 3, 2026: it could feel creepy to members).
       const ca = document.getElementById('crew-activity'); if (ca) { ca.hidden = false; const cd = document.getElementById('crew-dash'); if (cd) cd.classList.remove('one'); }
       const da = document.getElementById('dn-admin'); if (da) da.hidden = false; const ma = document.getElementById('mn-admin'); if (ma) ma.hidden = false;
-      // Tower Control's phone app (tower/) and Research v2 (research-next.html, the test version until it replaces research.html): admins only
-      ['dn-tower', 'mn-tower', 'dn-research2', 'mn-research2'].forEach(id => { const x = document.getElementById(id); if (x) x.hidden = false; });
+      // Tower Control (tower/) with its sections: admins only
+      ['dn-tower', 'mn-tower'].forEach(id => { const x = document.getElementById(id); if (x) x.hidden = false; });
       if (window.FRTabFromHash && FRTabFromHash() === 'admin' && window.FRTab) FRTab('admin', { push: false, scroll: false });
       loadAdmin().catch(() => {}); loadReports().catch(() => {}); loadFeedbackAdmin().catch(() => {});
     }
@@ -6856,8 +6865,14 @@ const pinSvg = () => { const s = mk('span', 'ch-pin'); s.innerHTML = '<svg width
     ad.addEventListener('click', () => go('admin')); panel.appendChild(ad);
     const rs = document.createElement('a'); rs.href = 'research.html'; rs.id = 'mn-research'; rs.hidden = true; rs.textContent = 'Tower Control Research'; rs.style.order = 6; panel.appendChild(rs);
     const ar = document.createElement('a'); ar.href = 'arrivals/'; ar.id = 'mn-arrivals'; ar.hidden = true; ar.textContent = 'Arrivals'; ar.style.order = 6; panel.appendChild(ar);
-    const tw = document.createElement('a'); tw.href = 'tower/'; tw.id = 'mn-tower'; tw.hidden = true; tw.textContent = 'Tower Control'; tw.style.order = 6; panel.appendChild(tw);
-    const rs2 = document.createElement('a'); rs2.href = 'research-next.html'; rs2.id = 'mn-research2'; rs2.hidden = true; rs2.textContent = 'Tower Control Research v2 (test)'; rs2.style.order = 6; panel.appendChild(rs2);
+    // Tower Control: its home, then its sections (the same ones as the desktop bar)
+    const tw = document.createElement('div'); tw.id = 'mn-tower'; tw.className = 'mn-tc'; tw.hidden = true;
+    const dl = document.getElementById('dn-tc-list'), db = document.getElementById('dn-tc-btn'), tl = dl.cloneNode(true); tl.removeAttribute('id'); tl.className = 'mn-tc-list'; tl.hidden = false;
+    const ta = document.createElement('a'); ta.href = 'tower/'; ta.textContent = 'Tower Control'; tw.append(ta, tl); panel.appendChild(tw);
+    const tcShow = on => { dl.hidden = !on; db.setAttribute('aria-expanded', String(on)); };
+    db.addEventListener('click', () => tcShow(dl.hidden));
+    document.addEventListener('click', e => { if (!db.parentNode.contains(e.target)) tcShow(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dl.hidden) { tcShow(false); db.focus(); } });
     const extra = document.getElementById('mn-extra-link');
     if (extra) { const sep = document.createElement('div'); sep.className = 'mn-sep'; panel.appendChild(sep); const a = extra.cloneNode(true); a.removeAttribute('id'); a.hidden = false; a.className = 'mn-cta'; panel.appendChild(a); }
     btn.addEventListener('click', e => { e.stopPropagation(); panel.hidden ? open() : close(); });

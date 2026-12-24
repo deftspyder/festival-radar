@@ -356,9 +356,9 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     draw();
     try { S.gate = await TC.boot(); if (S.gate !== "ok") { S.view = { n: "gate" }; return draw(); } await TC.load(); }
     catch (e) { S.gate = "error"; S.view = { n: "gate" }; return draw(); }
-    const m = /^#set=(.+)$/.exec(location.hash), sets = location.hash === "#sets";
+    const m = /^#set=(.+)$/.exec(location.hash), sets = location.hash === "#sets", prefs = location.hash === "#settings";
     S.view = { n: "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search);
-    if (sets) nav({ n: "sets" });
+    if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
     if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); }
     returned(); draw(); loadArrivals(); TC.poll();
     if (await MU.start()) { nav({ n: "settings" }); if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir(""); draw(); }
