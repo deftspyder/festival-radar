@@ -6,7 +6,7 @@
    Google Drive: Google's own sign-in window, read-only; it lasts an hour, then the next tap signs in again. */
 (function () {
   "use strict";
-  const DROPBOX_KEY = window.TC_DROPBOX_KEY || "";       // the public key of the Dropbox app; empty = Dropbox isn't offered
+  const DROPBOX_KEY = window.TC_DROPBOX_KEY || "pxjeoa4f8q5ysrg";   // the public App key of the Dropbox app (never the App secret); empty = Dropbox isn't offered
   const DRIVE_CLIENT = window.TC_DRIVE_CLIENT || "";      // the public client ID of the Google sign-in; empty = Google Drive isn't offered
   const AUDIO = /\.(mp3|flac|wav|aiff?|m4a|aac|ogg)$/i, fold = n => String(n).normalize("NFC").toLowerCase();
   const NAMES = { phone: "This phone", usb: "USB drive", dropbox: "Dropbox", drive: "Google Drive" }, CLOUD = { dropbox: !!DROPBOX_KEY, drive: !!DRIVE_CLIENT };
