@@ -486,3 +486,5 @@ body{background:var(--bg);overflow:hidden}
 .ph .sc:not(.mc) h3{white-space:normal;overflow-wrap:anywhere}
 .sheet .list+.key.big{margin-top:12px}
 .av,.lab{white-space:nowrap}
+.sheet .key.big{margin-top:9px;width:100%}
+.li .tk{padding:8px 4px 8px 0}.li .fd{flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;min-height:40px}

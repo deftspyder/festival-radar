@@ -11,12 +11,13 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPES[f.split('.').pop()] || 'text/plain' }); r.end(b || ''); }); });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  async function phone({ w = 390, h = 844, flags = {}, at = '', wait = true } = {}) {
+  async function phone({ w = 390, h = 844, flags = {}, at = '', wait = true, setup } = {}) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
     await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: demo }));
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: 'text/css', body: '' }));
     await ctx.route(/research-next\.html|\/arrivals\/(\?|audition)/, r => r.fulfill({ contentType: 'text/html', body: 'OTHER PAGE' }));
     await ctx.addInitScript(f => { if (location.protocol !== 'http:') return; window.__FLAGS = Object.assign(f, JSON.parse(sessionStorage.getItem('flags') || '{}')); window.__BEAT = 1; }, Object.assign({ delay: 100 }, flags));
+    if (setup) await setup(ctx);
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
     p.tap = (a, o) => p.click(`[data-a="${a}"]`, Object.assign({ timeout: 4000 }, o));
     p.txt = s => p.textContent(s, { timeout: 4000 }); p.has = async s => !!(await p.$(s));
@@ -110,6 +111,40 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       const p = await phone({ at: '#sets' }); await p.tap('listen:' + D); await p.waitForFunction(() => /Low Orbit into Afterglow/.test(document.querySelector('.lsf').textContent), null, { timeout: 9000 }); ok(true, 'Review plays the approved mixes in order and skips the join without one');
       await p.waitForSelector('.lsf [aria-label="Play"]', { timeout: 6000 }); ok(true, 'and stops at the end'); await p.tap(`jump:${D}:2`, { position: { x: 20, y: 20 } }).catch(() => {}); await p.back(); ok(await p.title() === 'Sets', 'Back stops it and returns'); await p.done();
     },
+  };
+  // a second of silence as a wav, and a folder made of the browser's own private storage in place of the phone's
+  const wav = Buffer.alloc(8044, 128); wav.write('RIFF', 0); wav.writeUInt32LE(8036, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(8000, 40);
+  parts.folder = async () => {
+    const setup = c => c.addInitScript(b64 => { if (location.protocol !== 'http:') return;
+      window.showDirectoryPicker = async () => { if (window.__cancel) throw new DOMException('no', 'AbortError'); const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('My music', { create: true }), sub = await d.getDirectoryHandle('House', { create: true });
+        const put = async (at, n) => { const w = await (await at.getFileHandle(n, { create: true })).createWritable(); await w.write(Uint8Array.from(atob(b64), c => c.charCodeAt())); await w.close(); };
+        await put(d, 'Mara Vento - Copper Skyline.wav'); await put(sub, 'Tessa Lund - Runway Lights.wav'); await put(sub, 'Somebody - Unknown.wav'); await put(sub, 'cover.jpg'); return d; }; }, wav.toString('base64'));
+    const p = await phone({ at: '#set=' + A, setup }); await p.tap(`stage:${A}:discover`); await p.tap(`source:${A}:usb`); ok(/Plug the drive/.test(await p.txt('.body')), 'USB drive: says to plug it in and choose a folder'); await p.click('[data-a="srcpick:usb"]');
+    await p.waitForFunction(() => TCMusic.S.usb.status === 'on'); await p.waitForTimeout(150); const t = await p.txt('.list'); ok(/Runway Lights/.test(t) && /Copper Skyline/.test(t) && !/cover/.test(t), 'the songs in it, also inside folders'); ok(/Somebody - Unknown\.wavNot on your PC/.test(t), 'a song your PC does not have says so, without Add');
+    await p.tap(`add:${A}:t:15`); await p.synced(A); ok((await p.pcset(A)).standby.includes('Runway Lights'), 'a song from the drive goes to Standby'); await p.back(); await p.tap(`stage:${A}:arrange`);
+    await p.tap(`sheet:song:${A}:o1`); await p.tap('song:t:1'); await p.waitForFunction(() => /Pause/.test(document.querySelector('.sheet').textContent), null, { timeout: 3000 }); await p.waitForFunction(() => /Listen/.test(document.querySelector('.sheet').textContent), null, { timeout: 5000 }); ok(true, 'Listen plays the whole song from the drive'); await p.tap('close', { position: { x: 5, y: 5 } });
+    await p.tap(`sheet:song:${A}:o2`); ok(!(await p.has('[data-a="song:t:2"]')), 'a song that is not there has no Listen');
+    await p.go(); await p.tap('go:settings'); await p.waitForFunction(() => TCMusic.S.usb.status === 'on'); await p.waitForTimeout(150); ok(/USB drive3 songs in My music/.test(await p.txt('.body')), 'the folder is still there on the next visit');
+    ok(!/Dropbox/.test(await p.txt('.body')), 'Dropbox is not offered before it is set up'); await p.tap('sheet:src:usb'); await p.tap('srcoff:usb'); await p.waitForTimeout(150); ok(/Plug it in/.test(await p.txt('.body')), 'Disconnect'); await p.done();
+  };
+  parts.dropbox = async () => {
+    const seen = []; let signedOut = false; const J = (r, b, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(b) });
+    const F = (n, size = 5) => ({ '.tag': 'file', name: n, path_lower: '/music/' + n.toLowerCase(), size });
+    const setup = async c => { await c.addInitScript(() => { window.TC_DROPBOX_KEY = 'testkey'; });
+      await c.route('https://www.dropbox.com/**', r => { const u = new URL(r.request().url()); seen.push(Object.fromEntries(u.searchParams)); return r.fulfill({ status: 302, headers: { location: `${u.searchParams.get('redirect_uri')}?code=abc&state=${u.searchParams.get('state')}` } }); });
+      await c.route('https://files.test/**', r => r.fulfill({ contentType: 'audio/wav', body: wav }));
+      await c.route('https://api.dropboxapi.com/**', async r => { const q = r.request(), at = new URL(q.url()).pathname; if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+        if (at === '/oauth2/token') { const b = Object.fromEntries(new URLSearchParams(q.postData())); seen.push(b); return signedOut ? J(r, { error: 'invalid_grant' }, 400) : J(r, { access_token: 't', expires_in: 14400, refresh_token: 'rrr' }); }
+        const b = JSON.parse(q.postData()); seen.push(Object.assign({ at }, b));
+        if (at.endsWith('get_temporary_link')) return J(r, { link: 'https://files.test/x.wav' }); if (at.endsWith('/continue')) return J(r, { entries: b.cursor === 'c1' ? [F('Olsen & Pike - Night Ferry.wav')] : b.cursor === 'c2' ? [{ '.tag': 'deleted', name: 'x', path_lower: '/music/mara vento - copper skyline.wav' }] : [], cursor: b.cursor === 'c1' ? 'c2' : 'c3', has_more: false });
+        return b.recursive ? J(r, { entries: [F('Mara Vento - Copper Skyline.wav'), F('notes.txt')], cursor: 'c1', has_more: true }) : J(r, { entries: b.path ? [] : [{ '.tag': 'folder', name: 'Music', path_lower: '/music', path_display: '/Music' }, F('a.wav')], cursor: 'x', has_more: false }); }); };
+    const p = await phone({ setup }); await p.tap('go:settings'); await p.tap('sheet:src:dropbox'); ok(/only read/.test(await p.txt('.sheet')), 'Dropbox says it can only read'); await p.tap('dbin'); await p.waitForSelector('[data-a="dbtick:0"]', { timeout: 6000 });
+    ok(seen[0].code_challenge_method === 'S256' && seen[0].scope === 'files.metadata.read files.content.read' && seen[0].token_access_type === 'offline' && seen[1].code_verifier.length >= 43 && !('client_secret' in seen[1]), 'signed in on Dropbox with read-only permissions and no secret'); ok(!/code=/.test(p.url()), 'the code is taken out of the address');
+    await p.tap('dbtick:0'); await p.tap('dbok'); await p.waitForFunction(() => TCMusic.S.dropbox.n === 2 && TCMusic.S.dropbox.status === 'on'); await p.waitForTimeout(150); ok(/2 songs in Music/.test(await p.txt('.body')), 'the songs in the folder you ticked');
+    await p.go('#set=' + A); await p.waitForFunction(() => TCMusic.S.dropbox.status === 'on'); ok(await p.evaluate(() => TCMusic.S.dropbox.n === 1), 'next visit: only what changed is read, a deleted song is gone');
+    await p.tap(`sheet:song:${A}:o2`); await p.tap('song:t:2'); await p.waitForFunction(() => /Pause/.test(document.querySelector('.sheet').textContent), null, { timeout: 3000 }); ok(true, 'Listen plays from Dropbox'); await p.tap('close', { position: { x: 5, y: 5 } });
+    signedOut = true; await p.go(); await p.tap('go:settings'); await p.waitForFunction(() => TCMusic.S.dropbox.status === 'ask'); await p.waitForTimeout(150); ok(/Sign in again/.test(await p.txt('.body')), 'signed out at Dropbox: asks to sign in again'); await p.tap('sheet:src:dropbox'); await p.tap('srcoff:dropbox'); await p.waitForTimeout(150); ok(!(await p.evaluate(() => localStorage.getItem('tc-dbx'))), 'Disconnect forgets the sign-in');
+    ok(!seen.some(x => /upload|delete|move|copy|create/.test(x.at || '')), 'nothing but reading was asked of Dropbox'); await p.done();
   };
   const only = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => ok(false, `${k}: ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/app_test\.js:\d+:\d+/g) || []).join(' ')}`))));

@@ -74,8 +74,9 @@
   }
 
   /* ---------- the parts of supabase-js the pages use ---------- */
+  const LIB = () => DB.songs.map(s => ["t:" + s.id, s.id, `${s.artist} - ${s.title}.wav`, 48044, s.title, s.artist, s.duration, s.bpm, s.cam, "done"]).concat([["f:zz", null, "Quill Moreau - Unmixed.wav", 48044, "Unmixed", "Quill Moreau", 288, null, null, "not_in_library"]]);
   const T = { tc_songs: () => DB.songs, tc_options: () => DB.options, tc_playlists: () => DB.playlists, tc_ratings: () => DB.ratings, tc_set_edits: () => DB.edits, tc_meta: () => [{ key: "sync", value: { at: F.pcOff ? now() - 7200 : now() } }],
-    tc_sets: () => DB.sets.concat({ id: "_shared", value: DB.shared }), ar_charts: () => DB.charts.map(([slug, name], i) => ({ slug, name, sort: i })), ar_subs: () => DB.charts.map(([chart]) => ({ chart, created_at: "2026-12-01T00:00:00Z" })),
+    tc_sets: () => DB.sets.concat({ id: "_shared", value: Object.assign({ library: "v1" }, DB.shared) }, { id: "_library", value: { v: 1, songs: LIB() } }), ar_charts: () => DB.charts.map(([slug, name], i) => ({ slug, name, sort: i })), ar_subs: () => DB.charts.map(([chart]) => ({ chart, created_at: "2026-12-01T00:00:00Z" })),
     ar_entries: () => DB.charts.flatMap(([chart, , n], c) => Array.from({ length: n }, (_, i) => ({ chart, track_id: c * 10 + i + 1, position: i + 1, peak: i + 1, first_seen: day(i) }))), ar_tracks: () => Array.from({ length: 30 }, (_, i) => ({ id: i + 1, title: "Track " + (i + 1), artists: "Nobody" })), ar_reviews: () => [], ar_prefs: () => [], ar_pc: () => [] };
   function Q(table) {
     const f = []; let one = 0, row = null, r0 = null;
@@ -91,7 +92,7 @@
       let d = (T[table] || (() => []))().filter(x => f.every(g => g(x))); if (r0) d = d.slice(r0[0], r0[1] + 1); d = JSON.parse(JSON.stringify(d));
       return one ? { data: d[0] || null, error: d[0] || one === 2 ? null : { code: "PGRST116", message: "no rows" } } : { data: d, error: null };
     };
-    const q = { select: () => q, order: () => q, range: (a, b) => (r0 = [a, b], q), eq: (k, v) => (f.push(x => String(x[k]) === String(v)), q), is: (k, v) => (f.push(x => (x[k] == null ? null : x[k]) === v), q), in: (k, v) => (f.push(x => v.includes(x[k])), q),
+    const q = { select: () => q, order: () => q, range: (a, b) => (r0 = [a, b], q), neq: (k, v) => (f.push(x => x[k] !== v), q), eq: (k, v) => (f.push(x => String(x[k]) === String(v)), q), is: (k, v) => (f.push(x => (x[k] == null ? null : x[k]) === v), q), in: (k, v) => (f.push(x => v.includes(x[k])), q),
       insert: r => (row = r, q), single: () => (one = 1, q), maybeSingle: () => (one = 2, q), then: (a, b) => run().then(a, b) };
     return q;
   }
