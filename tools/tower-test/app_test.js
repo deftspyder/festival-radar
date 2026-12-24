@@ -1,0 +1,117 @@
+// The Tower Control phone app (tower/) in a real browser against made-up data and a pretend PC (demo.js).
+// Nothing here touches the live project.   Run: node tools/tower-test/app_test.js
+const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
+const root = path.resolve(__dirname, '../..'), demo = fs.readFileSync(path.join(__dirname, 'demo.js'), 'utf8');
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png' };
+const A = 'set_aaaaaaaaaaaa', B = 'set_bbbbbbbbbbbb', D = 'set_dddddddddddd';
+let failed = 0; const errs = [];
+const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((c ? 'ok  ' : 'FAILED: ') + m); };
+(async () => {
+  const srv = require('http').createServer((q, r) => { let f = path.join(root, decodeURIComponent(q.url.split(/[?#]/)[0])); if (f.endsWith('/')) f += 'index.html';
+    fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPES[f.split('.').pop()] || 'text/plain' }); r.end(b || ''); }); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${srv.address().port}`;
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  async function phone({ w = 390, h = 844, flags = {}, at = '', wait = true } = {}) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
+    await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: demo }));
+    await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: 'text/css', body: '' }));
+    await ctx.route(/research-next\.html|\/arrivals\/(\?|audition)/, r => r.fulfill({ contentType: 'text/html', body: 'OTHER PAGE' }));
+    await ctx.addInitScript(f => { if (location.protocol !== 'http:') return; window.__FLAGS = Object.assign(f, JSON.parse(sessionStorage.getItem('flags') || '{}')); window.__BEAT = 1; }, Object.assign({ delay: 100 }, flags));
+    const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
+    p.tap = (a, o) => p.click(`[data-a="${a}"]`, Object.assign({ timeout: 4000 }, o));
+    p.txt = s => p.textContent(s, { timeout: 4000 }); p.has = async s => !!(await p.$(s));
+    p.go = async (x = '') => { await p.goto('about:blank'); await p.goto(`${base}/tower/${x}`); if (wait) await p.waitForSelector('.home, .stage, .cards'); };
+    p.show = id => p.evaluate(i => { const s = TC.show(i); return s && { order: s.items.map(x => x.title), standby: s.standby.map(x => x.title), dirty: s.dirty, waiting: s.waiting, seen: s.seen, name: s.name, open: s.joins.filter(TC.isOpen).length, joins: s.joins, dur: s.duration_s }; }, id);
+    p.synced = id => p.waitForFunction(i => { const s = TC.show(i); return TC.pending() === 0 && s && !s.waiting; }, id, { timeout: 15000 });
+    p.pcset = id => p.evaluate(i => { const r = DEMO.DB.sets.find(x => x.id === i); return r && { name: r.value.name, order: r.value.items.map(x => x.title), standby: r.value.standby.map(x => x.title), dirty: r.value.dirty, target: r.value.target, template: r.value.template }; }, id);
+    p.edits = () => p.evaluate(() => DEMO.DB.edits.map(e => ({ kind: e.kind, set: e.set_id, p: e.payload })));
+    p.back = async () => { await p.goBack(); await p.waitForTimeout(80); };
+    p.toast = () => p.txt('.toast'); p.title = () => p.txt('.top h2'); p.flag = f => p.evaluate(x => { Object.assign(DEMO.F, x); sessionStorage.setItem('flags', JSON.stringify(x)); }, f);
+    p.link = async re => { await p.waitForURL(re, { timeout: 4000 }).catch(() => {}); return p.url(); };
+    p.done = () => ctx.close();
+    await p.go(at); return p;
+  }
+  const parts = {
+    async home() {
+      for (const [w, h] of [[360, 640], [360, 560], [390, 844], [412, 915]]) { const p = await phone({ w, h }); await p.waitForSelector('.chip b');
+        const r = await p.evaluate(() => { const b = document.querySelector('.home'); return { fit: b.scrollHeight <= b.clientHeight + 1, side: document.documentElement.scrollWidth <= innerWidth, n: b.querySelectorAll('.tile').length }; });
+        ok(r.fit && r.side && r.n === 3, `home ${w}x${h}: three tiles on one screen ${JSON.stringify(r)}`); await p.done(); }
+      const p = await phone(); await p.waitForSelector('.chip b');
+      ok(/9/.test(await p.txt('.acard.all')) && (await p.$$('.tile:first-of-type a.chip')).length === 3, 'Arrivals: the count to hear and each chart');
+      ok(await p.getAttribute('.acard.all', 'href') === '../arrivals/audition.html?from=tower', 'All Charts opens Audition');
+      ok(/2\s*complete/.test(await p.txt('.tile:nth-of-type(2)')) && /3\s*Research/.test(await p.txt('.tile:nth-of-type(2)')), 'Arrange: sets complete and not yet, mixes to approve');
+      await p.tap('go:settings'); await p.tap('cs:2'); await p.tap('txt:1.25'); await p.go(); ok(await p.has('.hs.s2') && /1\.25/.test(await p.getAttribute('.ph', 'style')), 'Settings are remembered'); await p.done();
+    },
+    async moving() {
+      const p = await phone(); await p.tap('go:sets'); await p.fill('[data-i="q"]', 'ware'); ok((await p.$$('.cards .sc')).length === 1 && await p.inputValue('[data-i="q"]') === 'ware', 'search finds a set and keeps what was typed');
+      await p.fill('[data-i="q"]', ''); await p.tap('filter:Complete'); ok((await p.$$('.cards .sc')).length === 2, 'only complete sets');
+      await p.tap('open:' + A); ok(p.url().endsWith('#set=' + A), 'a set has its own address'); await p.tap(`sheet:stand:${A}`); await p.back(); ok(!(await p.has('.sheet')) && await p.title() === 'Rooftop', "the phone's Back closes a panel first");
+      await p.back(); ok(await p.title() === 'Sets', 'then goes back to Sets'); await p.back(); ok(await p.title() === 'Tower Control', 'then home');
+      await p.go('#set=' + B); ok(await p.title() === 'Warehouse', 'a link opens a set'); await p.tap('back'); await p.waitForTimeout(100); ok(await p.title() === 'Tower Control', 'and Back leads home'); await p.done();
+    },
+    async edits() {
+      const p = await phone({ at: '#set=' + A }); const s0 = await p.show(A);
+      await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); let s = await p.show(A);
+      ok(s.order.length === 7 && s.standby.at(-1) === s0.order[1] && s.dirty && s.open === 1, 'To Standby: out of the set at once, one mix to approve'); ok(/Moved to Standby/.test(await p.toast()), 'says so, with Undo');
+      await p.click('.toast button'); s = await p.show(A); ok(s.order.join() === s0.order.join() && !s.open, 'Undo from the message brings it back at once'); await p.synced(A);
+      const e = await p.edits(); ok(e.map(x => x.kind).join() === 'edit,undo' && e[0].p.ops[1].op === 'auto_select' && e[0].p.ops[1].keep_user === true, 'two edits reached the PC, in order'); ok((await p.pcset(A)).order.join() === s0.order.join(), 'the PC has the same set');
+      await p.tap(`sheet:stand:${A}`); await p.tap(`sheet:place:${A}:o9:0`); ok((await p.$$('.sol')).length === 3, 'three places, best first'); await p.tap(`sheet:place:${A}:o9:1`); await p.click('.foot.in .pri'); await p.synced(A);
+      s = await p.pcset(A); ok(s.order.length === 9 && !s.standby.length && s.dirty, 'placed, and on the PC'); await p.tap('save:' + A); await p.synced(A); ok(!(await p.pcset(A)).dirty && await p.isDisabled(`[data-a="save:${A}"]`), 'Save');
+      // a song from the library: into Standby and placed before the PC has given it its own name
+      await p.tap(`stage:${A}:discover`); await p.tap('add:' + A + ':f:17x'); ok((await p.show(A)).standby.at(-1) === 'Tidewater', 'a new arrival goes to Standby'); await p.synced(A); await p.tap(`sheet:stand:${A}`); ok(await p.has('[data-a*="sheet:place:' + A + ':o"]'), 'it can be placed under the name the PC gave it'); await p.done();
+      const q = await phone({ at: '#set=' + A }); await q.tap(`stage:${A}:discover`); await q.tap(`sheet:pls:${A}`); await q.tap(`sheet:plist:${A}:3`); await q.tap(`addall:${A}:3`); await q.synced(A); ok((await q.pcset(A)).standby.length === 4, 'Add all from a playlist leaves out what is already there');
+      await q.back(); await q.tap(`library:${A}`); await q.fill('[data-i="lq"]', 'lucid'); await q.tap(`add:${A}:t:19`); ok(/In Standby/.test(await q.txt('.list')), 'and from the music library'); await q.done();
+    },
+    async mixes() {
+      const p = await phone({ at: '#set=' + A }); await p.tap(`join:${A}:o1>o2`); await p.tap(`use:${A}:o1>o2:1-2-2`); await p.synced(A); ok((await p.show(A)).joins[0].mix_id === '1-2-2', 'another approved mix for this set'); await p.done();
+      const q = await phone({ at: '#set=' + B }); await q.tap(`approve:${B}`); let u = await q.link(/research-next/); ok(/act=complete&set=set_b/.test(u), 'Approve 2 mixes opens Research for this set');
+      await q.go('#set=' + B); await q.tap(`join:${B}:o3>o4`); u = await q.link(/research-next/); const pair = /pair=([^&]+)/.exec(u); ok(pair && /from=tower/.test(u) && /set=set_b/.test(u), 'an open mix opens that pair in Research');
+      await q.go('#set=' + B); ok((await q.show(B)).open === 2, 'back without approving: nothing changes');
+      await q.tap(`join:${B}:o3>o4`); await q.link(/research-next/); await q.evaluate(c => { const db = JSON.parse(sessionStorage.getItem('demo-db')); const o = db.options.find(x => x.pair_code === c); o.rating = 5; sessionStorage.setItem('demo-db', JSON.stringify(db)); }, decodeURIComponent(pair[1]));
+      await q.go('#set=' + B); ok(/Approved\. 4 of 5 ready/.test(await q.toast()) && (await q.show(B)).open === 1, 'back after a G6: that mix is in the set'); await q.synced(B); ok((await q.edits()).length === 1, 'one edit for it'); await q.done();
+    },
+    async drag() {
+      const p = await phone({ at: '#set=' + A }), s0 = await (p.waitForTimeout(500).then(() => p.show(A))), g = await p.$('.sg[data-ix="0"] .grip'), box = async i => (await p.$(`.sg[data-ix="${i}"]`)).boundingBox(), q = await g.boundingBox(), b2 = await box(2);
+      await p.mouse.move(q.x + 5, q.y + 10); await p.mouse.down(); await p.mouse.move(q.x + 5, q.y + 80, { steps: 4 }); await p.mouse.move(q.x + 5, b2.y + b2.height / 2, { steps: 6 }); await p.waitForTimeout(200);
+      ok(await p.has('.sg.lift') && await p.has('.slot') && (await p.$$('.jn.bad')).length > 0, 'the song lifts, a slot opens and the mix points change while dragging'); await p.mouse.up(); await p.waitForTimeout(350);
+      const s = await p.show(A); ok(s.order[2] === s0.order[0] && s.order[0] === s0.order[1], 'dropped in its new place'); await p.synced(A); ok((await p.pcset(A)).order.join() === s.order.join(), 'and on the PC'); await p.tap(`undo:${A}`); await p.synced(A); ok((await p.pcset(A)).order.join() === s0.order.join(), 'Undo'); await p.done();
+    },
+    async making() {
+      let p = await phone(); await p.tap('new:blank'); await p.fill('[data-i="name"]', 'Harbour <b>'); ok(await p.txt('[data-nm]') === 'Harbour <b>', 'a name is text, never page code'); await p.tap('tpl:journey'); await p.tap('goal:90'); await p.tap('create');
+      ok(/No songs|New arrivals/.test(await p.txt('.body')), 'a blank set opens at Discover'); let id = /set=(\w+)/.exec(p.url())[1]; await p.synced(id); let s = await p.pcset(id); ok(s.name.endsWith(' Harbour <b>') && s.target.duration_s === 5400 && s.template === 'journey', 'made on the PC with its type and length');
+      await p.back(); ok(await p.title() === 'Tower Control', 'Back goes home, not to the form'); await p.tap('new:blank'); ok(/90 min/.test(await p.txt('.tps .opt.on')) && /Journey/.test(await p.txt('.tpt.on')), 'the last type and length are remembered');
+      await p.tap('new:arr'); await p.tap('tog:f:18x'); await p.tap('create'); id = /set=(\w+)/.exec(p.url())[1]; ok((await p.show(id)).order.length === 2, 'from new arrivals: only the ones left in'); await p.synced(id); ok((await p.pcset(id)).order.length === 2, 'on the PC too'); await p.done();
+      p = await phone(); await p.tap('new:blank'); await p.tap('new:dup'); await p.tap(`new:dup:${A}`); await p.tap('swap:f:17x'); await p.tap('sheet:rep:f:17x'); await p.tap('rep:f:17x:o5'); await p.tap('create'); id = /set=(\w+)/.exec(p.url())[1]; s = await p.show(id); ok(s.order.length === 8 && s.order[4] === 'Tidewater', 'a copy with the new song where you chose'); await p.synced(id);
+      ok((await p.edits())[0].p.swap['f:17x'] === 'o5' && (await p.show(A)).order[4] === 'Glass Harbour', 'the copied set is unchanged'); await p.done();
+    },
+    async plan() {
+      const p = await phone({ at: '#set=' + A }), s0 = await p.show(A); await p.tap('addnew:' + A); for (const k of ['17', '18']) await p.tap(`pickn:f:${k}x`); await p.tap('plot'); ok(/finding the best places/.test(await p.txt('.body')), 'the PC is asked');
+      await p.waitForSelector('.sg.pr', { timeout: 9000 }); ok((await p.$$('.sg.pr')).length === 10 && await p.has('.need .rd'), 'the plan, with what to take out'); ok((await p.show(A)).order.length === 8, 'nothing has changed yet');
+      await p.tap('lock:n0'); await p.tap('replot'); await p.waitForSelector('.sg.pr', { timeout: 9000 }); ok((await p.edits()).at(-1).p.locked.join() === 'n0', 'Plot again holds the locked song'); await p.tap('takeall'); ok(/Everything fits/.test(await p.txt('.need')), 'Take out marked'); await p.tap('useplan'); await p.waitForTimeout(150);
+      const s = await p.show(A); ok(await p.title() === 'Rooftop' && s.order.includes('Tidewater') && s.order.length < 10, 'Use this plan'); await p.synced(A); ok((await p.pcset(A)).order.join() === s.order.join(), 'and on the PC'); await p.tap(`undo:${A}`); await p.synced(A); ok((await p.pcset(A)).order.join() === s0.order.join(), 'one Undo takes it back');
+      await p.back(); ok(await p.title() === 'Tower Control', 'Back is home'); await p.done();
+    },
+    async trouble() {
+      let p = await phone({ at: '#set=' + A }); await p.flag({ down: true }); await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); await p.tap(`sheet:song:${A}:o3`); await p.tap(`tostand:${A}:o3`); await p.waitForTimeout(300);
+      ok((await p.show(A)).order.length === 6 && /No connection/.test(await p.txt('.pcn')), 'no connection: your changes show, and it says they are kept'); ok((await p.evaluate(() => JSON.parse(localStorage.getItem('tc-set-outbox')).length)) === 2, 'they are kept on the phone');
+      await p.flag({ down: false }); await p.go('#set=' + A); ok((await p.show(A)).order.length === 6, 'still there after a reload'); await p.synced(A); ok((await p.pcset(A)).order.length === 6 && (await p.edits()).length === 2, 'sent once each when back'); await p.done();
+      p = await phone({ at: '#set=' + A, flags: { lose: 1 } }); await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); await p.synced(A); ok((await p.edits()).length === 1, 'the answer lost on the way: still sent only once'); await p.done();
+      p = await phone({ at: '#set=' + A }); await p.flag({ refuse: 'That song is not in the set any more.' }); await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); await p.waitForFunction(() => TC.pending() === 0, null, { timeout: 9000 }); ok((await p.show(A)).order.length === 8 && /not in the set any more/.test(await p.toast()), "refused: the PC's words, and the set as it is"); await p.done();
+      p = await phone({ at: '#set=' + A, flags: { pcOff: true } }); await p.evaluate(() => { DEMO.DB.shared.at = Date.now() / 1000 - 7200; }); await p.go('#set=' + A); await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); await p.waitForTimeout(300); ok((await p.show(A)).order.length === 7, 'PC off: the change shows and waits'); await p.tap(`sheet:stand:${A}`); await p.click('.sheet .pri'); ok(/PC/.test(await p.txt('.sheet .wait')), 'finding a place says it needs the PC'); await p.done();
+      p = await phone({ flags: { noTable: true } }); ok(/once your PC sends them/.test(await p.txt('.tile:nth-of-type(2)')), 'before the database update: says where sets will appear'); await p.done();
+      p = await phone({ flags: { sets: false } }); ok(/No sets yet/.test(await p.txt('.tile:nth-of-type(3)')), 'no sets yet'); await p.tap('go:sets'); ok(/No sets yet/.test(await p.txt('.none')), 'on Sets too'); await p.done();
+    },
+    async gates() {
+      let p = await phone({ flags: { session: false }, wait: false }); await p.waitForSelector('.done'); ok(/Sign in first/.test(await p.txt('.done')), 'signed out'); await p.done();
+      p = await phone({ flags: { admin: false }, wait: false }); await p.waitForSelector('.done'); ok(/Not switched on/.test(await p.txt('.done')) && !(await p.evaluate(() => TC.D.sets.size)), 'someone else: nothing is loaded'); await p.done();
+      p = await phone({ flags: { down: true }, wait: false }); await p.waitForSelector('.done'); ok(/Couldn't connect/.test(await p.txt('.done')), 'no connection at the start'); await p.done();
+    },
+    async review() {
+      const p = await phone({ at: '#sets' }); await p.tap('listen:' + D); await p.waitForFunction(() => /Low Orbit into Afterglow/.test(document.querySelector('.lsf').textContent), null, { timeout: 9000 }); ok(true, 'Review plays the approved mixes in order and skips the join without one');
+      await p.waitForSelector('.lsf [aria-label="Play"]', { timeout: 6000 }); ok(true, 'and stops at the end'); await p.tap(`jump:${D}:2`, { position: { x: 20, y: 20 } }).catch(() => {}); await p.back(); ok(await p.title() === 'Sets', 'Back stops it and returns'); await p.done();
+    },
+  };
+  const only = process.argv.slice(2);
+  await Promise.all(Object.entries(parts).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => ok(false, `${k}: ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/app_test\.js:\d+:\d+/g) || []).join(' ')}`))));
+  ok(!errs.length, 'no page errors ' + errs.join(' | ')); await browser.close(); srv.close(); console.log(failed ? `${failed} FAILED` : 'All passed.');
+})();

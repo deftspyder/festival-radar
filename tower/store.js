@@ -1,0 +1,255 @@
+/* Tower Control on the phone: the data layer for tower/index.html (Bill, 24 Dec 2026).
+   The PC is the authority for sets (Tower Control repo, docs/contracts/phone-sets.md). It publishes each set to tc_sets;
+   this shows the published set with this phone's own unhandled edits on top, keeps every edit in this browser's storage
+   until the PC has answered it, and sends it to tc_set_edits. Only the owner's account can read or write these tables:
+   the database checks that, not this page. What fits, lengths, places and plans are worked out on the PC, never here. */
+(function () {
+  "use strict";
+  const sb = window.AR && AR.sb, OB = "tc-set-outbox";
+  const D = { me: null, ready: false, sets: new Map(), shared: null, noTable: false, songs: {}, playlists: [], five: new Map(), synced: 0, offline: false, waves: {}, plan: null };
+  const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  const clone = x => JSON.parse(JSON.stringify(x));
+  const uuid = () => crypto.randomUUID ? crypto.randomUUID()
+    : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+  const hex = n => uuid().replace(/-/g, "").slice(0, n);
+  let onChange = () => {}, onRefused = () => {};
+
+  /* ---------- edits: on the phone first, then sent in order until the database has them ---------- */
+  let OUT = [];
+  const readOut = () => { const a = ls.get(OB, []); return Array.isArray(a) ? a.filter(e => e && e.cid && e.set) : []; };
+  const gone = new Set();
+  function saveOut() {                       // another tab may have added edits since: keep them
+    for (const e of readOut()) if (!gone.has(e.cid) && !OUT.some(x => x.cid === e.cid)) OUT.push(e);
+    OUT.sort((a, b) => a.at - b.at);
+    ls.set(OB, OUT);
+  }
+  const mine = () => OUT.filter(e => D.me && e.uid === D.me);
+  const drop = e => { gone.add(e.cid); OUT = OUT.filter(x => x.cid !== e.cid); saveOut(); };
+  function add(set, kind, payload, snap) {
+    const last = OUT.length ? OUT[OUT.length - 1].at : 0;
+    const e = { cid: uuid(), uid: D.me, set, kind, payload, at: Math.max(Date.now(), last + 1), id: null };
+    if (snap) e.snap = snap;                 // Undo: what the set looked like before, for display until the PC answers
+    OUT.push(e); saveOut(); send(); onChange();
+    clearTimeout(polling); polling = setTimeout(poll, 2500);
+    return e;
+  }
+  let busy = false, tries = 0, timer = 0;
+  async function send() {
+    if (busy || !D.me) return;
+    busy = true;
+    try {
+      await sendRatings();
+      for (const e of mine().filter(x => !x.id)) {
+        const cols = "id,client_id,synced_at,result";
+        let { data, error } = await sb.from("tc_set_edits").insert({ client_id: e.cid, set_id: e.set, kind: e.kind, payload: e.payload }).select(cols).single();
+        if (error && error.code === "23505") ({ data, error } = await sb.from("tc_set_edits").select(cols).eq("client_id", e.cid).maybeSingle());   // it got through before, only the answer was lost
+        if (error || !data) {
+          if (error && /^(22|23|42)/.test(error.code || "")) { drop(e); onRefused("That change couldn't be saved. Nothing was changed."); continue; }
+          throw new Error((error || {}).message || "not sent");
+        }
+        e.id = data.id; saveOut();
+      }
+      tries = 0; D.offline = false;
+    } catch (x) {                            // no connection: the rest wait behind it, in order
+      D.offline = true; clearTimeout(timer); timer = setTimeout(send, Math.min(60e3, 2000 * 2 ** Math.min(5, tries++)));
+    } finally { busy = false; }
+    onChange();
+  }
+  /* Ratings Research could not send yet go first: an edit may lean on the mix you just approved. Same rules as
+     research-next.html (its outbox, its ids): the id makes a repeat harmless. */
+  async function sendRatings() {
+    const box = ls.get("tcr-outbox", []);
+    if (!Array.isArray(box)) return;
+    for (const e of box.filter(x => x && x.cid && x.row && x.uid === D.me && !x.err)) {
+      const { error } = await sb.from("tc_ratings").insert(Object.assign({}, e.row, { client_id: e.cid })).select("id").single();
+      if (error && error.code !== "23505") { if (/^(22|23|42|PG)/.test(error.code || "")) continue; throw new Error(error.message); }
+      ls.set("tcr-outbox", ls.get("tcr-outbox", []).filter(x => x.cid !== e.cid));
+    }
+  }
+
+  /* ---------- loading ---------- */
+  async function all(q) {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await q().range(from, from + 999);
+      if (error) throw Object.assign(new Error(error.message), { code: error.code });
+      out.push(...(data || []));
+      if (!data || data.length < 1000) return out;
+    }
+  }
+  async function boot() {
+    if (!sb) return "error";
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return "signin";
+    const { data: admin, error } = await sb.rpc("is_admin");
+    if (error) return "error";
+    if (admin !== true) return "invite";
+    D.me = session.user.id; OUT = readOut();
+    return "ok";
+  }
+  async function loadSets() {
+    try {
+      const rows = await all(() => sb.from("tc_sets").select("id,value").order("id"));
+      D.noTable = false; D.sets = new Map(); D.shared = null;
+      for (const r of rows) if (r.id === "_shared") D.shared = r.value; else D.sets.set(r.id, r.value);
+    } catch (e) { if (/^(42P01|PGRST205)$/.test(e.code || "")) D.noTable = true; else throw e; }
+  }
+  async function loadMixes() {               // what is approved: only a 5 is an approval
+    const [fives, rated] = await Promise.all([
+      all(() => sb.from("tc_options").select("id,pair_code,a,b,score,rating,preview_path,data").eq("rating", 5).order("id")),
+      all(() => sb.from("tc_ratings").select("id,option_id,user_id,kind,rating,synced_at").is("synced_at", null).order("id"))]);
+    const box = ls.get("tcr-outbox", []), fresh = rated.filter(r => r.user_id === D.me).concat((Array.isArray(box) ? box : []).filter(e => e && e.row && e.uid === D.me).map(e => e.row));
+    const last = {}; fresh.forEach(r => { if (r.kind === "rate" || r.kind === "clear") last[r.option_id] = r.kind === "rate" ? r.rating : null; });
+    const ids = Object.keys(last).filter(k => last[k] === 5 && !fives.some(o => o.id === k)), more = [];
+    for (const id of ids) { const { data } = await sb.from("tc_options").select("id,pair_code,a,b,score,rating,preview_path,data").eq("id", id).maybeSingle(); if (data) more.push(data); }
+    D.five = new Map();
+    fives.filter(o => !(o.id in last) || last[o.id] === 5).concat(more).forEach(o => { const k = o.a + ">" + o.b; (D.five.get(k) || D.five.set(k, []).get(k)).push(o); });
+    D.five.forEach(l => l.sort((x, y) => y.score - x.score));
+  }
+  async function load() {
+    const [songs, pls, meta] = await Promise.all([all(() => sb.from("tc_songs").select("*").order("id")), all(() => sb.from("tc_playlists").select("*").order("sort")),
+      sb.from("tc_meta").select("key,value").eq("key", "sync").maybeSingle(), loadSets(), loadMixes()]);
+    D.songs = Object.fromEntries(songs.map(s => [s.id, s])); D.playlists = pls;
+    D.synced = ((meta.data || {}).value || {}).at || 0;
+    D.ready = true;
+    await settle();
+  }
+  // which of this phone's edits has the PC answered?
+  async function settle() {
+    for (const e of mine().filter(x => x.id && !x.done)) {
+      const { data, error } = await sb.from("tc_set_edits").select("id,synced_at,result").eq("id", e.id).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) { drop(e); continue; }      // removed on the other side
+      if (!data.synced_at) break;            // in order: the later ones wait too
+      const r = data.result || {}, okd = r.outcome === "applied";
+      if (e.kind === "plan") { drop(e); if (D.plan && D.plan.cid === e.cid) D.plan.done(okd ? r.plan : null, r.error); continue; }
+      if (!okd) { drop(e); onRefused(r.error || "Your PC couldn't make that change. Nothing was changed."); continue; }
+      e.done = 1; saveOut();                 // applied: shown on top until the published set includes it
+    }
+    for (const e of mine().filter(x => x.done)) { const v = D.sets.get(e.set); if (v && (v.seen || 0) >= e.id) drop(e); }
+  }
+  let polling = 0;
+  async function poll(full) {
+    clearTimeout(polling);
+    if (!document.hidden && D.me) {
+      try {
+        if (mine().some(e => !e.id)) await send();
+        if (full) await load(); else { await loadSets(); await settle(); }
+        D.offline = false;
+      } catch (e) { D.offline = true; }
+      onChange();
+    }
+    clearTimeout(polling); polling = setTimeout(poll, mine().length ? 3000 : 30000);
+  }
+
+  /* ---------- the set as shown ---------- */
+  const est = (doc, by) => { doc.duration_s = Math.max(0, (doc.duration_s || 0) + by); doc.duration_confirmed = false; };
+  const approved = (a, b) => (a && b && D.five.get(a.track + ">" + b.track)) || [];
+  const isOpen = j => j.readiness ? j.readiness === "blocked" : j.status !== "ok";
+  function rejoin(doc) {                     // after a change of order: mixes between songs that stay neighbours are kept
+    const old = Object.fromEntries((doc.joins || []).map(j => [j.key, j]));
+    doc.joins = doc.items.slice(1).map((b, i) => { const a = doc.items[i], key = a.occ + ">" + b.occ;
+      return old[key] || { key, from: a.occ, to: b.occ, status: "missing", readiness: "blocked", mix_id: null, style: null, fix: null, local: 1 }; });
+  }
+  function useMix(j, o) { Object.assign(j, { mix_id: o.id, style: null, status: "ok", readiness: "ready", fix: null, local: 1 }); }
+  function autoSelect(doc) { doc.joins.forEach((j, i) => { if (j.status !== "missing") return; const o = approved(doc.items[i], doc.items[i + 1])[0]; if (o) useMix(j, o); }); }
+  const take = (list, occ) => { const i = list.findIndex(x => x.occ === occ); return i < 0 ? null : list.splice(i, 1)[0]; };
+  const songOf = ref => {
+    const s = ((D.shared || {}).arrivals || []).find(x => x.ref === ref); if (s) return clone(s);
+    const t = /^t:(\d+)$/.exec(ref), q = t && D.songs[t[1]];
+    return q ? { ref, track: q.id, title: q.title, artist: q.artist, duration_s: q.duration, bpm: q.bpm, cam: q.cam, analysed: true } : { ref, track: null, title: "Song", artist: "", duration_s: 0 };
+  };
+  const OPS = {
+    add_standby(d, o) { d.standby.push(Object.assign(songOf(o.ref), { occ: o.key })); },
+    remove_standby(d, o) { take(d.standby, o.occ); },
+    insert_item(d, o) { const s = take(d.standby, o.occ); if (s) { d.items.splice(o.index == null ? d.items.length : o.index, 0, s); est(d, s.duration_s || 0); rejoin(d); } },
+    move_item(d, o) { const s = take(d.items, o.occ); if (s) { d.items.splice(o.index, 0, s); d.duration_confirmed = false; rejoin(d); } },
+    remove_item(d, o) { const s = take(d.items, o.occ); if (s) { d.standby.push(s); est(d, -(s.duration_s || 0)); rejoin(d); } },
+    set_order(d, o) { order(d, o.order); },
+    select_mix(d, o) { const j = d.joins.find(x => x.key === o.join), all = [...D.five.values()].flat(), m = all.find(x => x.id === o.mix_id); if (j && m) useMix(j, m); },
+    auto_select(d) { autoSelect(d); },
+    plot(d, o) { if (o.standby) { const s = d.standby.filter(x => x.analysed !== false); s.forEach(x => { take(d.standby, x.occ); d.items.push(x); est(d, x.duration_s || 0); }); rejoin(d); autoSelect(d); } },
+  };
+  function order(d, list) {
+    const pool = d.items.concat(d.standby), before = d.items;
+    d.items = list.map(k => pool.find(x => x.occ === k)).filter(Boolean);
+    d.standby = pool.filter(x => !d.items.includes(x));
+    est(d, d.items.reduce((t, x) => t + (x.duration_s || 0), 0) - before.reduce((t, x) => t + (x.duration_s || 0), 0));
+    rejoin(d);
+  }
+  function apply(d, e) {
+    const p = e.payload || {};
+    if (e.kind === "edit") { const nm = d.keys || {}; for (const o of p.ops) if (OPS[o.op]) OPS[o.op](d, Object.assign({}, o, nm[o.occ] ? { occ: nm[o.occ] } : {})); d.dirty = true; }
+    else if (e.kind === "undo") { if (e.snap) Object.assign(d, clone(e.snap)); }
+    else if (e.kind === "save") d.dirty = false;
+    else if (e.kind === "use_plan") {
+      const n = Number(e.at).toString(36); (p.songs || []).forEach((ref, i) => d.standby.push(Object.assign(songOf(ref), { occ: `n${i}.${n}` })));
+      order(d, p.order.map(k => /^n\d+$/.test(k) ? `${k}.${n}` : k)); autoSelect(d); d.dirty = true;
+    }
+  }
+  function fresh(e) {                        // a set just made here, before the PC has published it
+    const p = e.payload, now = e.at / 1000;
+    let d = { name: p.name, template: p.template || null, items: [], standby: [], joins: [], duration_s: 0, duration_confirmed: false };
+    const src = p.copy_from && show(p.copy_from);
+    if (src) {
+      d = Object.assign(clone(src), { name: p.name }); delete d.id;
+      for (const [ref, occ] of Object.entries(p.swap || {})) { const i = d.items.findIndex(x => x.occ === occ); if (i >= 0) { est(d, -(d.items[i].duration_s || 0)); d.items[i] = Object.assign(songOf(ref), { occ: "s" + i }); est(d, d.items[i].duration_s || 0); } }
+      rejoin(d); autoSelect(d);
+    }
+    if (p.duration_s) d.target = { duration_s: p.duration_s, tolerance_s: p.tolerance_s || 0 };
+    (p.songs || []).forEach((ref, i) => d.standby.push(Object.assign(songOf(ref), { occ: "o" + (i + 1) })));
+    return Object.assign(d, { created_at: now, saved_at: now, updated_at: now, dirty: false, seen: 0, places: {}, making: true });
+  }
+  function show(id) {
+    const v = D.sets.get(id), es = mine().filter(e => e.set === id && e.kind !== "plan");
+    let d = v ? Object.assign(clone(v), { id }) : null, n = 0;
+    if (d && d.unreadable) return Object.assign(d, { items: [], standby: [], joins: [] });
+    for (const e of es) {
+      if (e.kind === "create") { if (!d) { d = Object.assign(fresh(e), { id }); n++; } continue; }
+      if (!d || (e.id && e.id <= (d.seen || 0))) continue;
+      apply(d, e); d.updated_at = Math.max(d.updated_at || 0, e.at / 1000); n++;
+    }
+    if (d) d.waiting = n;                    // changes the PC has not confirmed yet
+    return d;
+  }
+  const list = () => [...new Set([...D.sets.keys(), ...mine().filter(e => e.kind === "create").map(e => e.set)])].map(show).filter(Boolean)
+    .sort((a, b) => (b.updated_at || b.saved_at || 0) - (a.updated_at || a.saved_at || 0));
+
+  /* ---------- what the pages ask for ---------- */
+  const HIST = {};                           // set id -> what it looked like before each change made on this screen, for Undo
+  const pic = d => { const { items, standby, joins, duration_s, duration_confirmed, dirty } = d; return clone({ items, standby, joins, duration_s, duration_confirmed, dirty }); };
+  function edit(id, kind, payload) { const d = show(id); if (!d) return; (HIST[id] ||= []).push(pic(d)); return add(id, kind, payload); }
+  const reorder = ops => ({ ops: ops.concat({ op: "auto_select", keep_user: true }) });
+  const T = {
+    D, ls, sb, boot, load, poll, show, list, approved, isOpen, songOf, order, rejoin, autoSelect,
+    on(change, refused) { onChange = change; onRefused = refused; },
+    pending: () => mine().length,
+    away: () => !D.synced || Date.now() / 1000 - Math.max(D.synced, (D.shared || {}).at || 0) > 900,
+    ops: (id, ops) => edit(id, "edit", { ops }), move: (id, ops) => edit(id, "edit", reorder(ops)),
+    usePlan: (id, songs, ord) => edit(id, "use_plan", { songs, order: ord }),
+    canUndo: d => !!((HIST[d.id] || []).length || d.can_undo),
+    undo(id) { const snap = (HIST[id] || []).pop(); return add(id, "undo", {}, snap); },
+    save: id => add(id, "save", {}),
+    create(p) { const id = "set_" + hex(12); add(id, "create", p); return id; },
+    key: () => "p" + hex(8),
+    plan(id, p, done) { const e = add(id, "plan", p); D.plan = { cid: e.cid, done(r, err) { D.plan = null; done(r, err); } }; },
+    stopPlan() { D.plan = null; },
+    /* a song's waveform as 64 heights (0 to 9) and its sections: the small file the PC already sends for Research */
+    wave(tid) {
+      const s = D.songs[tid]; if (!s || !s.wave_path) return null;
+      const w = D.waves[tid]; if (w) return w === 1 ? null : w;
+      D.waves[tid] = 1;
+      const kept = ls.get("tc-w", {})[tid]; if (kept && kept.p === s.wave_path && kept.u === s.updated_at) return (D.waves[tid] = kept.e);
+      sb.storage.from("tc-previews").download(s.wave_path).then(({ data, error }) => { if (error) throw error; return data.text(); }).then(txt => {
+        const j = JSON.parse(txt), bin = atob(j.data), n = Math.floor(bin.length / 3), v = [];
+        for (let k = 0; k < 64; k++) { let t = 0, c = 0; for (let f = Math.floor(k * n / 64); f < Math.floor((k + 1) * n / 64); f++) { t += bin.charCodeAt(f * 3) + bin.charCodeAt(f * 3 + 1) + bin.charCodeAt(f * 3 + 2); c++; } v.push(c ? t / c : 0); }
+        const top = Math.max(1, ...v), e = v.map(x => Math.round(x / top * 9)).join("");
+        D.waves[tid] = e; const m = ls.get("tc-w", {}); m[tid] = { p: s.wave_path, u: s.updated_at, e }; ls.set("tc-w", m);
+        clearTimeout(T.wt); T.wt = setTimeout(onChange, 120);
+      }).catch(() => {});
+      return null;
+    },
+    async urls(paths) { const { data, error } = await sb.storage.from("tc-previews").createSignedUrls(paths, 3600); if (error) throw new Error(error.message); return Object.fromEntries((data || []).map(x => [x.path, x.signedUrl])); },
+  };
+  window.TC = T;
+})();

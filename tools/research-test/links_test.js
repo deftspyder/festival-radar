@@ -1,0 +1,60 @@
+// Opened from the Tower Control phone app (tower/; Bill, 24 Dec 2026): research-next.html?from=tower opens on the three
+// choices, one list or one pair, and Back returns to the app (to the set when one is given). Without from=tower the
+// page is unchanged.   Run: node tools/research-test/links_test.js      (SHOTS=<folder> also saves screenshots)
+const H = require('./harness.js');
+(async () => {
+  const t = await H.start(), ok = t.ok, shots = process.env.SHOTS;
+  const imp = (key, pair, a, b, cands, approved) => ({ key, pair, a, b, cands, approved });
+  const db0 = (sets = true) => { const db = H.baseDb();
+    if (sets) db.meta.approval = { v: 1, at: 1, sets: [
+      { id: 'set_fri', name: 'Friday warm-up', songs: 3, joins: 2, ready: 1, left: 1, needs: [], improve: [imp('o1>o2', 'AA2BB', 1, 2, ['1-2-2-1'], 1)] },
+      { id: 'set_sat', name: 'Saturday peak', songs: 3, joins: 2, ready: 0, left: 2, needs: [], improve: [imp('o1>o2', 'CC2DD', 3, 4, ['3-4-4-1'], 0)] }],
+      queue: [{ pair: 'BB2CC', a: 2, b: 3, cands: ['2-3-4-1'], needs: ['set_fri|o2>o3'] }, { pair: 'CC2DD', a: 3, b: 4, cands: ['3-4-4-1'], needs: ['set_sat|o1>o2'] }] };
+    return db; };
+  const open = async (db, q, o) => { const p = await t.phone(db, o); await p.route('**/tower/**', r => r.fulfill({ contentType: 'text/html', body: 'TOWER' })); await p.open('research-next.html', q); return p; };
+  const at = async p => { await p.waitForURL(/\/tower\//, { timeout: 9000 }).catch(() => {}); const u = new URL(p.url()); return u.pathname + u.hash; };
+  const pair = p => p.T(() => window.TC_TEST.ui.cp), sel = p => p.T(() => window.TC_TEST.ui.sel);
+
+  let p = await open(db0(), '&from=tower');
+  ok(!!(await p.$('.h-acts')) && await p.getAttribute('.h-top .o-bk', 'href') === 'tower/', 'from=tower: the three choices, Back goes to Tower Control');
+  await p.click('.h-top .o-bk'); ok(await at(p) === '/tower/', 'and it does');
+
+  p = await open(db0(), '&from=tower&act=complete&set=set_fri');
+  ok(await pair(p) === 'BB2CC' && /Friday warm-up/.test(await p.textContent('#oPl')) && /1 to go/.test(await p.textContent('#oCt')), 'a set to complete: its mix, its name, only its own count');
+  ok(await p.T(() => window.TC_TEST.PL.paused !== false), 'nothing plays by itself');
+  await p.click('#oBk'); ok(await at(p) === '/tower/#set=set_fri', 'Back returns to the set');
+  let db = db0(); p = await open(db, '&from=tower&act=complete&set=set_fri');
+  await p.click('[data-or="5"]'); ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 1 && db.ratings[0].rating === 5, 'the last mix of the set approved: rating arrived, back at the set');
+
+  p = await open(db0(), '&from=tower&act=improve&set=all');
+  ok(/^Improve · All Sets$/.test(await p.textContent('#oPl')), 'improve, all sets'); await p.click('#oBk'); ok(await at(p) === '/tower/', 'Back goes home');
+  p = await open(db0(), '&from=tower&act=all');
+  ok(!!(await p.$('#oRates')) && await p.textContent('#oPl') === 'All playlists', 'all mixes'); await p.click('#oBk'); ok(await at(p) === '/tower/', 'Back goes home');
+  p = await open(db0(), '&from=tower&act=complete&set=set_new');
+  ok(/Nothing to hear for This set/.test(await p.textContent('#oEmpty')), 'a set the PC has not published yet says so, and never shows another set'); await p.click('#oHome'); ok(await at(p) === '/tower/#set=set_new', 'with a way back to it');
+
+  for (const [w, h] of [[360, 640], [390, 844], [412, 915]]) { p = await open(db0(), '&from=tower&pair=AA2BB&opt=1-2-2-1&set=set_fri', { w, h, dsf: 2 });
+    ok(await pair(p) === 'AA2BB' && await sel(p) === '1-2-2-1' && await p.textContent('#oPl') === 'Friday warm-up', `${w}x${h}: one mix of a set, on the mix it uses`);
+    ok(await p.T(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+    if (shots) await p.screenshot({ path: `${shots}/research-pair-${w}x${h}.png` }); }
+  ok((await p.textContent('#oSkip')).includes('Back to set'), 'Skip is Back to set'); 
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri');
+  await p.click('[data-or="4"]'); await p.waitForTimeout(3600); ok(/research-next/.test(p.url()) && db.ratings.length === 1, 'a 4 stays on the pair'); await p.click('#oAuto');
+  await p.click('[data-or="5"]'); ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 2, 'G6: sent, then back to the set');
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.click('#oSkip');
+  ok(await at(p) === '/tower/#set=set_fri' && !db.ratings.length, 'Back to set sends nothing');
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.click('[data-or="5"]'); await p.waitForTimeout(4200);
+  ok(/research-next/.test(p.url()) && await pair(p) === 'AA2BB' && db.ratings.length === 1, 'Auto next off (as it starts): G6 stays'); ok(/Approved/.test(await p.textContent('#oPrompt')), 'and says Approved'); await p.click('#oSkip'); ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 1, 'then Back to set');
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); db.down = true; await p.click('#oAuto'); await p.click('[data-or="5"]');
+  ok(await at(p) === '/tower/#set=set_fri' && await p.T(() => JSON.parse(localStorage.getItem('tcr-outbox')).length === 1), 'no signal: the rating is kept on the phone and you still get back');
+
+  p = await open(db0(), '&from=tower&pair=CC2DD'); ok(await pair(p) === 'CC2DD', 'a pair without a set'); await p.click('#oAuto'); await p.click('[data-or="5"]'); await p.waitForTimeout(4200);
+  ok(/research-next/.test(p.url()) && await pair(p) !== 'CC2DD', 'G6 goes on to the next pair, as always'); await p.click('#oBk'); ok(await at(p) === '/tower/', 'Back goes home');
+  p = await open(db0(), '&from=tower&pair=EE2AA&set=set_fri'); ok(/Nothing to hear for these two songs yet/.test(await p.textContent('#oEmpty')), 'a pair with no mixes says so'); await p.click('#oHome'); ok(await at(p) === '/tower/#set=set_fri', 'and leads back');
+  p = await open(db0(false), '&from=tower'); await p.click('#oBk'); ok(await at(p) === '/tower/', 'no sets yet: Back still goes home');
+  p = await open(db0(false), '&from=tower&pair=AA2BB&opt=%22%3E%3Cimg&set=%22%3E%3Cb'); ok(!(await p.$('#oPl b, main img')), 'odd link text is never drawn as HTML');
+
+  p = await open(db0(), '&act=complete&pair=AA2BB&set=set_fri');
+  ok(!!(await p.$('.h-acts')) && await p.getAttribute('.h-top .o-bk', 'href') === './', 'without from=tower: as before');
+  await t.stop();
+})();

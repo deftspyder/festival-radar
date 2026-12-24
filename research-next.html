@@ -1196,6 +1196,19 @@ function spotMap(o) {
 ui.aset = lsGet("tcr-aset") || "all";
 ui.aq = false;                     // while you listen through a set: "complete" or "improve"
 ui.hOpen = undefined;              // the activity open on the home (one at a time); first time: the last one used
+/* Opened from the Tower Control phone app (tower/; Bill, 24 Dec 2026): ?from=tower, with &act=complete|improve|all
+   [&set=<id|all>] for a list, or &pair=<code>[&opt=<option id>][&set=<id>] for one pair. Back returns there, to the set
+   when one is given. Without these the page is as it always was. */
+const QS = new URLSearchParams(location.search), FROM = QS.get("from") === "tower", clean = k => FROM ? (QS.get(k) || "").replace(/[^\w~.:-]/g, "") : "";
+const LINK = { act: clean("act"), pair: clean("pair").toUpperCase(), opt: clean("opt"), set: clean("set") === "all" ? "" : clean("set") };
+ui.direct = false;                 // on the list or pair the app opened: Back leaves the page
+ui.dp = null;                      // the one pair the app opened
+const homeHref = () => !FROM ? "./" : "tower/" + (LINK.set ? "#set=" + encodeURIComponent(LINK.set) : "");
+async function leave() {           // ratings are safe in this phone's outbox already; give them a moment to reach the database
+  PL.stop(); PL.paused = true;
+  for (const t0 = Date.now(); (obBusy || obMine().some(e => !e.err)) && navigator.onLine !== false && Date.now() - t0 < 3000;) await new Promise(res => setTimeout(res, 100));
+  location.replace(homeHref());
+}
 ui.impSkip = new Set();            // Improve: pairs skipped this visit (only here: a skip is not sent to the PC)
 const ACTS = {
   complete: { t: "Complete a set", d: "Approve the mixes a set still needs", i: "ok" },
@@ -1224,10 +1237,12 @@ function aqOrder() {
   const q = (META.approval || {}).queue || [], s = ui.aset;
   if (!s || s === "all") return q;
   const first = q.filter(x => (x.needs || []).some(n => n.startsWith(s + "|")));
+  if (ui.direct) return first;       // opened from that set in the app: just that set, then back to it
   return first.concat(q.filter(x => !first.includes(x)));
 }
 const aqCands = key => { const q = (ui.aq === "improve" ? impQueue() : (META.approval || {}).queue || []).find(x => x.pair === key); return q ? q.cands || [] : []; };
-const aqName = () => ui.aset === "all" ? "All Sets" : (((META.approval || {}).sets || []).find(x => x.id === ui.aset) || {}).name || "All Sets";
+const setName = id => (((META.approval || {}).sets || []).find(x => x.id === id) || {}).name;
+const aqName = () => ui.aset === "all" ? "All Sets" : setName(ui.aset) || (ui.direct ? "This set" : "All Sets");
 const aqLabel = () => (ui.aq === "improve" ? "Improve · " : "") + aqName();
 // Improve: a pair is done for now once you approved one of its mixes here, skipped it, or heard every mix offered
 function impDone(p, cands) {
@@ -1240,8 +1255,9 @@ const qDone = p => ui.aq === "improve" ? impDone(p) : pairDone(p);
 // Research activities by itself (Bill, 16 Dec 2026)
 const freshIn = p => p.opts.some(o => playable(o) && !pending(o.id) && rating(o.id) == null);
 const aqLeft = () => OL.some(p => !qDone(p) && freshIn(p));
-function aqFinish() { const n = aqLabel(); ui.pend = null; goHome(); toast(`Nothing left to hear in ${n}. New mixes come when your PC syncs.`, 4000); }
+function aqFinish() { const n = aqLabel(); ui.pend = null; if (ui.direct) return leave(); goHome(); toast(`Nothing left to hear in ${n}. New mixes come when your PC syncs.`, 4000); }
 function listFor(all) {
+  if (!ui.aq && ui.dp) { const p = all.filter(x => x.key === ui.dp); return LINK.set ? p : p.concat(pairsIn(ui.pl, all).filter(x => x.key !== ui.dp)); }
   if (!ui.aq) return pairsIn(ui.pl, all);
   const by = new Map(all.map(p => [p.key, p]));   // every pair your sets wait on, whatever it scores or its playlist
   return aqOrder().map(q => by.get(q.pair)).filter(Boolean);
@@ -1311,7 +1327,7 @@ function renderHome() {
   };
   main.dataset.built = "home";
   main.innerHTML = `<div class="h-home">
-    <div class="o-top h-top"><a class="o-bk" href="./" aria-label="Back to Festival Radar">${ICON.left}</a><div class="h-tt"><b>Research</b><span id="hSync"></span></div>
+    <div class="o-top h-top"><a class="o-bk" href="${homeHref()}" aria-label="Back to ${FROM ? "Tower Control" : "Festival Radar"}">${ICON.left}</a><div class="h-tt"><b>Research</b><span id="hSync"></span></div>
       <button type="button" class="o-out" id="oOut" hidden></button>
       <button type="button" class="o-gear" id="oGear" aria-label="Settings">${ICON.gear}</button></div>
     <div class="h-acts">${act("complete")}${act("improve")}${act("all")}</div>
@@ -1336,15 +1352,16 @@ function remember(act, set) { lsSet("tcr-act", act); if (set) { ui.aset = set; l
 function startAll() {
   remember("all"); ui.aq = false; ui.view = "one"; ui.cp = null; $("main").dataset.built = ""; renderOne();
 }
-function startApprovals(act, set) {
+function startApprovals(act, set, quiet) {
   act = act === "improve" ? "improve" : "complete"; remember(act, set || ui.aset); ui.hOpen = act;
   ui.aq = act; ui.view = "one"; ui.cp = null; ui.sel = null; ui.bi = 0; ui.cmp = null; ui.style = "tower"; ui.bars = ui.fx = ui.rv = null;
   $("main").dataset.built = ""; renderOne();
-  if (OP) oHear();
+  if (OP && !quiet) oHear();
 }
 function goHome() {
   if (ui.pend) return toast("Finish this rating first");
-  PL.stop(); PL.paused = true; PL.pos = 0; ui.aq = false; ui.view = "home"; ui.cp = null; ui.sel = null; ui.cmp = null;
+  if (FROM && (ui.direct || !hasApprovals())) return leave();
+  PL.stop(); PL.paused = true; PL.pos = 0; ui.aq = false; ui.dp = null; ui.view = "home"; ui.cp = null; ui.sel = null; ui.cmp = null;
   window.scrollTo({ top: 0 }); render();
 }
 
@@ -1354,7 +1371,7 @@ function renderOne() {
   if (main.dataset.built !== "one") {
     main.dataset.built = "one";
     main.innerHTML = `<div class="o">
-      <div class="o-top"><button type="button" class="o-bk" id="oBk" aria-label="Back to Research" ${hasApprovals() ? "" : "hidden"}>${ICON.left}</button>
+      <div class="o-top"><button type="button" class="o-bk" id="oBk" aria-label="Back to ${ui.direct ? LINK.set ? "the set" : "Tower Control" : "Research"}" ${hasApprovals() || FROM ? "" : "hidden"}>${ICON.left}</button>
         <button type="button" class="o-pick" id="oPick" aria-haspopup="dialog"><span class="nm" id="oPl"></span><span class="ct" id="oCt"></span>${ICON.down}</button>
         <button type="button" class="o-out" id="oOut" hidden></button>
         <button type="button" class="o-gear" id="oGear" aria-label="Settings">${ICON.gear}</button></div>
@@ -1379,7 +1396,7 @@ function renderOne() {
     </div>
     <section class="o-next" id="oNext" aria-label="Up next" hidden></section>`;
     $("oBk").onclick = goHome;
-    $("oPick").onclick = () => ui.aq ? goHome() : plSheet();
+    $("oPick").onclick = () => ui.aq || (ui.dp && LINK.set) ? goHome() : plSheet();
     $("oGear").onclick = setSheet;
     $("oOut").onclick = obTap; obShow();
     $("oPlay").onclick = () => PL.playing(OPTS[ui.sel]) ? PL.pause() : oHear();
@@ -1398,11 +1415,11 @@ function renderOne() {
   }
   const all = pairings(); pairsCache = all;
   OL = listFor(all);
-  const t = tally(OL), plName = ui.aq ? aqLabel() : String(ui.pl || "all") === "all" ? "All playlists" : (PLS.find(x => String(x.id) === String(ui.pl)) || {}).name || "All playlists";
+  const t = tally(OL), plName = ui.aq ? aqLabel() : ui.dp && LINK.set ? setName(LINK.set) || "This set" : String(ui.pl || "all") === "all" ? "All playlists" : (PLS.find(x => String(x.id) === String(ui.pl)) || {}).name || "All playlists";
   const finished = t.total > 0 && t.done === t.total;
   $("oPick").classList.toggle("done", finished);
   $("oPl").textContent = plName; $("oCt").innerHTML = finished ? "✓ Done" : t.total ? `${ICON.eared}${t.total - t.done} to go` : "";
-  $("oPick").setAttribute("aria-label", ui.aq ? `${ACTS[ui.aq].t}: ${plName}, ${t.done} of ${t.total} done. Back to Research activities` : `Playlist ${plName}, ${t.done} of ${t.total} reviewed. Change playlist`);
+  $("oPick").setAttribute("aria-label", ui.aq ? `${ACTS[ui.aq].t}: ${plName}, ${t.done} of ${t.total} done. Back to ${ui.direct ? "Tower Control" : "Research activities"}` : ui.dp && LINK.set ? `${plName}. Back to the set` : `Playlist ${plName}, ${t.done} of ${t.total} reviewed. Change playlist`);
   // the pair on screen stays put until you rate it or pick another
   OP = OL.find(p => p.key === ui.cp) || null;
   if (!OP && !ui.pend) { OP = pickNext() || null; ui.cp = OP ? OP.key : null; ui.sel = null; ui.bi = 0; ui.cmp = null; }
@@ -1414,7 +1431,8 @@ function renderOne() {
   if (!OP || !o) {
     em.hidden = false;
     em.innerHTML = !Object.keys(OPTS).length ? `<b>Nothing synced from the PC yet</b>`
-      : ui.aq ? `<b>${t.total && t.done === t.total ? "✓ Nothing left to hear for " + esc(plName) : "Nothing to hear for " + esc(plName) + " right now"}</b><span>New mixes come when your PC syncs.</span><button type="button" class="btn" id="oHome">Back to Research activities</button>`
+      : ui.aq ? `<b>${t.total && t.done === t.total ? "✓ Nothing left to hear for " + esc(plName) : "Nothing to hear for " + esc(plName) + " right now"}</b><span>New mixes come when your PC syncs.</span><button type="button" class="btn" id="oHome">Back to ${ui.direct ? LINK.set ? "the set" : "Tower Control" : "Research activities"}</button>`
+      : ui.dp && LINK.set ? `<b>Nothing to hear for these two songs yet</b><span>Mixes come when your PC has made them.</span><button type="button" class="btn" id="oHome">Back to the set</button>`
       : !t.total ? `<b>No pairs score ${SET.thr} or higher here</b><span>Lower the threshold in Settings, or pick another playlist.</span>`
       : `<b>${t.done === t.total ? "✓ All " + t.total + " reviewed" : "Nothing left you can play here"}</b>${t.noPv ? `<span>${t.noPv} pair${t.noPv > 1 ? "s don't" : " doesn't"} have a preview on your phone yet.</span><button type="button" class="btn primary" id="oAsk">Ask for the next ${Math.min(10, t.noPv)}</button>` : ""}<button type="button" class="btn" id="oList">See every pairing</button>`;
     if ($("oAsk")) $("oAsk").onclick = askNext;
@@ -1511,19 +1529,19 @@ function oPrompt() {
     const moves = (SET.auto || ui.aq) && (ui.pend.r === 5 || (ui.pend.r === 1 && ui.pend.why.has("fit")));
     const wt = $("oWhyT"); if (wt) wt.textContent = `Saving in ${left}s`;
     // the countdown ticks five times a second: only the words change, so the switch and Skip stay tappable
-    const pt = el.querySelector(".pt"), words = moves ? `Next pair in ${left}s` : `Saving in ${left}s`;
+    const pt = el.querySelector(".pt"), words = moves ? `${ui.dp && LINK.set ? "Back to the set" : "Next pair"} in ${left}s` : `Saving in ${left}s`;
     if (pt && $("oSkip") && $("oAuto")) { pt.textContent = words; $("oAuto").setAttribute("aria-checked", String(SET.auto)); return; }
     el.innerHTML = `<span class="pt">${words}</span>${skipBtn()}`;
     bindPrompt();
     return;
   }
   const c = ui.cmp, n = Math.max(2, Math.min(5, SET.n)), more = cmpItems().slice(((c ? c.bi || 0 : 0) + 1) * n).length;
-  const tx = c && !c.run ? "Rate the winner" : c && c.run ? `Comparing: ${nm}` : "How did it land?";   // short: the Auto next switch shares this row
+  const tx = c && !c.run ? "Rate the winner" : c && c.run ? `Comparing: ${nm}` : ui.dp && LINK.set && rating(o.id) === 5 ? "✓ Approved" : "How did it land?";   // short: the Auto next switch shares this row
   el.innerHTML = `<span class="pt">${esc(tx)}</span>${skipBtn()}`;
   bindPrompt();
 }
-const skipBtn = () => { const done = OP && qDone(OP);
-  return `<button type="button" class="o-auto" id="oAuto" role="switch" aria-checked="${SET.auto}" aria-label="Auto next: go to the next pair after G6">Auto next<i></i></button><button type="button" class="o-skip" id="oSkip" aria-label="${done ? "Next pair" : "Skip this pair"}">${done ? "Next pair" : "Skip pair"} ${ICON.next || "›"}</button>`; };
+const skipBtn = () => { const done = OP && qDone(OP), one = ui.dp && LINK.set;
+  return `<button type="button" class="o-auto" id="oAuto" role="switch" aria-checked="${SET.auto}" aria-label="Auto next: go to the next pair after G6">Auto next<i></i></button><button type="button" class="o-skip" id="oSkip" aria-label="${one ? "Back to the set" : done ? "Next pair" : "Skip this pair"}">${one ? "Back to set" : done ? "Next pair" : "Skip pair"} ${ICON.next || "›"}</button>`; };
 const bindPrompt = () => { $("oSkip").onclick = oSkip; $("oAuto").onclick = () => { SET.auto = !SET.auto; lsSet("tcr-auto", SET.auto ? "1" : "0"); oPrompt(); }; };
 
 // "Try another way": your PC makes a new version of this mix (a re-proposal), which joins the row when it's ready
@@ -2414,6 +2432,7 @@ async function oSkip() {
   if (!OP) return;
   const was = OP;
   if (ui.pend) await oCommit(true);   // a rating still counting down is saved first, not thrown away
+  if (ui.dp && LINK.set) return leave();   // one pair of a set: back to the set, nothing sent (a skip would close the pair for good)
   if (qDone(was)) return oNextPair();   // already finished by a rating: just move on, nothing to skip
   if (ui.aq === "improve") { ui.impSkip.add(was.key); return oNextPair(); }   // Improve: skipped for this visit only, nothing sent
   const row = await send({ option_id: was.opts[0].id, kind: "skip" });
@@ -2425,6 +2444,8 @@ function oDetails() {
   ui.sheetReturn = $("oRates"); openRate(p.id, p.r); if (ui.fv) { ui.fv.style = p.style; if (p.why) { p.why.forEach(k => ui.fv.chips.add(k)); rateSheet(); } } ui.afterRate = oNextPair;
 }
 function oNextPair() {
+  if (ui.dp && LINK.set) return leave();
+  ui.dp = null;
   const was = ui.cp; PL.stop(); PL.paused = true; PL.pos = 0; ui.style = "tower"; ui.bars = ui.fx = ui.rv = null;
   const all = pairings(); OL = listFor(all);
   const nx = pickNext(was);
@@ -2449,9 +2470,9 @@ function plSheet() {
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Playlist</h2><button type="button" class="btn" data-close>Close</button></div>
     ${hasApprovals() ? `<button type="button" class="btn primary" id="shHome" style="justify-self:start">Research activities</button>` : ""}
     <div class="small muted">Reviewed / pairs scoring ${SET.thr} or higher</div><div class="o-list">${rows}</div>`);
-  if ($("shHome")) $("shHome").onclick = () => { closeSheet(); goHome(); };
+  if ($("shHome")) $("shHome").onclick = () => { closeSheet(); if (!ui.pend) ui.direct = false; goHome(); };
   $("sheetRoot").querySelectorAll("[data-pl]").forEach(b => b.onclick = () => {
-    ui.pl = b.dataset.pl; lsSet("tcr-pl", ui.pl); PL.stop(); PL.paused = true; ui.cp = null; ui.sel = null; ui.cmp = null; ui.bi = 0; closeSheet(); renderOne();
+    ui.dp = null; ui.pl = b.dataset.pl; lsSet("tcr-pl", ui.pl); PL.stop(); PL.paused = true; ui.cp = null; ui.sel = null; ui.cmp = null; ui.bi = 0; closeSheet(); renderOne();
   });
 }
 function waysSheet() {
@@ -2566,6 +2587,16 @@ async function boot() {
   if (ui.pl == null) ui.pl = ADMIN && META.sync && META.sync.research_playlist ? String(META.sync.research_playlist) : "all";
   const h = location.hash.slice(1).toUpperCase();
   if (ui.view === "one" && !h && hasApprovals()) ui.view = "home";   // the Research activity screen first (v2)
+  if (FROM) {
+    document.querySelectorAll("header a.back").forEach(a => { a.href = homeHref(); a.textContent = "← Tower Control"; });
+    if (LINK.pair) {
+      ui.direct = true; ui.view = "one"; ui.dp = ui.cp = LINK.pair;
+      const o = OPTS[LINK.opt], v = o && o.pair_code === LINK.pair && styleOnly(o) ? o.data.variant : null;   // a mix type of another way: that way, in that type
+      if (o && o.pair_code === LINK.pair) { ui.sel = v ? v.base : o.id; if (v) ui.style = v.mix; }
+    } else if (LINK.act === "complete" || LINK.act === "improve") { ui.direct = true; startApprovals(LINK.act, LINK.set || "all", true); }   // nothing plays until you tap Play
+    else if (LINK.act === "all") { ui.direct = true; ui.view = "one"; remember("all"); }
+    else ui.view = hasApprovals() ? "home" : "one";
+  }
   render();
   if (h && pairsCache && pairsCache.some(p => p.key === h)) { ui.pair = h; ui.cp = h; render(); }
   for (const r of mine()) if (!r.local && !r.synced_at && Date.now() - new Date(r.created_at).getTime() < 3600e3) watch(r.id);
