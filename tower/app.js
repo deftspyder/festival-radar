@@ -3,7 +3,7 @@
    research-next.html: this page only leads there and back. */
 (function () {
   "use strict";
-  const { D, ls } = TC, MU = TCMusic;
+  const { D, ls } = TC, MU = TCMusic, TY = TCTypes;
   const SEC = ["#4f9dff", "#36c9b4", "#9bd24a", "#f2c53d", "#ff9440", "#f2647c", "#c46cf0", "#7d84f5"];
   const P = {
     back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", ok: "M5 12.5l4.5 4.5L19 7.5", warn: "M12 5v8M12 18v.2", bad: "M12 12h.01", gd: "M12 12h.01",
@@ -21,7 +21,7 @@
   /* names of the mix types as Research shows them (tc_meta "feedback", mix_<style>) */
   const STYLE = { glide: "Crossfade", cruise: "Low-pass blend", climb: "Filter build", formation: "3-band blend", descent: "High-pass blend", handoff: "Hard swap", merge: "Fade in, cut out", direct: "Drop swap", layer: "Bass swap", blend: "Blend", cut: "Quick cut" };
 
-  const S = { view: { n: "load" }, stack: [], sheet: null, toast: null, q: "", lq: "", filter: "All", nw: null, plan: null, cs: ls.get("tc-cs", 1), txt: ls.get("tc-txt", 1), gate: null, ar: null, fq: "", dir: null };
+  const S = { view: { n: "load" }, stack: [], sheet: null, toast: null, q: "", lq: "", filter: "All", nw: null, plan: null, ed: null, cs: ls.get("tc-cs", 1), txt: ls.get("tc-txt", 1), gate: null, ar: null, fq: "", dir: null };
   const stages = ls.get("tc-stage", {}), asked = ls.get("tc-asked", {});
 
   /* ---------- small pieces ---------- */
@@ -72,10 +72,6 @@
   const joinMixes = (s, j) => TC.approved(...ends(s, j));
   const jn = (s, j) => { const ok = !TC.isOpen(j); return `<button class="jn ${ok ? "" : "bad"}" data-a="join:${s.id}:${j.key}"><span class="dot">${ic(ok ? "ok" : "warn")}</span><span class="nm">${joinName(s, j)}</span>${ic("next")}</button>`; };
 
-  /* ---------- the set types: tempo over the set, as the PC defines them ---------- */
-  const TYPES = () => { const L = ((D.shared || {}).templates || []), b = L.flatMap(t => t.points.map(p => p[1])), lo = Math.min(...b), hi = Math.max(...b, lo + 1);
-    return L.map(t => ({ id: t.id, name: t.name, note: t.note || "", d: "M" + t.points.map(([x, v]) => `${(x * 100).toFixed(1)} ${(52 - (v - lo) / (hi - lo) * 42).toFixed(1)}`).join("L") })); };
-
   /* ---------- Research and Arrivals, and back ---------- */
   const RES = "../research-next.html?from=tower";
   const away = (s, j) => { try { sessionStorage.setItem("tc-away", JSON.stringify({ set: s, join: j })); } catch (e) {} };
@@ -112,7 +108,7 @@
       const stand = key("sheet:stand:" + s.id, "Standby " + s.standby.length), pn = note(pcNote(s));
       if (st === "discover") {
         const P = prior(s), A = arrivals().filter(x => !has(s, x)), K = MU.kinds(), off = K.filter(k => MU.S[k].status === "off"), from = (a, i, t, sub) => `<button class="li" data-a="${a}">${ic(i)}<div><h3>${t}</h3><p>${sub}</p></div>${ic("next")}</button>`;
-        return hd + `<div class="body">${pn}<h3 class="h first">${n || s.standby.length ? "Add more songs" : "Fill your set"}</h3><div>${P.length ? from("sheet:psets:" + s.id, "copy", "Previous sets", "Songs from " + pl(P.length, "other set")) : ""}${from("library:" + s.id, "lib", "Music on your PC", pl(D.lib.length || Object.keys(D.songs).length, "song"))}${K.filter(k => MU.S[k].status !== "off").map(k => from(`source:${s.id}:${k}`, cloud(k) ? "cloud" : k, MU.NAMES[k], srcSay(k))).join("")}${D.playlists.length ? from("sheet:pls:" + s.id, "list", "Playlists", pl(D.playlists.length, "playlist") + " from Syndicate") : ""}${A.length ? from("sheet:arr:" + s.id, "new", "New from Arrivals", pl(A.length, "song") + " your PC already has") : ""}</div>${off.length ? `<h3 class="h">Connect more music</h3><div class="two">${off.map(k => key(`source:${s.id}:${k}`, MU.NAMES[k])).join("")}</div>` : ""}<p class="cap gap">Added songs wait in Standby until you place them.</p></div><div class="foot">${stand}${key(`stage:${s.id}:arrange`, "Go to Arrange", "pri")}</div>`;
+        return hd + `<div class="body">${pn}<h3 class="h first">${n || s.standby.length ? "Add more songs" : "Fill your set"}</h3><div>${P.length ? from("sheet:psets:" + s.id, "copy", "Previous sets", "Songs from " + pl(P.length, "other set")) : ""}${from("library:" + s.id, "lib", "Music on your PC", pl(D.lib.length || Object.keys(D.songs).length, "song"))}${K.filter(k => MU.S[k].status !== "off" && !(only(k) && !only(k).files.length)).map(k => from(`source:${s.id}:${k}`, cloud(k) ? "cloud" : k, MU.NAMES[k], srcAlso(k))).join("")}${D.playlists.length ? from("sheet:pls:" + s.id, "list", "Playlists", pl(D.playlists.length, "playlist") + " from Syndicate") : ""}${A.length ? from("sheet:arr:" + s.id, "new", "New from Arrivals", pl(A.length, "song") + " your PC already has") : ""}</div>${off.length ? `<h3 class="h">Connect more music</h3><div class="two">${off.map(k => key(`source:${s.id}:${k}`, MU.NAMES[k])).join("")}</div>` : ""}<p class="cap gap">Added songs wait in Standby until you place them.</p></div><div class="foot">${stand}${key(`stage:${s.id}:arrange`, "Go to Arrange", "pri")}</div>`;
       }
       if (st === "perform") {
         const miss = s.joins.filter(j => TC.isOpen(j) && j.status === "missing").length, clash = f - miss, lost = s.items.filter(x => /ambiguous|missing/.test(x.identity || "")).length, res = s.joins.filter(j => j.readiness === "needs_resolution").length;
@@ -133,11 +129,11 @@ ${ok ? '<p class="cap gap">Start the set from Perform on your PC.</p>' : ""}</di
       return top("Music on your PC", nm(s)) + `<div class="body"><input type="search" data-i="lq" value="${esc(S.lq)}" placeholder="Search your songs" aria-label="Search your songs"><div class="list">${L.slice(0, 100).map(x => addRow(s, x)).join("") || '<p class="none">No songs match.</p>'}</div>${L.length > 100 ? `<p class="cap gap">Showing 100 of ${L.length}. Search to see the rest.</p>` : ""}</div><div class="foot">${key("back", "Done", "pri")}</div>`; },
 
     source(v) {
-      const s = TC.show(v.s), m = MU.S[v.k], q = S.fq.toLowerCase().split(/\s+/).filter(Boolean), hit = [];
-      if (m.status === "on" || m.status === "reading") m.files.forEach(f => { const x = TC.songOfFile(f), t = `${f.name} ${f.folder} ${x ? x.title + " " + x.artist : ""}`.toLowerCase(); if (q.every(w => t.includes(w))) hit.push([f, x]); });
+      const s = TC.show(v.s), m = MU.S[v.k], q = S.fq.toLowerCase().split(/\s+/).filter(Boolean), hit = [], F = MU.own(v.k).files, had = new Set();
+      if (m.status === "on" || m.status === "reading") F.forEach(f => { const X = TC.songsOfFile(f); (X.length ? X : [null]).forEach(x => { const id = x ? x.ref : f.name; if (had.has(id)) return; had.add(id); const t = `${f.name} ${f.folder} ${x ? x.title + " " + x.artist : ""}`.toLowerCase(); if (q.every(w => t.includes(w))) hit.push([f, x]); }); });
       hit.sort((a, b) => !a[1] - !b[1] || String((a[1] || a[0]).title || a[0].name).localeCompare(String((b[1] || b[0]).title || b[0].name)));
       const L = hit.slice(0, 100);
-      return top(MU.NAMES[v.k], nm(s), key("sheet:src:" + v.k, "Folders")) + `<div class="body">${m.error ? note(esc(m.error)) : ""}${m.status === "reading" ? `<p class="wait"><span class="spin"></span>Reading your folder, ${pl(m.n, "song")} so far</p>` : ""}${m.status === "off" || m.status === "ask" || m.status === "gone" || (m.status === "on" && !m.n) ? srcAsk(v.k) : `<input type="search" data-i="fq" value="${esc(S.fq)}" placeholder="Search ${pl(m.n, "song")}" aria-label="Search your songs"><div class="list">${L.map(([f, x]) => x ? addRow(s, x) : `<div class="li">${wave(null)}<div><h3>${esc(f.name)}</h3><p>Not on your PC, so it can't go in a set yet</p></div></div>`).join("") || (m.status === "reading" ? "" : '<p class="none">No songs match.</p>')}</div>${hit.length > 100 ? `<p class="cap gap">Showing 100 of ${hit.length}. Search to see the rest.</p>` : ""}`}</div><div class="foot">${key("back", "Done", "pri")}</div>`; },
+      return top(MU.NAMES[v.k], nm(s), key("sheet:src:" + v.k, "Folders")) + `<div class="body">${m.error ? note(esc(m.error)) : ""}${m.status === "reading" ? `<p class="wait"><span class="spin"></span>Reading your folder, ${pl(m.n, "song")} so far</p>` : ""}${m.status === "off" || m.status === "ask" || m.status === "gone" || (m.status === "on" && !m.n) ? srcAsk(v.k) : `<input type="search" data-i="fq" value="${esc(S.fq)}" placeholder="Search ${pl(had.size, "song")}" aria-label="Search your songs"><div class="list">${L.map(([f, x]) => x ? addRow(s, x) : `<div class="li">${wave(null)}<div><h3>${esc(f.name)}</h3><p>Not on your PC, so it can't go in a set yet</p></div></div>`).join("") || (m.status === "reading" ? "" : '<p class="none">No songs match.</p>')}</div>${hit.length > 100 ? `<p class="cap gap">Showing 100 of ${hit.length}. Search to see the rest.</p>` : ""}`}</div><div class="foot">${key("back", "Done", "pri")}</div>`; },
 
     addnew() {
       const p = S.plan, s = TC.show(p.s), N = fresh().filter(x => p.sel[x.ref]), t = (s.duration_s || 0) + N.reduce((a, x) => a + (x.duration_s || 0), 0);
@@ -157,15 +153,20 @@ ${outs.length ? `<h3 class="h">Taken out, goes to Standby</h3>${outs.map(x => so
 <div class="foot lsf"><button class="op" data-a="playset:${s.id}" aria-label="${PL.on ? "Pause" : "Play"}" ${M.some(Boolean) ? "" : "disabled"}>${ic(PL.on ? "pause" : "play")}</button><div class="lp"><b>${a ? `${esc(a.title)} into ${esc(b.title)}` : pl(M.filter(Boolean).length, "mix") + " to hear"}</b><div class="bar"><i id="lpb"></i></div><p><span id="lpt">0:00</span><span id="lpd"></span></p></div></div>`; },
 
     new() {
-      const n = S.nw, L = TC.list().filter(s => s.items.length), src = n.k === "dup" && TC.show(n.from), R = src ? reps() : {}, N = src ? newFor(src) : [], T = TYPES();
+      const n = S.nw, L = TC.list().filter(s => s.items.length), src = n.k === "dup" && TC.show(n.from), R = src ? reps() : {}, N = src ? newFor(src) : [], T = TC.types();
       return top("New set", "") + `<div class="body"><div class="fld"><label for="nsn"><span>Name</span></label><div class="nmr"><input type="text" id="nsn" data-i="name" data-focus enterkeyhint="done" maxlength="80" value="${esc(n.name)}" placeholder="Name this set" autocomplete="off">${key("nameok", ic("ok"), "sq", `aria-label="Keep this name" ${n.name.trim() ? "" : "hidden"}`)}</div><small class="cap">Saved as ${today()} <b data-nm>${esc(n.name.trim() || "Set")}</b></small></div>
-${n.k === "dup" || !T.length ? "" : `<span class="h first">Type of set</span><div class="tps">${T.map(t => `<button class="tpt ${n.tp === t.id ? "on" : ""}" data-a="tpl:${t.id}" aria-pressed="${n.tp === t.id}"><svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="${t.d}V60H0Z"/><path class="ln" d="${t.d}"/></svg><b>${esc(t.name)}</b><small>${esc(t.note)}</small></button>`).join("")}</div>`}<span class="h ${n.k === "dup" ? "first" : ""}">Start with</span><div class="seg">${[["blank", "Blank", "plus"], L.length && ["dup", "Copy a set", "copy"]].filter(Boolean).map(o => `<button class="opt ${n.k === o[0] ? "on" : ""}" data-a="new:${o[0]}" aria-pressed="${n.k === o[0]}">${ic(o[2])}${o[1]}</button>`).join("")}</div>
+${n.k === "dup" || !T.length ? "" : `<span class="h first">Type of set</span><div class="tps">${T.map(t => `<button class="tpt ${n.tp === t.id ? "on" : ""}" data-a="tpl:${esc(t.id)}" aria-pressed="${n.tp === t.id}">${TY.tile(t, TY.scale(T.map(TY.knots)))}<b>${esc(t.name)}</b><small>${esc(t.note)}</small></button>`).join("")}</div>${(T.find(t => t.id === n.tp) || {}).knots ? key("tedit", ic("edit") + "Edit " + esc(T.find(t => t.id === n.tp).name), "big edt") : ""}`}<span class="h ${n.k === "dup" ? "first" : ""}">Start with</span><div class="seg">${[["blank", "Blank", "plus"], L.length && ["dup", "Copy a set", "copy"]].filter(Boolean).map(o => `<button class="opt ${n.k === o[0] ? "on" : ""}" data-a="new:${o[0]}" aria-pressed="${n.k === o[0]}">${ic(o[2])}${o[1]}</button>`).join("")}</div>
 ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => `<button class="chip ${n.from === s.id ? "on" : ""}" data-a="new:dup:${s.id}">${nm(s)}</button>`).join("")}</div>${N.length ? `<span class="h">Newest songs to swap in</span>${N.map(x => { const on = n.sw[x.ref], o = src.items.find(y => y.occ === R[x.ref]); return `<div class="rpw">${songRow(x, key("swap:" + x.ref, on ? ic("ok") + "In" : "Swap in", on ? "on" : "", `aria-pressed="${!!on}"`))}<button class="rpl" data-a="sheet:rep:${x.ref}"><span>Replaces <b>${esc(o.title)}</b></span><em>Change</em></button></div>`; }).join("")}` : ""}<p class="cap gap">${pl(src.items.length, "song")} and the approved mixes come along.${Object.keys(n.sw).length ? " Swapped songs may get new mixes to approve." : ""}</p>`
         : `<span class="h">Target length</span><div class="tps">${[30, 45, 60, 90, 120].map(m => `<button class="opt ${!n.cu && n.goal === m ? "on" : ""}" data-a="goal:${m}" aria-pressed="${!n.cu && n.goal === m}">${m} min</button>`).join("")}<button class="opt ${n.cu ? "on" : ""}" data-a="cust" aria-pressed="${!!n.cu}">Custom</button></div>${n.cu ? `<div class="cst">${key("cust:-5", ic("minus"), "sq", 'aria-label="5 minutes shorter"')}<b role="status">${n.goal < 60 ? n.goal + " min" : Math.floor(n.goal / 60) + " hr" + (n.goal % 60 ? " " + n.goal % 60 + " min" : "")}</b>${key("cust:5", ic("plus"), "sq", 'aria-label="5 minutes longer"')}</div>` : ""}`}</div><div class="foot">${key("create", "Create set", "pri")}</div>`; },
 
+    type() {                                 // the line of a type of set: drag it, add and remove points, save it as your own
+      const E = S.ed, n = E.un.length, rg = (k, t) => `<div><span>${t}</span><div class="row">${key(`trange:${k}:-1`, ic("minus"), "sq", `aria-label="${t} one less"`)}<b data-r="${k}"></b>${key(`trange:${k}:1`, ic("plus"), "sq", `aria-label="${t} one more"`)}</div></div>`;
+      return top(esc(E.title), "", key("tundo", ic("undo"), "sq", `aria-label="Undo" ${n ? "" : "disabled"}`) + key("tsave", "Save", n ? "pri" : "", n ? "" : "disabled")) + `<div class="body tye"><div class="cw"><svg id="tych" role="img" aria-label="BPM over the set. Drag the line to change it."></svg></div><div class="pt" id="typt"></div>
+<div class="pts">${key("tadd", ic("plus") + "Add point")}${key("trm", ic("minus") + "Remove point")}</div><div class="rng">${rg("lo", "Slowest BPM")}${rg("hi", "Fastest BPM")}</div>${E.own ? key("sheet:tdel", "Delete this type", "big") : ""}</div>`; },
+
     settings() {
       const p = TC.pending(), at = Math.max(D.synced, (D.shared || {}).at || 0);
-      return top("Settings", "") + `<div class="body">${MU.kinds().length ? `<h3 class="h first">Where your music is</h3>${MU.kinds().map(k => `<button class="li" data-a="sheet:src:${k}">${ic(cloud(k) ? "cloud" : k)}<div><h3>${MU.NAMES[k]}</h3><p>${srcSay(k)}</p></div>${ic("next")}</button>`).join("")}<p class="cap gap">Tower Control only reads these folders. It never moves or changes your music.</p>` : ""}<h3 class="h ${MU.kinds().length ? "" : "first"}">Set cards on the home screen</h3><div class="seg">${[[1, "Expanded", "Name and song count"], [2, "Compact", "Names only, two rows"]].map(o => `<button class="opt ${S.cs === o[0] ? "on" : ""}" data-a="cs:${o[0]}" aria-pressed="${S.cs === o[0]}">${o[1]}<small class="cap">${o[2]}</small></button>`).join("")}</div>
+      return top("Settings", "") + `<div class="body">${MU.kinds().length ? `<h3 class="h first">Where your music is</h3>${MU.kinds().map(k => `<button class="li" data-a="sheet:src:${k}">${ic(cloud(k) ? "cloud" : k)}<div><h3>${MU.NAMES[k]}</h3><p>${srcAlso(k)}</p></div>${ic("next")}</button>`).join("")}<p class="cap gap">Tower Control only reads these folders. It never moves or changes your music.</p>` : ""}<h3 class="h ${MU.kinds().length ? "" : "first"}">Set cards on the home screen</h3><div class="seg">${[[1, "Expanded", "Name and song count"], [2, "Compact", "Names only, two rows"]].map(o => `<button class="opt ${S.cs === o[0] ? "on" : ""}" data-a="cs:${o[0]}" aria-pressed="${S.cs === o[0]}">${o[1]}<small class="cap">${o[2]}</small></button>`).join("")}</div>
 <h3 class="h">Text size</h3><div class="seg">${[1, 1.125, 1.25].map((x, i) => `<button class="opt ${S.txt === x ? "on" : ""}" data-a="txt:${x}" aria-pressed="${S.txt === x}">${["Normal", "Large", "Largest"][i]}</button>`).join("")}</div>
 <h3 class="h">Your PC</h3><div class="li"><span class="st ${TC.away() ? "" : "ok"}">${ic(TC.away() ? "bad" : "ok")}</span><div><h3>${at ? "Last heard from " + when(at) : "Not heard from yet"}</h3><p>${p ? pl(p, "change") + " waiting for your PC" : "Nothing waiting"}</p></div></div></div>`; },
   };
@@ -173,6 +174,9 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   /* where your music is (music.js) */
   const cloud = k => k === "dropbox" || k === "drive";
   const srcSay = k => { const m = MU.S[k], f = esc(m.folder); return m.status === "reading" ? `Reading, ${pl(m.n, "song")} so far` : m.status === "on" ? m.n ? `${pl(m.n, "song")}${f ? " in " + f : ""}` : cloud(k) ? "Connected. Choose your folders." : "No songs in that folder" : m.status === "ask" ? cloud(k) ? m.n ? `${pl(m.n, "song")}. Sign in again to play them` : "Sign in again" : `Tap to open ${f} again` : m.status === "gone" ? k === "usb" ? "Not plugged in" : "The folder isn't there" : cloud(k) ? "Not connected" : k === "usb" ? "Plug it in, then choose a folder" : "Choose a folder"; };
+  // the same folder connected twice, as Dropbox and on this device: say so, and list each song once
+  const only = k => { const o = MU.own(k); return o.twin ? o : null; };
+  const srcAlso = k => { const o = only(k), t = o && MU.NAMES[o.twin]; return !o ? srcSay(k) : o.files.length ? `${pl(o.files.length, "more song")}. The rest are also under ${t}` : `Same songs as ${t}`; };
   const srcAsk = k => { const m = MU.S[k]; return cloud(k) ? m.status === "on" ? `<p class="cap gap">Choose the folders with your music.</p>${key(`dbdir:${k}:`, "Choose folders", "pri big")}` : `<p class="cap gap">You sign in with ${k === "drive" ? "Google" : "Dropbox"} itself. Tower Control can only read.${k === "drive" ? " Google signs you out after an hour, so it may open its window again when you play a song." : ""}</p>${key("dbin:" + k, m.status === "ask" ? "Sign in again" : "Connect " + MU.NAMES[k], "pri big")}`
     : `<p class="cap gap">${m.status === "ask" ? "Your phone asks before it opens the folder again." : m.status === "gone" ? k === "usb" ? "Plug the drive in, then open it again." : "It may have been moved or renamed." : k === "usb" ? "Plug the drive into your phone, then choose the folder your music is in." : "Choose the folder your music is in."}</p>${m.status === "ask" || m.status === "gone" ? key("srcopen:" + k, "Open " + esc(m.folder), "pri big") : ""}${key("srcpick:" + k, m.status === "off" ? "Choose a folder" : "Choose another folder", m.status === "off" ? "pri big" : "big")}`; };
   const strip = (s, big, M, now) => { const tl = s.items.reduce((t, x) => t + (x.duration_s || 1), 0); return `<div class="strip ${big ? "big" : ""}" ${big ? "" : 'aria-hidden="true"'}>${s.items.map((x, i) => { const j = s.joins[i], ok = j && !TC.isOpen(j), t = big ? "button" : "div"; return `<${t} style="flex:${(x.duration_s || 1) / tl}" ${big ? `data-a="jump:${s.id}:${i}" aria-label="Play from ${esc(x.title)}"` : ""} class="${big && (i === now || i === now + 1) && now >= 0 ? "now" : ""}">${wave(x.track)}${j ? `<em class="${ok ? "ok" : ""}">${ok ? "✓" : "!"}</em>` : ""}</${t}>`; }).join("")}</div>`; };
@@ -195,6 +199,10 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
 
   /* ---------- sheets ---------- */
   const H = {
+    tname() { const E = S.ed; return `<h2>Save as a new type</h2>${E.own ? "" : `<p class="cap">${esc(E.title)} itself stays as it is.</p>`}<input type="text" data-i="tname" data-focus maxlength="18" enterkeyhint="done" autocomplete="off" value="${esc(E.name)}" placeholder="Name your type" aria-label="Name of your type"><p class="cap terr" role="alert">${esc(E.err)}</p>${key("tnew", "Save", "big pri")}`; },
+    tsave: () => `<h2>Save your changes?</h2><p class="cap">Sets you already made keep their line.</p>${key("tover", "Save over " + esc(S.ed.title), "big pri")}${key("tname", "Save as a new type", "big")}`,
+    tleave: () => `<h2>Leave without saving?</h2>${key("tsave", "Save", "big pri")}${key("tdrop", "Leave without saving", "big")}`,
+    tdel: () => `<h2>Delete ${esc(S.ed.title)}?</h2><p class="cap">Sets you already made with it keep their line.</p>${key("tdelete", "Delete", "big pri")}${key("close", "Keep it", "big")}`,
     src(k) { const m = MU.S[k]; return `<h2>${MU.NAMES[k]}</h2>${m.error ? note(esc(m.error)) : ""}${m.status === "off" ? "" : `<p class="cap">${srcSay(k)}</p>`}${m.status === "on" || m.status === "reading" ? (cloud(k) ? key(`dbdir:${k}:`, "Choose folders", "big") : key("srcpick:" + k, "Choose another folder", "big")) + (m.once ? '<p class="cap gap">This browser asks for the folder each time you come back.</p>' : "") : srcAsk(k)}${m.status === "off" ? "" : key("srcoff:" + k, "Disconnect", "big")}`; },
     dbdir() { const d = S.dir; return `<div class="row">${d.path ? key(`dbdir:${d.k}:${d.up}`, ic("back"), "sq", 'aria-label="Back"') : ""}<h2 class="sp">${esc(d.path ? d.name : MU.NAMES[d.k])}</h2>${key("dbok", "Done", "pri")}</div><p class="cap">Tick the folders to read, with everything inside them.</p>${d.err ? note(esc(d.err)) : ""}<div class="list">${d.list ? d.list.map((f, i) => { const on = d.sel.some(x => x.path === f.path); return `<div class="li"><button class="tk" data-a="dbtick:${i}" aria-pressed="${on}" aria-label="Read ${esc(f.name)}"><span class="tick ${on ? "on" : ""}">${on ? ic("ok") : ""}</span></button><button class="fd" data-a="dbin2:${i}"><h3>${esc(f.name)}</h3>${ic("next")}</button></div>`; }).join("") || '<p class="none">No folders in here.</p>' : `<p class="wait"><span class="spin"></span>Looking in ${MU.NAMES[d.k]}</p>`}</div>`; },
     pls: id => `<h2>Which playlist?</h2><p class="cap">From Syndicate on your PC</p><div class="list">${D.playlists.map(p => `<button class="li" data-a="sheet:plist:${id}:${p.id}"><div><h3>${esc(p.name)}</h3><p>${pl((p.tracks || []).length, "song")}</p></div>${ic("next")}</button>`).join("")}</div>`,
@@ -246,6 +254,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   function swap(v) { S.view = v; S.sheet = null; history.replaceState({ d: S.stack.length }, "", url(v)); }
   addEventListener("popstate", () => {
     if (S.sheet) { S.sheet = null; if (PL.one) stop(); history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }
+    if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }
     if (S.view.n === "plot" || S.view.n === "addnew") TC.stopPlan();
     stop(); if (!S.keep) S.toast = null; S.keep = 0; S.view = S.stack.pop() || { n: "home" }; draw();
   });
@@ -290,8 +299,15 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     lock(k) { S.plan.lock[k] = !S.plan.lock[k]; }, rm(k) { S.plan.rm[k] = !S.plan.rm[k]; }, takeall() { marks().forEach(k => { S.plan.rm[k] = 1; }); },
     useplan() { const p = S.plan, o = p.items.filter(x => p.rm[x.key]).length; TC.usePlan(p.s, p.songs, p.items.filter(x => !p.rm[x.key]).map(x => x.key)); setStage(p.s, "arrange"); S.stack.pop(); S.keep = 1; history.go(-2); say(`New songs are in.${o ? ` ${pl(o, "song")} moved to Standby.` : ""}`, p.s); },
     new(k, from) { const o = S.view.n === "new" && S.nw ? S.nw : { name: "", goal: 60, tp: ls.get("tc-type", null) || (D.shared || {}).default_template || null, sw: {}, rp: {} }; if (S.view.n !== "new" && ls.get("tc-goal", 0)) { o.goal = ls.get("tc-goal", 60); o.cu = ![30, 45, 60, 90, 120].includes(o.goal); }
-      if (k === "dup") { o.from = from || o.from || TC.list().find(s => s.items.length).id; o.sw = {}; o.rp = {}; o.name = TC.show(o.from).name.replace(/^\d{4}-\d\d-\d\d\s*/, "").replace(/ v\d+$/, ""); } else if (o.k === "dup") o.name = ""; o.k = k; S.nw = o; if (S.view.n !== "new") nav({ n: "new" }); foc = 1; },
+      if (k === "dup") { o.from = from || o.from || TC.list().find(s => s.items.length).id; o.sw = {}; o.rp = {}; o.name = TC.show(o.from).name.replace(/^\d{4}-\d\d-\d\d\s*/, "").replace(/ v\d+$/, ""); } else if (o.k === "dup") o.name = ""; o.k = k; if (!TC.types().some(t => t.id === o.tp)) o.tp = (D.shared || {}).default_template || null; S.nw = o; if (S.view.n !== "new") nav({ n: "new" }); foc = 1; },
     goal(m) { S.nw.goal = +m; S.nw.cu = 0; }, cust(d) { const n = S.nw; n.cu = 1; n.goal = Math.max(5, Math.min(480, n.goal + (+d || 0))); }, tpl(t) { S.nw.tp = t; },
+    tedit() { S.ed = TY.start(TC.types().find(t => t.id === S.nw.tp), S.nw.goal); nav({ n: "type" }); },
+    tadd() { TY.add(S.ed); }, trm() { TY.remove(S.ed); }, tundo() { TY.undo(S.ed); }, trange(k, d) { TY.range(S.ed, k, +d); },
+    tsave() { if (S.ed.own) S.sheet = ["tsave"]; else A.tname(); }, tname() { S.ed.err = ""; S.sheet = ["tname"]; foc = 1; },
+    tdone(t) { S.sheet = null; S.ed.un = []; S.keep = 1; history.back(); say(t); }, tdrop() { S.sheet = null; S.ed.un = []; history.back(); },
+    tover() { const E = S.ed; TC.saveType(E.id, E.title, E.p); A.tdone(E.title + " saved"); },
+    tnew() { const E = S.ed, n = E.name.trim().replace(/\s+/g, " "); E.err = !n ? "Give it a name first." : TC.types().concat({ name: "Build" }).some(t => t.name.toLowerCase() === n.toLowerCase()) ? "You already have a type with that name." : ""; if (E.err) return; S.nw.tp = TC.saveType(null, n, E.p); A.tdone(n + " saved"); },
+    tdelete() { const E = S.ed; TC.dropType(E.id); S.nw.tp = (D.shared || {}).default_template || null; A.tdone(E.title + " deleted"); },
     swap(...r) { const k = r.join(":"), n = S.nw; if (n.sw[k]) delete n.sw[k]; else { n.rp = Object.assign(reps(), n.rp); n.sw[k] = 1; } },
     rep(...r) { const occ = r.pop(), ref = r.join(":"); S.nw.rp[ref] = occ; S.sheet = null; },
     nameok() { const e = document.activeElement; if (e) e.blur(); },
@@ -313,19 +329,26 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   const html = () => { const v = S.view; let sh = ""; if (S.sheet) { const h = H[S.sheet[0]](...S.sheet.slice(1)); if (h) sh = `<div class="scrim"><button class="x" data-a="close" aria-label="Close"></button><div class="sheet" role="dialog" aria-modal="true">${h}</div></div>`; else S.sheet = null; }
     return `<div class="ph" style="--t:${S.txt}">${V[v.n](v)}${sh}${S.toast ? `<div class="toast" role="status"><span>${esc(S.toast.t)}</span>${S.toast.u ? `<button data-a="undo:${S.toast.u}">Undo</button>` : ""}</div>` : ""}</div>`; };
   function draw() {
-    if (dr) return;
+    if (dr || (S.ed && S.ed.hold)) return;
     const k = S.view.n + (S.view.s || "") + (S.view.st || ""), keep = k === last, y = keep && (app.querySelector(".body") || {}).scrollTop, sy = (app.querySelector(".sheet") || {}).scrollTop, hx = [...app.querySelectorAll(".body .hs")].map(e => e.scrollLeft);
     const f = document.activeElement, fi = f && f.dataset && (f.dataset.i ? `[data-i="${f.dataset.i}"]` : f.dataset.a ? `[data-a="${CSS.escape(f.dataset.a)}"]` : ""), at = f && f.dataset && f.dataset.i ? f.selectionStart : null;
     app.innerHTML = html();
     if (keep) { const b = app.querySelector(".body"); if (b) b.scrollTop = y; app.querySelectorAll(".body .hs").forEach((e, i) => { e.scrollLeft = hx[i] || 0; }); }
     if (sy) { const e = app.querySelector(".sheet"); if (e) e.scrollTop = sy; }
-    last = k;
+    last = k; if (S.view.n === "type") line();
     if (foc) { foc = 0; const e = app.querySelector("[data-focus]"); if (e && matchMedia("(hover:hover)").matches) e.focus({ preventScroll: true }); }
     else if (fi) { const e = app.querySelector(fi); if (e) { e.focus({ preventScroll: true }); if (at != null) e.setSelectionRange(at, at); } }
   }
+  function line() {                          // the editor's graph and the numbers under it
+    TY.chart(S.ed, document.getElementById("tych"), TC.types().map(TY.knots), (q, o) => {
+      document.getElementById("typt").innerHTML = q ? `<p><b>${q.bpm} BPM</b><span class="cap">at ${q.at}</span></p>` : '<p class="cap">Drag a point to move it. Tap the line to add one there.</p>';
+      app.querySelector('[data-a="trm"]').disabled = !o.rm; app.querySelector('[data-a="tadd"]').disabled = !o.add; for (const k of ["lo", "hi"]) app.querySelector(`[data-r="${k}"]`).textContent = o[k]; });
+  }
+  TY.grab(app, { ed: () => S.view.n === "type" && !S.sheet && S.ed, live: line, done: draw });
+  addEventListener("resize", () => { if (S.view.n === "type") line(); });
   app.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (!b || b.disabled) return; const [f, ...a] = b.dataset.a.split(":"); A[f](...a); draw(); });
-  app.addEventListener("input", e => { const i = e.target.dataset.i; if (i === "q" || i === "lq" || i === "fq") { S[i] = e.target.value; draw(); } if (i === "name") { S.nw.name = e.target.value; app.querySelector("[data-nm]").textContent = e.target.value.trim() || "Set"; app.querySelector('[data-a="nameok"]').hidden = !e.target.value.trim(); } });
-  app.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.i === "name") { e.preventDefault(); A.nameok(); } });      // the keyboard closes, the rest of the form is in view
+  app.addEventListener("input", e => { const i = e.target.dataset.i; if (i === "q" || i === "lq" || i === "fq") { S[i] = e.target.value; draw(); } if (i === "tname") S.ed.name = e.target.value; if (i === "name") { S.nw.name = e.target.value; app.querySelector("[data-nm]").textContent = e.target.value.trim() || "Set"; app.querySelector('[data-a="nameok"]').hidden = !e.target.value.trim(); } });
+  app.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.i === "name") { e.preventDefault(); A.nameok(); } if (e.key === "Enter" && e.target.dataset.i === "tname") { e.preventDefault(); A.tnew(); draw(); } });      // the keyboard closes, the rest of the form is in view
 
   /* drag a song by its handle: it lifts and follows the finger, the others slide aside, the mix points change live, and it
      snaps into the open slot (Bill, 22 Dec 2026) */

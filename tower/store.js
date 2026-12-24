@@ -111,8 +111,10 @@
     } catch (e) { libAt = was; }
   }
   // the song on your PC that this file is; the size decides between two files with one name
+  // a name that is there more than once, and no size to tell by: every song it could be
+  const songsOfFile = f => { const L = D.file.get(TCMusic.fold(f.name)) || []; return f.size ? L.filter(x => x.size === f.size).slice(0, 1).concat(L).slice(0, 1) : L; };
   const songOfFile = f => { const L = D.file.get(TCMusic.fold(f.name)) || []; return L.length > 1 && f.size ? L.find(x => x.size === f.size) || L[0] : L[0] || null; };
-  const fileOf = x => { const y = D.ref.get(x.ref) || (x.track && D.ref.get("t:" + x.track)); return y ? TCMusic.find(y.file) : null; };
+  const fileOf = x => { const y = D.ref.get(x.ref) || (x.track && D.ref.get("t:" + x.track)); return y ? TCMusic.find(y.file, false, y.size) : null; };
   async function loadMixes() {               // what is approved: only a 5 is an approval
     const [fives, rated] = await Promise.all([
       all(() => sb.from("tc_options").select("id,pair_code,a,b,score,rating,preview_path,data").eq("rating", 5).order("id")),
@@ -145,7 +147,7 @@
       if (!okd) { drop(e); onRefused(r.error || "Your PC couldn't make that change. Nothing was changed."); continue; }
       e.done = 1; saveOut();                 // applied: shown on top until the published set includes it
     }
-    for (const e of mine().filter(x => x.done)) { const v = D.sets.get(e.set); if (v && (v.seen || 0) >= e.id) drop(e); }
+    for (const e of mine().filter(x => x.done)) { const v = e.set === "_shared" ? D.shared : D.sets.get(e.set); if (v && (v.seen || 0) >= e.id) drop(e); }
   }
   let polling = 0;
   async function poll(full) {
@@ -235,13 +237,23 @@
   const list = () => [...new Set([...D.sets.keys(), ...mine().filter(e => e.kind === "create").map(e => e.set)])].map(show).filter(Boolean)
     .sort((a, b) => (b.updated_at || b.saved_at || 0) - (a.updated_at || a.saved_at || 0));
 
+  /* ---------- the types of set: the PC's list with this phone's own changes on top ---------- */
+  function types() {
+    const L = ((D.shared || {}).templates || []).slice();
+    for (const e of mine().filter(x => x.set === "_shared" && x.kind === "edit" && !(x.id && x.id <= ((D.shared || {}).seen || 0)))) for (const o of e.payload.ops) {
+      const i = L.findIndex(t => t.id === o.id), t = { id: o.id, name: o.name, note: "Your own", own: true, knots: o.points, points: o.points };
+      if (o.op === "delete_type") { if (i >= 0) L.splice(i, 1); } else if (i >= 0) L[i] = t; else L.push(t);
+    }
+    return L;
+  }
+
   /* ---------- what the pages ask for ---------- */
   const HIST = {};                           // set id -> what it looked like before each change made on this screen, for Undo
   const pic = d => { const { items, standby, joins, duration_s, duration_confirmed, dirty } = d; return clone({ items, standby, joins, duration_s, duration_confirmed, dirty }); };
   function edit(id, kind, payload) { const d = show(id); if (!d) return; (HIST[id] ||= []).push(pic(d)); return add(id, kind, payload); }
   const reorder = ops => ({ ops: ops.concat({ op: "auto_select", keep_user: true }) });
   const T = {
-    D, ls, sb, boot, load, poll, show, list, approved, isOpen, songOf, songOfFile, fileOf, order, rejoin, autoSelect,
+    D, ls, sb, boot, load, poll, show, list, approved, isOpen, songOf, songOfFile, songsOfFile, fileOf, order, rejoin, autoSelect,
     on(change, refused) { onChange = change; onRefused = refused; },
     pending: () => mine().length,
     away: () => !D.synced || Date.now() / 1000 - Math.max(D.synced, (D.shared || {}).at || 0) > 900,
@@ -249,7 +261,9 @@
     usePlan: (id, songs, ord) => edit(id, "use_plan", { songs, order: ord }),
     canUndo: d => !!((HIST[d.id] || []).length || d.can_undo),
     undo(id) { const snap = (HIST[id] || []).pop(); return add(id, "undo", {}, snap); },
-    save: id => add(id, "save", {}),
+    save: id => add(id, "save", {}), types,
+    saveType(id, name, points) { id ||= "own_" + hex(8); add("_shared", "edit", { ops: [{ op: "save_type", id, name, points: points.map(p => [+p[0].toFixed(4), +p[1].toFixed(2)]) }] }); return id; },
+    dropType: id => add("_shared", "edit", { ops: [{ op: "delete_type", id }] }),
     create(p) { const id = "set_" + hex(12); add(id, "create", p); return id; },
     key: () => "p" + hex(8),
     plan(id, p, done) { const e = add(id, "plan", p); D.plan = { cid: e.cid, done(r, err) { D.plan = null; done(r, err); } }; },

@@ -25,7 +25,7 @@
       sets: F.sets ? [set("set_aaaaaaaaaaaa", "2026-12-20 Rooftop", [1, 2, 3, 4, 5, 6, 7, 8], [14], 40, 1, "journey"), set("set_bbbbbbbbbbbb", "2026-12-18 Warehouse", [5, 13, 7, 15, 9, 10], [], 30, 3, "peak"), set("set_cccccccccccc", "2026-12-12 Warm Up", [11, 12, 1, 2, 3], [16], 25, 9, "opener"), set("set_dddddddddddd", "2026-12-08 Late Room", [6, 8, 9, 10], [], 0, 15, "closing")] : [],
       shared: { v: 1, at: now(), default_template: "peak", arrivals: [[17, 0], [18, 1], [19, 3]].map(([t, d]) => { const s = songs[t - 1]; return { ref: "f:" + t + "x", track: t, title: s.title, artist: s.artist, duration_s: s.duration, bpm: s.bpm, cam: s.cam, analysed: true, found: day(d) }; }),
         templates: [["opener", "Opener", "Starts low, ends ready", [[0, 118], [.5, 121], [1, 125]]], ["peak", "Peak time", "High and steady", [[0, 125], [.4, 128], [.8, 130], [1, 129]]], ["journey", "Journey", "Up, down and up again", [[0, 120], [.3, 126], [.5, 123], [.85, 129], [1, 125]]],
-          ["festival", "Festival", "Short and fast", [[0, 126], [.3, 130], [.6, 128], [1, 132]]], ["closing", "Closing", "Brings the room down", [[0, 128], [.5, 125], [1, 118]]], ["steady", "Steady groove", "One tempo throughout", [[0, 124], [1, 124]]]].map(([id, name, note, points]) => ({ id, name, note, points })) },
+          ["festival", "Festival", "Short and fast", [[0, 126], [.3, 130], [.6, 128], [1, 132]]], ["closing", "Closing", "Brings the room down", [[0, 128], [.5, 125], [1, 118]]], ["steady", "Steady groove", "One tempo throughout", [[0, 124], [1, 124]]]].map(([id, name, note, points]) => ({ id, name, note, points, knots: points })) },
       charts: [["top-100", "Top 100", 3], ["tech-house", "Tech House", 2], ["melodic-house", "Melodic House & Techno", 4]] };
     db.sets.forEach(r => pub(db, r.value));
     return db;
@@ -51,6 +51,7 @@
     if (F.pcOff || F.down) return;
     DB.shared.at = now();
     for (const e of DB.edits.filter(x => !x.synced_at && Date.now() - x.t > F.delay)) {
+      if (e.set_id === "_shared") { if (!F.refuse) for (const o of e.payload.ops) { const L = DB.shared.templates, i = L.findIndex(t => t.id === o.id), t = { id: o.id, name: o.name, note: "Your own", own: true, points: o.points, knots: o.points }; if (o.op === "delete_type") { if (i >= 0) L.splice(i, 1); } else if (i >= 0) L[i] = t; else L.push(t); } DB.shared.seen = e.id; e.synced_at = new Date().toISOString(); e.result = F.refuse ? { outcome: "refused", error: F.refuse } : { outcome: "applied", error: null }; F.refuse = ""; continue; }
       const row = DB.sets.find(r => r.id === e.set_id), fin = (outcome, more) => { e.synced_at = new Date().toISOString(); e.result = Object.assign({ outcome, error: null }, more); };
       if (F.refuse) { fin("refused", { error: F.refuse }); F.refuse = ""; continue; }
       if (e.kind === "plan") { fin("applied", { plan: plan(row.value, e.payload) }); continue; }
