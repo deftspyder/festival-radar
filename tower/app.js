@@ -65,8 +65,8 @@
   const askKey = () => fresh().map(x => x.ref).sort().join(",");
   /* the mix chosen for each join, as something to play; null when there is none or its preview isn't up */
   function mixesOf(s) { const by = {}; D.five.forEach(l => l.forEach(o => { by[o.id] = o; })); return s.joins.map(j => { const o = !TC.isOpen(j) && by[j.mix_id]; return o && o.preview_path ? o : null; }); }
-  const styleOf = o => { const pv = (o.data || {}).pv || {}, d = (((o.data || {}).live || {}).def || {}).recipe || {}; return STYLE[pv.mix] || STYLE[d.style] || STYLE[pv.style] || ""; };
-  const joinName = (s, j) => { if (!TC.isOpen(j)) { const o = [...D.five.values()].flat().find(x => x.id === j.mix_id); return STYLE[j.style] || (o && styleOf(o)) || "Approved mix"; }
+  const styleOf = o => { const pv = (o.data || {}).pv || {}, d = (((o.data || {}).live || {}).def || {}).recipe || {}; return (d.own || {}).name || STYLE[pv.mix] || STYLE[d.style] || STYLE[pv.style] || ""; };
+  const joinName = (s, j) => { if (!TC.isOpen(j)) { const o = [...D.five.values()].flat().find(x => x.id === j.mix_id); return STYLE[j.style] || (o && styleOf(o)) || j.style || "Approved mix"; }
     return j.status === "missing" ? (joinMixes(s, j).length ? "Approved mix ready to use" : "No mix approved yet") : j.status === "ambiguous_recording" ? "Choose the song on your PC" : "Pick another mix"; };
   const ends = (s, j) => [s.items.find(x => x.occ === j.from), s.items.find(x => x.occ === j.to)];
   const joinMixes = (s, j) => TC.approved(...ends(s, j));

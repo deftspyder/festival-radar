@@ -1,12 +1,16 @@
 // Change a mix definition in the page: another mix type, effects or length, heard at once with no trip to the PC.
 //   TcMixdef.remix(definition, { mix: "climb", fx: ["echo"], overlap: 8 })  ->  a new definition
 //   { fx: ["reverb"], reverb_level: 60 } = the reverb at 60% of its usual level (10 to 200), for this mix only
+//   { own: a drawn mix } = one of the person's own, from the mix editor (mixdef.py, own_problem, says what it holds)
+//   TcMixdef.lines(definition)  ->  that mix as { lines, hp, bands, cut }, to start drawing from
+//   TcMixdef.place(definition, A's part, B's part, id)  ->  TCM's plain blend of the same two songs at another out and in
 // The starting definition always comes from the PC (tower/mixdef.py), which knows the songs. The rules here are the
 // ones in mixdef.py; web/test_mixdef.py compares every mix type, effect and length, so the two can't drift apart.
 (function (root) {
   const STYLES = { glide: ["smooth", "center", null], cruise: ["overlap", "center", "lp_lp"], climb: ["overlap", "end", "lp_hp"], formation: ["overlap", "band3", null],
     descent: ["fifo", "center", "hp_hp"], handoff: ["center", null, null], merge: ["ficut", "end", "hp_half"], direct: ["hard", null, null], layer: ["overlap", "end", null] };
   const EXIT_FX = ["echo", "reverb", "brake", "loop_roll"], DURING_FX = ["flanger", "filter_sweep"], EXIT_FLOOR = 0.55, EXIT_HZ = 1000, LP_OPEN = 18000, HP_OPEN = 30;
+  const LP_SHUT = 250, HP_SHUT = 2000;                                         // a drawn filter at 1
   const levelOf = (r) => {                                                    // null = the usual level
     if (r.reverb_level == null || !(r.fx || []).includes("reverb")) return null;
     const l = Math.min(200, Math.max(10, Math.round(r.reverb_level)));
@@ -27,34 +31,111 @@
     while (k + 1 < n && cum(k + 1, t) <= s) k++;
     return k + (s - cum(k, t)) / (((n - k) * t.a_beat_s + k * t.b_beat_s) / n);
   }
+  // ---- a drawn mix, as in mixdef.py: own_swap, own_heard, _own_lanes
+  const lineAt = (P, t) => {
+    let v = P[0][1];
+    for (let i = 1; i < P.length; i++) { const [t0, v0] = P[i - 1], [t1, v1] = P[i]; if (t >= t1) v = v1; else if (t >= t0) return v0 + (v1 - v0) * (t - t0) / (t1 - t0); }
+    return v;
+  };
+  function ownSwap(own, n) {
+    const k = own.lines.Ab && own.lines.Bb ? "b" : "v", a = own.lines["A" + k], b = own.lines["B" + k];
+    for (let m = 1; m < n; m++) if (lineAt(b, (m + .5) / n) >= lineAt(a, (m + .5) / n) - 1e-9) return m;
+    return n - 1;
+  }
+  const ownHeard = (own, n) => { const v = own.lines.Bv, i = v.findIndex((p) => p[1] > 0); return r4(n * v[Math.max(0, i - 1)][0]); };
+  function ownLanes({ own, both_bass, exit, n, t, lane }) {                     // draws the lanes; returns the beat where A leaves
+    const L = {};
+    for (const k in own.lines) L[k] = own.lines[k] && own.lines[k].map(([x, v]) => [x * n, v]);
+    let av = L.Av;
+    const last = av.reduce((k, p, i) => p[1] > 0 ? i : k, 0), out = last === av.length - 1 ? n : Math.max(1, even(av[last + 1][0]));
+    if (exit) {                                                                // the last way down of A ends at the floor instead of at nothing
+      const i = Math.min(last + 1, av.length - 1); let j = i;
+      while (j && av[j - 1][1] >= av[j][1]) j--;
+      const top = av[j][1], end = av[i][1], low = Math.max(end, Math.min(EXIT_FLOOR, top));
+      av = av.slice(0, j).concat(av.slice(j, i + 1).map(([m, v]) => [m, top > end ? low + (v - end) * (top - low) / (top - end) : v]));
+    }
+    if (av[av.length - 1][1] > 0) av = av.concat([[Math.max(out, av[av.length - 1][0]), 0]]);
+    lane("a", "volume", av); lane("b", "volume", L.Bv);
+    if (own.bands) {
+      const third = (k) => beatAt(t, k * t.overlap_s / 3);
+      for (const [c, x0, x1] of [["eq_high", 0, third(1)], ["eq_mid", third(1), third(2)]]) { lane("a", c, [[x0, 1], [x1, exit ? EXIT_FLOOR : 0]]); lane("b", c, [[x0, 0], [x1, 1]]); }
+    }
+    if (both_bass || own.bands) for (const [d, k] of [["a", "Ab"], ["b", "Bb"]]) if (L[k]) lane(d, "eq_low", L[k]);
+    for (const [d, k] of [["a", "Af"], ["b", "Bf"]]) if (L[k]) {
+      const hp = own.hp[k[0]], open = hp ? HP_OPEN : LP_OPEN, shut = hp ? HP_SHUT : LP_SHUT;
+      const hz = L[k].map(([m, v]) => { const f = open * Math.pow(shut / open, v); return [m, !exit || d === "b" ? f : hp ? Math.min(f, EXIT_HZ) : Math.max(f, EXIT_HZ)]; });
+      lane(d, hp ? "filter_hp" : "filter_lp", hz, "exp");
+    }
+    return out;
+  }
+  const even = (x) => { const f = Math.floor(x), d = x - f; return d < .5 || (d === .5 && f % 2 === 0) ? f : f + 1; };   // as Python rounds
+  // the lines of a mix, without its effects. The bass swap is there also where these two parts have no bass to swap
+  function lines(def) {
+    if (def.recipe.own) return JSON.parse(JSON.stringify((({ lines, hp, bands, cut }) => ({ lines, hp, bands, cut }))(def.recipe.own)));
+    const plain = JSON.parse(JSON.stringify(def)); plain.recipe.both_bass = true;
+    if (!def.recipe.mix) plain.compiled_from = {};                               // the type that plays, also where its effects are what made it one
+    const md = remix(plain, { fx: [] }), n = md.tempo.overlap_beats, L = {}, hp = { A: true, B: false }, r2 = (v) => Math.round(v * 100) / 100;
+    const get = (d, c) => md.lanes.find((l) => l.deck === d && l.control === c);
+    const draw = (l, value) => {
+      let P = l.points.map((p) => [Math.min(1, p.at / n), value(p.v)]);
+      if (l.interp === "equal_power") { const [p, q] = P, up = q[1] > p[1]; P = [0, .25, .5, .75, 1].map((k) => [p[0] + (q[0] - p[0]) * k, r2(up ? p[1] + (q[1] - p[1]) * Math.sin(k * Math.PI / 2) : q[1] + (p[1] - q[1]) * Math.cos(k * Math.PI / 2))]); }
+      if (P[0][0] > 0) P.unshift([0, P[0][1]]);
+      if (P[P.length - 1][0] < 1) P.push([1, P[P.length - 1][1]]);
+      if (l.deck === "a" && P.length > 2 && P[P.length - 2][0] === 1) P.pop();       // A is always out at the end
+      return P;
+    };
+    for (const [D, d] of [["A", "a"], ["B", "b"]]) {
+      L[D + "v"] = draw(get(d, "volume"), (v) => v);
+      const e = get(d, "eq_low"), h = get(d, "filter_hp"), f = h || get(d, "filter_lp");
+      L[D + "b"] = e ? draw(e, (v) => v) : null;
+      if (f) hp[D] = !!h;
+      const [open, shut] = h ? [HP_OPEN, HP_SHUT] : [LP_OPEN, LP_SHUT];
+      L[D + "f"] = f ? draw(f, (v) => r2(Math.max(0, Math.min(1, Math.log(v / open) / Math.log(shut / open))))) : null;
+    }
+    return { lines: L, hp, bands: !!get("a", "eq_mid"), cut: md.recipe.style === "cut" };
+  }
+  // another out and in for two songs: A's part { i, bass, loop: [bar, bars, seconds] } and B's { i, bars, bass, t0 }, as the
+  // PC sends them with each song. What tower/mixdef.py compiles once the PC has the same way (tower/custom.py)
+  function place(base, A, B, id) {
+    const md = JSON.parse(JSON.stringify(base)), beats = (g, s) => r4((s - g.bar0_s) / (g.bar_len_s / 4)), [bar, len, at] = A.loop, end = at + len * md.a.grid.bar_len_s;
+    Object.assign(md, { id, compiled_from: { candidate: id, kind: "section", score: null } });
+    Object.assign(md.a, { section: A.i, loop: { bar, len_bars: len, len_beats: len * 4, start_s: r4(at), start_beat: beats(md.a.grid, at) },
+      claim_from_s: r4(at), claim_from_beat: beats(md.a.grid, at), consumed_to_s: r4(end), consumed_to_beat: beats(md.a.grid, end) });
+    const t0 = Math.max(0, B.t0);
+    Object.assign(md.b, { section: B.i, entry_s: r4(t0), entry_beat: beats(md.b.grid, t0) });
+    md.recipe = { style: "blend", mix: null, fx: [], swap: 0.5, overlap: Math.min(16, Math.max(8, B.bars)), mode: base.recipe.mode, shift: base.recipe.shift, both_bass: !!(A.bass && B.bass) };
+    return remix(md);
+  }
   function remix(base, change = {}) {
     const md = JSON.parse(JSON.stringify(base)), was = base.recipe;
     const known = [...EXIT_FX, ...DURING_FX];
     let fx = (change.fx || was.fx).filter((f) => known.includes(f)).sort();
-    let mix = "mix" in change ? change.mix : was.mix, swap = change.swap || (("mix" in change) ? 0.5 : was.swap);
+    const own = "own" in change ? change.own : "mix" in change ? null : was.own;
+    let mix = own ? null : "mix" in change ? change.mix : was.own ? null : was.mix, swap = change.swap || (("mix" in change) ? 0.5 : was.swap);
     if (mix && !STYLES[mix]) throw new Error("Unknown mix type: " + mix);
     if (mix === "layer" && fx.length) mix = null;                          // Vocal over is a mix type of its own, without effects
-    if (!mix && !fx.length && was.style !== "cut" && (md.compiled_from || {}).kind === "layer") mix = "layer";
-    const [vol, eq, flt] = mix ? STYLES[mix] : [null, null, null], style = mix ? (vol === "hard" ? "cut" : "blend") : (was.mix ? "blend" : was.style);
+    if (!own && !mix && !fx.length && was.style !== "cut" && (md.compiled_from || {}).kind === "layer") mix = "layer";
+    const [vol, eq, flt] = mix ? STYLES[mix] : [null, null, null], style = own ? (own.cut ? "cut" : "blend") : mix ? (vol === "hard" ? "cut" : "blend") : (was.mix ? "blend" : was.style);
+    if (own) swap = 0.5;
     if (vol === "hard") fx = [];
     const level = levelOf({ fx, reverb_level: "reverb_level" in change ? change.reverb_level : was.reverb_level });
     if (eq === "end" && swap === 0.5) swap = 0.9;
     const cut = style === "cut", bars = change.overlap || was.overlap, n = bars * 4, t = md.tempo;
     t.overlap_beats = n;
     t.overlap_s = r4(cum(n, t));
-    const h = cut ? n : Math.round(n * swap), last = (t.a_beat_s + (n - 1) * t.b_beat_s) / n, one = beatAt(t, last);
+    const h = cut ? n : own ? ownSwap(own, n) : Math.round(n * swap), last = (t.a_beat_s + (n - 1) * t.b_beat_s) / n, one = beatAt(t, last);
     const exit = fx.filter((f) => EXIT_FX.includes(f)), lanes = [], events = [], floor = exit.length ? EXIT_FLOOR : 0;
-    const out = vol === "center" ? h : n, outS = out === n ? t.overlap_s : timeAt(t, out), outBeat = out === n ? last : outS - timeAt(t, out - 1);
-    const back = (k) => beatAt(t, outS - k * outBeat), fade = (x0, x1) => [[x0, 1], [x1, floor], ...(floor ? [[x1, 0]] : [])];
     const lane = (deck, control, points, interp = "linear") => lanes.push({ deck, control, interp, points: points.map(([at, v]) => ({ at: r4(at), v: r4(v) })) });
+    const out = own ? ownLanes({ own, both_bass: was.both_bass, exit: exit.length > 0, n, t, lane }) : vol === "center" ? h : n, outS = out === n ? t.overlap_s : timeAt(t, out), outBeat = out === n ? last : outS - timeAt(t, out - 1);
+    const back = (k) => beatAt(t, outS - k * outBeat), fade = (x0, x1) => [[x0, 1], [x1, floor], ...(floor ? [[x1, 0]] : [])];
     const both = (a, b, interp) => { lane("a", "volume", a, interp); lane("b", "volume", b, interp); };
-    if (cut) both([[0, 1], [n, 1], [n, 0]], [[0, 0], [n, 0], [n, 1]]);
+    if (own) { /* drawn above */ } else if (cut) both([[0, 1], [n, 1], [n, 0]], [[0, 0], [n, 0], [n, 1]]);
     else if (vol === "smooth") both(fade(0, n), [[0, 0], [n, 1]], "equal_power");
     else if (vol === "fifo") both(fade(0, n), [[0, 0], [n, 1]]);
     else if (vol === "center") both([[0, 1], [h, 1], [h, 0]], [[0, 0], [h, 0], [h, 1]]);
     else if (vol) both([[0, 1], [n, 1], [n, 0]], [[0, 0], [vol === "ficut" ? h : Math.min(n, one), 1]]);
     else both([[0, 1], ...fade(h, n)], [[0, 0], [h, 1]]);
-    if (!cut) {
+    if (!cut && !own) {
       if (eq === "band3") {
         const t1 = beatAt(t, t.overlap_s / 3), t2 = beatAt(t, 2 * t.overlap_s / 3), t3 = beatAt(t, 2 * t.overlap_s / 3 + last);
         for (const [c, x0, x1] of [["eq_high", 0, t1], ["eq_mid", t1, t2], ["eq_low", t2, t3]]) { lane("a", c, [[x0, 1], [x1, c === "eq_low" ? 0 : floor]]); lane("b", c, [[x0, 0], [x1, 1]]); }
@@ -78,14 +159,16 @@
     b.start_beat = r4(b.entry_beat - (cut ? n / (t.b_mult || 1) : 0));
     b.end_beat = r4(b.start_beat + n / (t.b_mult || 1));
     b.audible_from = cut ? n : vol === "center" ? h : 0;
+    if (own) b.audible_from = ownHeard(own, n);
     md.a.out_at = n;
     md.swap_at = h;
-    Object.assign(md, { lanes, events, recipe: Object.assign({}, was, { style, mix: mix || null, fx, swap, overlap: bars }) });
+    Object.assign(md, { lanes, events, recipe: Object.assign({}, was, { style, mix: own ? own.id : mix || null, fx, swap, overlap: bars }) });
+    if (own) md.recipe.own = own; else delete md.recipe.own;
     if (level) md.recipe.reverb_level = level; else delete md.recipe.reverb_level;
     delete md.fingerprint;                                                // this copy is for playing; the PC gives a kept mix its identity
     delete md.requires;
     return md;
   }
-  const api = { STYLES, EXIT_FX, DURING_FX, levelOf, remix, timeAt, beatAt };
+  const api = { STYLES, EXIT_FX, DURING_FX, levelOf, remix, timeAt, beatAt, lines, place, lineAt };
   if (typeof module !== "undefined") module.exports = api; else root.TcMixdef = api;
 })(typeof window === "undefined" ? globalThis : window);
