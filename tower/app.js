@@ -370,8 +370,8 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   /* back from the mix editor: a join with no mix gets the one you just approved (nothing that already has a mix changes) */
   function returned() {
     let w; try { w = JSON.parse(sessionStorage.getItem("tc-away") || "null"); sessionStorage.removeItem("tc-away"); } catch (e) {}
-    const s = w && TC.show(w.set); if (!s) return;
-    const J = s.joins.filter(j => j.status === "missing" && (!w.join || j.key === w.join) && joinMixes(s, j).length); if (!J.length) return;
+    const s = w && TC.show(w.set); if (!s) return; if (S.view.n === "set" && S.view.s === s.id) S.at = `join:${s.id}:${w.join}`;
+    const J = s.joins.filter(j => j.status === "missing" && (!w.join || j.key === w.join) && joinMixes(s, j).length); if (!J.length) { const j = s.joins.find(x => x.key === w.join); if (w.rated === 4 && j && j.status === "missing") say("Smooth saved. This spot still needs a G6"); return; }
     TC.ops(s.id, [{ op: "auto_select", keep_user: true }]); const t = TC.show(s.id);
     say(isOk(t) ? "Approved. Every mix in this set is approved" : `Approved. ${good(t)} of ${t.joins.length} ready`, s.id);
   }
@@ -392,7 +392,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     S.view = { n: "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search);
     if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
     if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); }
-    returned(); draw(); loadArrivals(); TC.poll();
+    returned(); draw(); if (S.at) { const e = [...app.querySelectorAll("[data-a]")].find(x => x.dataset.a === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll();
     if (await MU.start()) { nav({ n: "settings" }); if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir("dropbox"); draw(); }
   }
   addEventListener("pageshow", e => { if (e.persisted) location.reload(); });      // back from another page: show what changed there

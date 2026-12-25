@@ -1527,11 +1527,11 @@ function oPrompt() {
   if (ui.pend) {
     const left = Math.max(1, Math.ceil((ui.pend.wait - (Date.now() - ui.pend.t0)) / 1000)), R = RATE[ui.pend.r - 1];
     // the highlighted rating says what you picked (tap it again to take it back); this line is just the countdown
-    const moves = (SET.auto || ui.aq) && (ui.pend.r === 5 || (ui.pend.r === 1 && ui.pend.why.has("fit")));
+    const moves = movesOn(ui.pend);
     const wt = $("oWhyT"); if (wt) wt.textContent = `Saving in ${left}s`;
     // the countdown ticks five times a second: only the words change, so the switch and Skip stay tappable
     const pt = el.querySelector(".pt"), words = moves ? `${ui.dp && LINK.set ? "Back to the set" : "Next pair"} in ${left}s` : `Saving in ${left}s`;
-    if (pt && $("oSkip") && $("oAuto")) { pt.textContent = words; $("oAuto").setAttribute("aria-checked", String(SET.auto)); return; }
+    if (pt && $("oSkip")) { pt.textContent = words; if ($("oAuto")) $("oAuto").setAttribute("aria-checked", String(SET.auto)); return; }
     el.innerHTML = `<span class="pt">${words}</span>${skipBtn()}`;
     bindPrompt();
     return;
@@ -1542,8 +1542,8 @@ function oPrompt() {
   bindPrompt();
 }
 const skipBtn = () => { const done = OP && qDone(OP), one = ui.dp && LINK.set;
-  return `<button type="button" class="o-auto" id="oAuto" role="switch" aria-checked="${SET.auto}" aria-label="Auto next: go to the next pair after G6">Auto next<i></i></button><button type="button" class="o-skip" id="oSkip" aria-label="${one ? "Back to the set" : done ? "Next pair" : "Skip this pair"}">${one ? "Back to set" : done ? "Next pair" : "Skip pair"} ${ICON.next || "›"}</button>`; };
-const bindPrompt = () => { $("oSkip").onclick = oSkip; $("oAuto").onclick = () => { SET.auto = !SET.auto; lsSet("tcr-auto", SET.auto ? "1" : "0"); oPrompt(); }; };
+  return `${one ? "" : `<button type="button" class="o-auto" id="oAuto" role="switch" aria-checked="${SET.auto}" aria-label="Auto next: go to the next pair after G6">Auto next<i></i></button>`}<button type="button" class="o-skip" id="oSkip" aria-label="${one ? "Back to the set" : done ? "Next pair" : "Skip this pair"}">${one ? "Back to set" : done ? "Next pair" : "Skip pair"} ${ICON.next || "›"}</button>`; };
+const bindPrompt = () => { $("oSkip").onclick = oSkip; if ($("oAuto")) $("oAuto").onclick = () => { SET.auto = !SET.auto; lsSet("tcr-auto", SET.auto ? "1" : "0"); oPrompt(); }; };
 
 // "Try another way": your PC makes a new version of this mix (a re-proposal), which joins the row when it's ready
 function renderTry(o) {
@@ -2394,6 +2394,11 @@ function waveBody(c, w, h, o, gm, wa, wb) {
   fxMarks(c, gm, fxSpans({ ...gm, pvCut: MX.cut }, o.def, MX.fx), { w, top, mid, amp, y0: 24, tall, clear: w - $("oKey").offsetWidth - 10 });
 }
 
+// one pair opened from its spot in a set: Smooth or G6 goes back to that set by itself (Bill, 25 Dec 2026); a lower rating
+// stays, to try another way. Everywhere else only G6 (or a Crash that says the songs don't fit) moves on, with Auto next.
+const one = () => !!(ui.dp && LINK.set);
+const movesOn = p => (one() && p.r >= 4) || ((SET.auto || ui.aq || one()) && (p.r === 5 || (p.r === 1 && p.why.has("fit"))));
+const sayRated = r => { try { const w = JSON.parse(sessionStorage.getItem("tc-away") || "null"); if (w) sessionStorage.setItem("tc-away", JSON.stringify(Object.assign(w, { rated: r }))); } catch (e) {} };   // the app says what it means for that spot
 // rating: wait 3 s so a slip can be changed, then send it and move on
 function oRate(n) {
   if (!ui.sel) return;
@@ -2432,9 +2437,10 @@ async function oCommit(stay) {
   const p = ui.pend; if (!p) return; clearInterval(p.timer); ui.pend = null; endWhy();
   const row = await send(Object.assign({ option_id: p.id, kind: "rate", rating: p.r, note: null, symptoms: LOW(p.r) ? (p.why.size ? [...p.why] : ["unsure"]) : [], good: [], suggest: [] }, p.style ? { style: p.style } : {}));
   if (!row) { renderOne(); return; }
+  if (one()) sayRated(p.r);
   if (stay === true) return row;     // Skip or Next was tapped during the countdown, or the page was hidden: the rating is saved, the caller moves on
   if (ui.aq) { OL = listFor(pairings()); if (!aqLeft()) return aqFinish(); }
-  if ((SET.auto || ui.aq) && (p.r === 5 || (p.r === 1 && p.why.has("fit")))) return oNextPair();   // approvals: a 5 moves on by itself
+  if (movesOn(p)) return oNextPair();   // approvals: a 5 moves on by itself
   renderOne();                       // not this one: stay on the pair and try another style or spot (or Skip)
 }
 async function oSkip() {

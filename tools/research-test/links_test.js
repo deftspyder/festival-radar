@@ -39,13 +39,17 @@ const H = require('./harness.js');
     if (shots) await p.screenshot({ path: `${shots}/research-pair-${w}x${h}.png` }); }
   ok((await p.textContent('#oSkip')).includes('Back to set'), 'Skip is Back to set'); 
   db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri');
-  await p.click('[data-or="4"]'); await p.waitForTimeout(3600); ok(/research-next/.test(p.url()) && db.ratings.length === 1, 'a 4 stays on the pair'); await p.click('#oAuto');
-  await p.click('[data-or="5"]'); ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 2, 'G6: sent, then back to the set');
+  ok(!(await p.$('#oAuto')), 'no Auto next switch for one mix of a set');
+  await p.T(() => sessionStorage.setItem('tc-away', JSON.stringify({ set: 'set_fri', join: 'o1>o2' })));
+  await p.click('[data-or="2"]'); await p.waitForTimeout(8500); ok(/research-next/.test(p.url()) && db.ratings.length === 1, 'a Go around stays, to try another way');
+  await p.click('[data-or="4"]'); await p.waitForTimeout(400); ok(/Back to the set in/.test(await p.textContent('#oPrompt')), 'Smooth: says it goes back');
+  ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 2, 'and does');
+  ok(await p.T(() => JSON.parse(sessionStorage.getItem('tc-away')).rated === 4), 'and tells the app what you rated');
   db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.click('#oSkip');
   ok(await at(p) === '/tower/#set=set_fri' && !db.ratings.length, 'Back to set sends nothing');
-  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.click('[data-or="5"]'); await p.waitForTimeout(4200);
-  ok(/research-next/.test(p.url()) && await pair(p) === 'AA2BB' && db.ratings.length === 1, 'Auto next off (as it starts): G6 stays'); ok(/Approved/.test(await p.textContent('#oPrompt')), 'and says Approved'); await p.click('#oSkip'); ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 1, 'then Back to set');
-  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); db.down = true; await p.click('#oAuto'); await p.click('[data-or="5"]');
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.click('[data-or="5"]');
+  ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 1, 'G6: sent, then back to the set');
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); db.down = true; await p.click('[data-or="5"]');
   ok(await at(p) === '/tower/#set=set_fri' && await p.T(() => JSON.parse(localStorage.getItem('tcr-outbox')).length === 1), 'no signal: the rating is kept on the phone and you still get back');
 
   p = await open(db0(), '&from=tower&pair=CC2DD'); ok(await pair(p) === 'CC2DD', 'a pair without a set'); await p.click('#oAuto'); await p.click('[data-or="5"]'); await p.waitForTimeout(4200);
