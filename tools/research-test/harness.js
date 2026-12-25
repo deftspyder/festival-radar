@@ -59,6 +59,11 @@ function handle(db, uid, op) {
   }
   const v2col = s => /client_id|mix_fp/.test(s || '');
   if (op.action === 'insert') {
+    if (op.table === 'tc_set_edits' && db.edits) {          // the owner's own changes, as tower/store.js sends them
+      if (db.edits.some(e => e.client_id === op.row.client_id)) return { data: null, error: { code: '23505', message: 'duplicate key value' } };
+      const e = Object.assign({ id: db.nextId++, user_id: uid, synced_at: null, result: null }, op.row); db.edits.push(e);
+      return { data: e, error: null };
+    }
     if (op.table !== 'tc_ratings') return { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } };
     const row = op.row;
     if (!db.v2 && ('client_id' in row || 'mix_fp' in row)) return { data: null, error: { code: 'PGRST204', message: "Could not find the 'client_id' column of 'tc_ratings' in the schema cache" } };
@@ -74,7 +79,7 @@ function handle(db, uid, op) {
   }
   if (!db.v2 && v2col(op.cols)) return { data: null, error: { code: '42703', message: 'column tc_ratings.client_id does not exist' } };
   let rows = { tc_meta: Object.entries(db.meta).map(([key, value]) => ({ key, value, updated_at: '2026-12-10T00:00:00Z' })), tc_songs: db.songs, tc_playlists: db.playlists,
-    tc_options: db.options, tc_ratings: db.ratings }[op.table];
+    tc_options: db.options, tc_ratings: db.ratings, tc_sets: db.sets, tc_set_edits: db.edits }[op.table];   // sets, edits: only when a test adds them
   if (!rows) return { data: null, error: { message: 'no such table ' + op.table } };
   for (const [f, col, v] of op.filters) rows = rows.filter(r => f === 'eq' ? String(r[col]) === String(v) : r[col] > v);
   if (op.range) rows = rows.slice(op.range[0], op.range[1] + 1);

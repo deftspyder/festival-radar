@@ -205,7 +205,8 @@ body.one.has-next .o { height: calc(100vh - 44px); height: calc(100dvh - 44px) }
 .o-key b { font: 700 12px/1.2 var(--display); letter-spacing: .06em; background: #0b0a0fd9; padding: 1px 5px; border-radius: 3px }
 .o-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; padding: 16px; color: var(--muted); font-size: 14px; background: var(--panel2) }
 .o-empty b { color: var(--ink); font-size: 16px }
-.o-wave:has(.o-empty:not([hidden])) { max-height: none; flex-grow: 1; min-height: 190px }
+.o-empty.slim { gap: 6px; background: #131218e6 } .o-empty.slim .btn { justify-self: center }
+.o-wave:has(.o-empty:not([hidden]):not(.slim)) { max-height: none; flex-grow: 1; min-height: 190px }
 /* ways */
 .o-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 12px 0; margin: -8px -12px 0; scroll-padding: 0 12px }
 .o-row::-webkit-scrollbar { display: none }
@@ -241,6 +242,40 @@ body.one.has-next .o { height: calc(100vh - 44px); height: calc(100dvh - 44px) }
 svg.si { display: block; width: calc(100% - 18px); height: 44px } svg.si path { vector-effect: non-scaling-stroke; stroke-width: 2.2 }
 .o-fx { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; min-height: 42px }
 .o-try.icons .o-fx button { height: 42px; gap: 2px; font-size: 12px } .o-fx svg { width: 19px; height: 19px } .o-try.icons .o-fx button.on { color: var(--acc) } .o-fx [data-fx="reverb"] { -webkit-touch-callout: none; user-select: none }
+/* nine types show; more of them scroll inside the same window */
+.o-types { grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: inherit; align-content: start; overflow-y: auto; overscroll-behavior: auto; scrollbar-width: none; scroll-snap-type: y proximity; margin-top: -8px; padding-top: 8px } .o-types::-webkit-scrollbar { display: none } .o-types button { scroll-snap-align: start; scroll-margin-top: 8px }
+.o-types button > span:not(.nb):not(.mx-fx) { max-width: 100%; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.o-try.icons .o-types-more { grid-column: 1 / -1; justify-self: center; position: relative; height: 19px; margin-top: -4px; padding: 0 12px; border: 0; background: none; color: var(--acc); font-size: 13px; line-height: 1; flex-direction: row } .o-types-more::after { content: ""; position: absolute; inset: -4px -40px -8px } .o-types-more svg { width: 15px; height: 15px } .o-types-more[hidden] { display: none !important }
+.mx-fx { position: absolute; right: 4px; top: 4px; display: grid; gap: 2px } .mx-fx i { width: 20px; height: 20px; border-radius: 6px; background: #c9a6ff; color: #17101f; display: grid; place-items: center; font: 700 13px/1 var(--display) } .mx-fx svg { width: 14px; height: 14px }
+button:has(> .mx-fx) svg.si, .mx-tile:has(> .mx-fx) svg.si { width: calc(100% - 38px); align-self: flex-start; margin-left: 7px }
+.o-edit { flex: none; min-height: 36px; margin-block: -5px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); font-size: 13px; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 5px } .o-edit[hidden] { display: none } .o-edit + .o-more { padding-left: 0 }
+/* the ways, big enough to drag where A goes out and B comes in */
+.o-row.big { gap: 8px; scroll-snap-type: x proximity; overscroll-behavior-x: contain } .o-row.big .o-way { flex: 0 0 min(100% - 34px, 400px); height: 78px; padding: 0 14px; gap: 5px; scroll-snap-align: center; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none } .o-row.big.solo .o-way { flex-basis: 100% }
+.o-row.big .trk { position: relative; height: 22px; align-items: center; overflow: visible } .o-row.big .trk > i { height: 12px; border-radius: 2px; opacity: .42 } .o-row.big .trk > i.hl { opacity: 1 } .o-row.big .map svg { height: 4px }
+.o-row.big .o-way > .wc { font: 500 13px/1.2 var(--body); color: var(--muted) } .o-row.big .wc b { color: var(--ink); margin-right: 6px } .o-row.big .o-way .pr.done { top: -9px; z-index: 3 }
+.blk { position: absolute; top: -11px; height: 44px; margin-left: -20px; padding: 0 20px; box-sizing: content-box; border: 0; background: none; touch-action: none; cursor: grab; z-index: 1 } .blk i { position: relative; top: 0; display: block !important; height: 22px; opacity: 1 !important; border-radius: 5px; border: 2px solid #fff; box-shadow: 0 2px 8px #000a }
+.blk i::before, .blk i::after { content: ""; position: absolute; top: 5px; border: 4px solid transparent } .blk i::before { right: calc(100% + 4px); border-right: 6px solid #fff; border-left: 0 } .blk i::after { left: calc(100% + 4px); border-left: 6px solid #fff; border-right: 0 }
+.blk.dr { cursor: grabbing; z-index: 2 } .blk.dr i { transform: scale(1.15); box-shadow: 0 0 0 5px #ffffff38, 0 4px 14px #000 }
+/* the mix editor and the mix panel: their own screens */
+body.mx-open { overflow: hidden }
+.mx-scr { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; gap: 6px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 6px calc(env(safe-area-inset-bottom, 0px) + 10px); overflow-y: auto } .mx-scr > * { flex: none; min-width: 0 }
+.mx-top { display: flex; align-items: center; gap: 8px; padding-inline: 6px } .mx-top h1 { flex: 1; min-width: 0; margin: 0; font: 700 20px/1.15 var(--display); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .mx-top h1 span { display: block; overflow: hidden; text-overflow: ellipsis } .mx-top small { display: block; font: 13px/1.3 var(--body); letter-spacing: 0; color: var(--muted) }
+.mx-key { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); font-weight: 600; white-space: nowrap } .mx-key.sq { width: 44px; padding: 0; flex: none } .mx-key.go { background: var(--acc); border-color: var(--acc); color: #06161a } .mx-key:disabled { opacity: .35 }
+.mx-sg { padding-inline: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .mx-sg b { color: var(--ink); margin-right: 7px }
+.mx-scr > .mx-pic { position: relative; flex: 1 1 200px; min-height: 150px; max-height: 640px; border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; background: var(--panel2); touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none } .mx-pic canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block } .mx-pic .hd { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none }
+.mx-rul { position: relative; height: 18px; font-size: 13px; line-height: 18px; color: var(--muted) } .mx-rul span { position: absolute; transform: translateX(-50%); white-space: nowrap }
+.mx-rd { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 6px } .mx-rd p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.25; color: var(--muted) } .mx-rd p b { display: block; color: var(--ink); font-size: 14px }
+.mx-lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-inline: 6px } .mx-lines button { min-height: 44px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel); font-weight: 600; color: var(--c); display: flex; align-items: center; justify-content: center; gap: 8px } .mx-lines button::before { content: ""; width: 18px; height: 4px; border-radius: 2px; background: currentColor } .mx-lines button[aria-pressed="true"] { background: var(--c); color: #0b0a0f }
+.mx-efx { padding-inline: 6px !important } #mxTr { max-width: 520px; width: 100%; margin-inline: auto } #mxTr .c:nth-child(4) { grid-column: 4 / 6 }
+#mxPan { padding-inline: 12px; gap: 10px } #mxPan .mx-top { padding: 0 } #mxPan h2 { margin: 4px 0 0; font-size: 15px } #mxPan p { margin: -6px 0 0; color: var(--muted); font-size: 14px }
+.mx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px } .mx-grid .cell { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none } .mx-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 6px 4px 7px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel); font-weight: 600; font-size: 13px; line-height: 1.2 } .mx-tile > span:not(.mx-fx) { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .cell .mx-tile { padding-top: 32px; cursor: grab } .cell .mx-fx { top: 34px }
+.cell.lift { z-index: 45; pointer-events: none } .cell.lift .mx-tile { border-color: var(--acc); background: var(--acb); box-shadow: 0 12px 26px #000c; transform: scale(1.07) } .cell.gap .mx-tile { opacity: .25; border-style: dashed }
+.pm { position: absolute; right: 0; top: 0; width: 44px; height: 40px; border: 0; background: none; display: grid; place-items: start end; padding: 5px } .pm.add { pointer-events: none } .pm i { width: 24px; height: 24px; border-radius: 50%; background: #474257; display: grid; place-items: center } .pm.add i { background: var(--acc); color: #06161a } .pm svg { width: 15px; height: 15px; stroke-width: 3 } .cell .own { position: absolute; left: 8px; top: 10px; font-size: 13px; line-height: 1; color: var(--muted); pointer-events: none }
+.mx-opt { display: grid; grid-template-columns: 22px minmax(0, 1fr) 78px; gap: 11px; align-items: center; text-align: left; border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; background: var(--raised); width: 100% } .mx-opt::before { content: ""; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--muted) } .mx-opt[aria-checked="true"] { border-color: var(--acc); background: var(--acb) } .mx-opt[aria-checked="true"]::before { border: 6px solid var(--acc) } .mx-opt b, .mx-opt small { display: block } .mx-opt small { font-size: 13px; line-height: 1.3; color: var(--muted) } .mx-opt .mx-tile { padding: 4px 0 }
+.mx-lock { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--muted) } .mx-lock svg { flex: none } .mx-nm { display: grid; gap: 5px; font-size: 14px; font-weight: 600 } .mx-nm input { width: 100%; height: 46px; font-size: 16px } .mx-err { min-height: 19px; margin: -4px 0 0; font-size: 14px }
+.mx-sw { display: flex; justify-content: space-between; align-items: center; min-height: 44px; width: 100%; padding: 0; border: 0; background: none; font-weight: 600; text-align: left } .mx-sw i { width: 46px; height: 26px; border-radius: 13px; background: #514b63; position: relative; flex: none } .mx-sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff } .mx-sw[aria-checked="true"] i { background: var(--acc) } .mx-sw[aria-checked="true"] i::after { left: 23px }
+.mx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px } .mx-row { width: 100%; border-width: 1px 0 0; background: none; text-align: left; grid-template-columns: 1fr auto !important; align-items: center; min-height: 60px } .mx-row b, .mx-row small { display: block }
+@media (min-width: 760px) { .mx-scr { padding-inline: max(24px, calc(50vw - 520px)) } .mx-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) } }
 /* transport */
 .o-tr { display: grid; grid-template-columns: 1fr 1fr 72px 1fr 1fr; align-items: center; justify-items: center }
 .o-tr .c { display: grid; justify-items: center; gap: 3px; font-size: 12px; color: var(--muted); white-space: nowrap }
@@ -289,10 +324,10 @@ svg.si { display: block; width: calc(100% - 18px); height: 44px } svg.si path { 
 .o-next .dv b { color: var(--ink); letter-spacing: 0 } .o-next .dv svg { flex: none } .o-next .dv[aria-expanded="true"] svg { transform: rotate(180deg) }
 /* shorter phones: smaller rows; the shortest may scroll a little rather than cut the rating buttons off */
 @media (max-height: 859px) { .o { gap: 6px } .o-try.icons { gap: 7px } .o-try.icons button { height: 64px; gap: 3px } svg.si { height: 38px } }
-@media (max-height: 790px) { .o-try.icons { gap: 6px } .o-try.icons button { height: 52px } svg.si { height: 28px } .o-fx { min-height: 36px } .o-try.icons .o-fx button { height: 36px; gap: 0 } .o-fx svg { width: 16px; height: 16px } .o-way { height: 50px; gap: 4px } .o-rates button { height: 54px } .o-play { width: 56px; height: 56px } .o .o-wave { min-height: 104px } }
+@media (max-height: 790px) { .o-try.icons { gap: 6px } .o-try.icons button { height: 52px } svg.si { height: 28px } .o-fx { min-height: 36px } .o-try.icons .o-fx button { height: 36px; gap: 0 } .o-fx svg { width: 16px; height: 16px } .o-way { height: 50px; gap: 4px } .o-row.big .o-way { height: 70px; gap: 2px } .o-rates button { height: 54px } .o-play { width: 56px; height: 56px } .o .o-wave { min-height: 104px } }
 @media (max-height: 700px) { body.one .o, body.one.has-next .o { height: auto; min-height: calc(100vh - 44px); min-height: calc(100dvh - 44px); overflow: visible }
   .o { gap: 5px } .o .o-wave { flex-basis: 88px; min-height: 88px } .o-tag { padding: 1px 6px } .o-try.icons { gap: 5px } .o-try.icons button { height: 42px; gap: 1px; font-size: 12px } svg.si { height: 21px } svg.si path { stroke-width: 1.8 } .o-fx { min-height: 32px } .o-try.icons .o-fx button { height: 32px }
-  .o-way { height: 44px; gap: 3px } .o-rates button { height: 48px } .o-rates button { font-size: 14px; line-height: 1 } .o-rates button i { width: 9px; height: 9px; margin-bottom: 3px } .o-fx svg { width: 14px; height: 14px } .o-try.icons .o-fx button { font-size: 11.5px } .o-tr .c button { width: 38px; height: 38px } .o-line { min-height: 22px } .o-prompt { min-height: 36px } .o-prompt button { height: 36px } }
+  .o-way { height: 44px; gap: 3px } .mx-fx i { width: 17px; height: 17px } .mx-fx svg { width: 12px; height: 12px } .mx-fx { top: 2px; right: 2px; gap: 1px } .o-rates button { height: 48px } .o-rates button { font-size: 14px; line-height: 1 } .o-rates button i { width: 9px; height: 9px; margin-bottom: 3px } .o-fx svg { width: 14px; height: 14px } .o-try.icons .o-fx button { font-size: 11.5px } .o-tr .c button { width: 38px; height: 38px } .o-line { min-height: 22px } .o-edit { margin-block: -7px } .o-prompt { min-height: 36px } .o-prompt button { height: 36px } }
 /* Research activity screen: three activities; Complete and Improve open their saved sets underneath, one at a time */
 .h-home { max-width: 520px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; gap: 14px; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 14px) }
 .h-top { position: relative; margin: 0 -12px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px 6px }
@@ -358,6 +393,7 @@ svg.si { display: block; width: calc(100% - 18px); height: 44px } svg.si path { 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="tower/music.js"></script>
 <script src="player/mixdef.js"></script>
+<script src="tower/mixes.js"></script>
 <script src="player/level.js"></script>
 <script src="player/player.js"></script>
 <script>
@@ -416,6 +452,7 @@ async function loadAll() {
   PLS = pls;
   OPTS = {}; opts.forEach(o => OPTS[o.id] = nowNamed(o));
   LAST_OPT = opts.reduce((m, o) => o.updated_at > m ? o.updated_at : m, "");
+  await MX.load(); MX.inject();
   await loadRatings();
 }
 async function loadRatings() {
@@ -437,9 +474,11 @@ async function refresh() {
     }
     if (!refresh.n || ++refresh.n % 6 === 0) {        // every few minutes: drop the ones the PC removed
       const ids = new Set((await all(() => sb.from("tc_options").select("id"))).map(x => x.id));
-      for (const k of Object.keys(OPTS)) if (!ids.has(k)) delete OPTS[k];
+      for (const k of Object.keys(OPTS)) if (!ids.has(k) && !OPTS[k].data.mine) delete OPTS[k];
       refresh.n = refresh.n || 1;
     }
+    await MX.load();
+    if (!MX.dragging()) MX.inject();
     await loadRatings();
     const a = document.activeElement;
     if (a && a.closest && a.closest("#detail") && /^(INPUT|TEXTAREA)$/.test(a.tagName)) { renderSync(); return; }   // don't redraw under your typing
@@ -455,6 +494,7 @@ function myLatest(id, kinds = ["rate", "clear"]) {
 // the rating that counts for what you see: an admin's own unsynced rating wins until the PC has applied it
 function rating(id) {
   const o = OPTS[id]; if (!o) return null;
+  if (o.data.mine) { const p = myLatest(id); return p && p.kind === "rate" ? p.rating : null; }   // a spot of yours your PC hasn't sent back yet
   if (ADMIN) { const p = myLatest(id); if (p && !p.synced_at) return p.kind === "clear" ? null : p.rating; return o.rating; }
   const m = myLatest(id); return m && m.kind === "rate" ? m.rating : null;
 }
@@ -748,7 +788,8 @@ const isLocal = id => { const p = myLatest(id); return !!(p && p.local); };
 async function send(row) {
   if (!ME) return null;
   row = Object.assign({}, row);
-  if (row.kind === "rate" && !row.mix_fp) { const o = OPTS[row.option_id], fp = HEARD[row.option_id] || (o && o.data && fpOf(o)); if (fp) row.mix_fp = fp; }   // the version you heard
+  if (OPTS[row.option_id] && OPTS[row.option_id].data.mine) MX.tellWay(OPTS[row.option_id]);
+  else if (row.kind === "rate" && !row.mix_fp) { const o = OPTS[row.option_id], fp = HEARD[row.option_id] || (o && o.data && fpOf(o)); if (fp) row.mix_fp = fp; }   // the version you heard
   const e = { cid: newId(), uid: ME.id, at: new Date().toISOString(), tries: 0, next: 0, row };
   OUTBOX.push(e); obSave();            // on the phone before anything goes out
   const local = obLocal(e);
@@ -787,16 +828,18 @@ async function flush() {
   obBusy = true;
   let stuck = false;
   try {
-    for (const e of obMine()) {
+    if (!await MX.send()) stuck = true;            // a mix or a spot of yours goes before the ratings of it
+    if (!stuck) for (const e of obMine()) {
       if ((e.next || 0) > Date.now()) { if (e.err) continue; stuck = true; break; }
       if (await sendOne(e) === "wait") { stuck = true; break; }   // no connection: the rest wait behind it, in order
     }
   } finally { obBusy = false; }
   const left = obMine();
   clearTimeout(obTimer);
-  if (left.length) obTimer = setTimeout(flush, Math.max(1000, Math.min(...left.map(e => e.next || 0)) - Date.now()));
-  if (stuck && !obTold) { obTold = true; toast("No connection: your ratings are saved on this phone and send by themselves.", 5000); }
-  if (!left.length) obTold = false;
+  const more = MX.waiting();
+  if (left.length || more) obTimer = setTimeout(flush, Math.max(more ? 3000 : 1000, Math.min(...left.map(e => e.next || 0)) - Date.now()));
+  if (stuck && (left.length || more) && !obTold) { obTold = true; toast(left.length ? "No connection: your ratings are saved on this phone and send by themselves." : "No connection: your change is saved on this phone and sends by itself.", 5000); }
+  if (!left.length && !more) obTold = false;
   obShow();
 }
 // saved on this phone / sent: the line under the title, and the pill on the one-pair screen
@@ -1114,7 +1157,7 @@ const ICON = {
 
 // which pairs and ways still need you
 const playable = o => hasPv(o) && !o.data.held && !fixingNow(o);
-const wanted = o => playable(o) && !pending(o.id) && (rating(o.id) == null || (ADMIN && o.status === "ready"));
+const wanted = o => playable(o) && !o.data.mine && !pending(o.id) && (rating(o.id) == null || (ADMIN && o.status === "ready"));
 // a pair is done when one of its ways got G6 (5, approved), you skipped it, or a Crash said the songs don't fit.
 // A low rating alone doesn't finish it (Bill, 21 Nov 2026): you stay and try its other spots and styles.
 // Nor does a 4 (Bill, 10 Dec 2026): Smooth is a mix for refining, not an approval.
@@ -1123,16 +1166,18 @@ function pairDone(p) {
   if (p.opts.some(o => rating(o.id) === 5)) return true;
   return mine().some(r => inPair(p, r) && (r.kind === "skip" || (r.kind === "rate" && r.rating === 1 && (r.symptoms || []).includes("fit"))));
 }
-function needs(p) { return !qDone(p) && p.opts.some(o => playable(o) && !pending(o.id) && !styleOnly(o)); }
+function needs(p) { return !qDone(p) && p.opts.some(o => playable(o) && !o.data.mine && !pending(o.id) && !styleOnly(o)); }
 // what you rated a way in a style (its own rating, or the version your PC made in that style); null = not tried
 function triedIn(o, s) {
   const mr = mine().filter(r => r.kind === "rate" && r.option_id === o.id && !/\+/.test(r.style || "") && (String(r.style || "tower").split(":")[0]) === s).pop();   // "+": rated with other effects, a version of its own
   if (mr) return mr.rating;
+  const own = MX.get(s);           // one of your own: rated here with the effects it has, or the version your PC made of that
+  if (own) { const said = fxSaid(own.fx, MX.levelOf(own)), ro = mine().filter(r => r.kind === "rate" && r.option_id === o.id && (r.style || "").split(":")[0] === s && r.style.slice(r.style.indexOf("+") + 1) === said).pop(); if (ro) return ro.rating; }
   if (s === "tower") return (o.data.pv || {}).mix || mine().some(r => r.kind === "rate" && r.option_id === o.id) ? null : o.rating;
-  const v = Object.values(OPTS).find(x => x.data.variant && x.data.variant.mix === s && x.data.variant.base === fam(o) && !liveFx(x).length);
+  const v = Object.values(OPTS).find(x => x.data.variant && x.data.variant.mix === s && x.data.variant.base === fam(o) && (own ? fxSaid(liveFx(x), ownLevel(x)) === fxSaid(own.fx, MX.levelOf(own)) : !liveFx(x).length));
   return v ? rating(v.id) : null;
 }
-const triedAny = o => liveOK(o) ? STYLES.some(s => triedIn(o, s) != null) : rating(o.id) != null;
+const triedAny = o => liveOK(o) ? MX.all().some(s => triedIn(o, s) != null) : rating(o.id) != null;
 const dotC = r => OR[r - 1][0];   // tried: the rating's own colour
 // up next: your PC's order (the pairs that best complete a set on the template), ready ones first
 function upRank() { const m = new Map(); (ui.aq ? aqOrder().map(q => q.pair) : (META.up_next || {}).pairs || []).forEach((k, i) => m.set(k, i)); return m; }
@@ -1151,9 +1196,12 @@ function tally(list) {
   const done = list.filter(qDone).length;
   return { done, total: list.length, noPv: list.filter(p => !qDone(p) && !needs(p)).length };
 }
-const styleOnly = o => { const v = o.data.variant; if (!v || !v.mix) return false; const b = OPTS[v.base]; return !!(b && (hasStems(b) || tcOK(b))) && !liveFx(o).length; };
+const styleOnly = o => { const v = o.data.variant; if (!v || !v.mix) return false; const b = OPTS[v.base];
+  if (/^own_/.test(v.mix)) { const m = MX.get(v.mix); return !!(b && tcOK(b) && m && MX.panelIds().includes(v.mix)) && fxSaid(liveFx(o), ownLevel(o)) === fxSaid(m.fx, MX.levelOf(m)); }   // its button is on the panel
+  return !!(b && (hasStems(b) || tcOK(b))) && !liveFx(o).length; };
 function ways(p) {
-  const W = p.opts.filter(o => playable(o) && !styleOnly(o));   // best first, and they stay put while you try them
+  const W = p.opts.filter(o => playable(o) && !o.data.mine && !styleOnly(o));   // best first, and they stay put while you try them
+  for (const o of p.opts) if (o.data.mine) { const i = W.findIndex(x => x.id === o.data.from); W.splice(Math.max(0, i), 0, o); }   // yours takes the place it was dragged from, that one moves along
   const c = ui.aq ? aqCands(p.key) : [];                        // approvals: the mixes your PC says would fix a set come first
   if (!c.length) return W;
   const at = o => { const i = c.indexOf(o.id); return i < 0 ? 1e3 : i; };
@@ -1162,12 +1210,13 @@ function ways(p) {
 const KIND = { section: "Section", end: "End to start", layer: "Vocal over" };
 function wayName(o, first) {
   const v = o.data.variant, what = v && (v.what || "").replace(/(, |^)(\d+)-bar overlap/, (m, a, n) => (a && " · ") + n + " bars");
-  if (v && v.mix && MIXN[v.mix]) return [MIXN[v.mix], `v${v.n}${what && what !== MIXN[v.mix] ? " · " + what.replace(MIXN[v.mix] + " · ", "") : ""}`];
+  const vm = v && v.mix && MX.nameOf(v.mix, (o.data.live || {}).def);
+  if (vm) return [vm, `v${v.n}${what && what !== vm ? " · " + what.replace(vm + " · ", "") : ""}`];
   if (v) return [`v${v.n} · ${v.by === "you" ? "your idea" : "TCM's try"}`, what];
   // where it mixes, by the two songs' sections (the styles say how); underneath, only what adds to that
   const sa = o.data.sa || {}, sbx = o.data.sb || {}, tags = [];
   if (first) tags.push("★ Best");
-  if (o.data.custom) tags.push("Your pair");
+  if (o.data.custom) tags.push("Yours");
   if (o.data.kind === "layer") tags.push("Vocal over");
   const sh = l => ({ Breakdown: "Break" }[l] || l || "?");   // fits three across a phone
   return [`${sh(sa.label)} → ${sh(sbx.label)}`, tags.join(" · ") || `bar ${sa.bar ?? "?"} → ${sbx.bar ?? "?"}`];
@@ -1254,7 +1303,7 @@ function impDone(p, cands) {
 const qDone = p => ui.aq === "improve" ? impDone(p) : pairDone(p);
 // a set activity with nothing left to hear (every mix rated, or only ones the PC is still making) goes back to the
 // Research activities by itself (Bill, 16 Dec 2026)
-const freshIn = p => p.opts.some(o => playable(o) && !pending(o.id) && rating(o.id) == null);
+const freshIn = p => p.opts.some(o => playable(o) && !o.data.mine && !pending(o.id) && rating(o.id) == null);
 const aqLeft = () => OL.some(p => !qDone(p) && freshIn(p));
 function aqFinish() { const n = aqLabel(); ui.pend = null; if (ui.direct) return leave(); goHome(); toast(`Nothing left to hear in ${n}. New mixes come when your PC syncs.`, 4000); }
 function listFor(all) {
@@ -1382,7 +1431,7 @@ function renderOne() {
         <span class="o-tag o-na" id="oA"></span><span class="o-tag o-nb" id="oB"></span>
         <div class="o-empty" id="oEmpty" hidden></div></div>
       <div class="o-row" id="oRow"></div>
-      <div class="o-line"><span class="s"><span id="oLine"></span><span id="oScore"></span></span><button type="button" class="o-more" id="oMore"></button></div>
+      <div class="o-line"><span class="s"><span id="oLine"></span><span id="oScore"></span></span><button type="button" class="o-edit" id="oEdit" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/></svg>Edit mix</button><button type="button" class="o-more" id="oMore"></button></div>
       <div class="o-try" id="oTry" role="group" aria-label="Try another way"></div>
       <div class="o-tr">
         <div class="c"><button type="button" id="oBack" aria-label="Back to B in">${ICON.back}</button>B in</div>
@@ -1405,7 +1454,7 @@ function renderOne() {
     $("oLoop").onclick = () => { SET.loop = !SET.loop; lsSet("tcr-loop", SET.loop ? "1" : "0"); oControls(); };
     $("oCmp").onclick = oCompareBtn;
     $("oBars").onclick = oBarsNext;
-    $("oMore").onclick = waysSheet;
+    $("oMore").onclick = waysSheet; $("oEdit").onclick = MX.open; MX.bindRow();
     $("oRates").querySelectorAll("[data-or]").forEach(b => b.onclick = () => oRate(+b.dataset.or));
     window.TcLevel && TcLevel.hold($("oTry"), '[data-fx="reverb"]', b => { const r = b.getBoundingClientRect(); oLevel(r.left + r.width / 2, r.top); });
     const cv = $("oWave");
@@ -1439,34 +1488,41 @@ function renderOne() {
     if ($("oAsk")) $("oAsk").onclick = askNext;
     if ($("oList")) $("oList").onclick = () => setView("list");
     if ($("oHome")) $("oHome").onclick = goHome;
+  } else if (o.data.mine && !tcOK(o)) {   // your own spot, and this phone has no music for it yet
+    const sent = o.data.sent; em.hidden = false; em.classList.add("slim");
+    em.innerHTML = `<b>${sent ? "Your PC is getting this ready" : "This spot isn't on your phone yet"}</b><span>${sent ? "It plays here after its next sync." : "Connect your music, or let your PC send it."}</span>${sent ? "" : `<button type="button" class="btn primary" id="oAskWay">Ask your PC for it</button>`}`;
+    if ($("oAskWay")) $("oAskWay").onclick = () => { MX.tellWay(o); toast("Asked your PC for it. It plays here after its next sync."); renderOne(); };
   } else em.hidden = true;
+  if (em.hidden || !o || !o.data.mine) em.classList.remove("slim");
   // the ways, sideways: every one that plays. A rated one always says your word for it. Rated below Smooth = passed: greyed with your word for it, never the one that is open
   const el = $("oRow"), at = el.dataset.for === (OP ? OP.key : "") ? el.scrollLeft : 0;
-  el.dataset.for = OP ? OP.key : ""; el.classList.toggle("few", W.length < 4);
+  el.dataset.for = OP ? OP.key : ""; const big = W.some(MX.canDrag); el.classList.toggle("few", W.length < 4 && !big); el.classList.toggle("big", big); el.classList.toggle("solo", W.length < 2);
   const tried = ui.cmp ? ui.cmp.tried : [];
   el.innerHTML = W.map(w => { const [nm, h] = wayName(w, w === W[0] && !w.data.variant), ti = tried.indexOf(w.id), on = w.id === ui.sel;
-    const r = liveOK(w) ? STYLES.map(s => triedIn(w, s)).filter(x => x != null).reduce((m, x) => Math.max(m, x), 0) || null : rating(w.id), psd = r && r < 4 && !on, word = r ? RATE[r - 1].l.replace("-", " ") : "";
+    const r = liveOK(w) ? MX.all().map(s => triedIn(w, s)).filter(x => x != null).reduce((m, x) => Math.max(m, x), 0) || null : rating(w.id), psd = r && r < 4 && !on, word = r ? RATE[r - 1].l.replace("-", " ") : "";
     const map = w.data.variant ? "" : spotMap(w), sa = w.data.sa || {}, sbx = w.data.sb || {};
+    if (big && MX.canDrag(w)) return `<div class="o-way mapped" ${on ? 'role="group"' : 'role="button" tabindex="0"'} data-way="${esc(w.id)}" aria-pressed="${on}" aria-label="${esc(nm + ", " + h + (r ? ", rated " + word : ""))}">${r ? `<b class="pr done"><i style="background:${OR[r - 1][0]}"></i>${esc(word)}</b>` : ""}${MX.card(w, on)}${ti >= 0 && new Set(tried).size > 1 ? `<span class="bdg">${ti + 1}</span>` : ""}</div>`;
     const body = map ? `${map}<span class="wc">${esc(sa.label || "?")} → ${esc(sbx.label || "?")}</span>` : `<span class="wn">${esc(nm)}</span><span class="wh">${esc(h)}</span>`;
     return `<button type="button" class="o-way${map ? " mapped" : ""}${psd ? " psd" : ""}" data-way="${esc(w.id)}" aria-pressed="${on}" aria-label="${esc(nm + ", " + h + (r ? ", rated " + word : ""))}">${psd ? `<b class="pr"><i style="background:${OR[r - 1][0]}"></i>${esc(word)}</b>` : r ? `<b class="pr done"><i style="background:${OR[r - 1][0]}"></i>${esc(word)}</b>` : ""}${body}${ti >= 0 && new Set(tried).size > 1 ? `<span class="bdg">${ti + 1}</span>` : ""}</button>`; }).join("");
   el.scrollLeft = at;
   const cur = el.querySelector('[aria-pressed="true"]');
   if (cur && el.dataset.sel !== ui.sel) { const x = cur.offsetLeft - el.offsetLeft; if (x < el.scrollLeft || x + cur.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = x - 16; }
   el.dataset.sel = ui.sel || "";
-  el.querySelectorAll("[data-way]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oSelect(b.dataset.way, true); });
-  const rest = W.length + (OP ? OP.opts.filter(x => !playable(x)).length : 0);
+  el.querySelectorAll("[data-way]").forEach(b => b.onclick = () => { if (big && b.dataset.way === ui.sel) return; if (ui.cmp) ui.cmp.run = false; oSelect(b.dataset.way, true); });
+  if (big) el.querySelectorAll('div[role="button"]').forEach(b => b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.click(); } });
+  const rest = W.length + (OP ? OP.opts.filter(x => !playable(x) && !x.data.mine).length : 0);
   $("oMore").textContent = OP ? `All ways (${rest})` : "";
-  $("oMore").hidden = !OP;
+  $("oMore").hidden = !OP; $("oEdit").hidden = !(o && MX.on() && tcOK(o) && liveOK(o));
   // the line under the row: what this way does
   if (o) {
     const r = rating(o.id), why = (o.data.why || {}).short || "";
     const ro = liveOK(o) && ui.style && ui.style !== "tower" ? null : r;
     // just the name of what's playing; what each style does is in Settings > Styles
     const hp = heard(o).data.pv || {}, v = o.data.variant;
-    const nm = liveOK(o) ? MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower) : v ? (v.mix && MIXN[v.mix]) || v.what || "" : MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower);
+    const nm = MX.nameOf(hp.mix, heard(o).def) || (liveOK(o) ? MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower) : v ? (v.mix && MIXN[v.mix]) || v.what || "" : MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower));
     $("oLine").innerHTML = `<b>${esc(nm)}</b>${o.data.stale && !pending(o.id) ? ` · <span><i class="dot" style="--rc:#ffb547"></i>changed since you rated it: rate again</span>` : ""}${ro ? ` · <span><i class="dot" style="--rc:${OR[ro - 1][0]}"></i>${RATE[ro - 1].l.replace("-", " ")}</span>` : ""}${o.data.beats_off ? ` · <span><i class="dot" style="--rc:var(--st-bad)"></i>beats off</span>` : ""}`;
     const A = song(o.a), B = song(o.b);
-    $("oScore").textContent = `Score ${Math.round(o.score)}`;
+    $("oScore").textContent = o.data.mine ? "No score yet" : `Score ${Math.round(o.score)}`;
     $("oA").innerHTML = `<b>A</b>${esc(shortT(A))} <small>${esc(A.cam || "")} · ${Math.round(A.bpm)}</small>`;
     $("oB").innerHTML = `<b>B</b>${esc(shortT(B))} <small>${esc(B.cam || "")} · ${Math.round(B.bpm)}</small>`;
     signAhead(OP.opts); waveGet(o.a); waveGet(o.b);
@@ -1477,8 +1533,9 @@ function renderOne() {
   renderStyles(o);
   for (const id of ["oScore", "oA", "oB", "oTime", "oKey"]) $(id).hidden = !o;
   const P = PALS[SET.pal]; $("oKey").innerHTML = `<b style="color:${P.v}">VOL</b><b style="color:${P.e}">BASS</b><b style="color:${P.f}">FILTER</b>`;   // what the lines are
-  $("oRates").classList.toggle("off", !o);
-  for (const id of ["oPlay", "oBack", "oLoop"]) $(id).disabled = !o;
+  const mute = !o || !!(o.data.mine && !tcOK(o));
+  $("oRates").classList.toggle("off", mute);
+  for (const id of ["oPlay", "oBack", "oLoop"]) $(id).disabled = mute;
   oControls(); oPrompt(); oDraw(true); renderUpNext();
 }
 // under the main screen: the pairs up next, solid when every spot is on your phone, greyed while the PC makes them
@@ -1518,12 +1575,13 @@ function oControls() {
   $("oCmpL").textContent = !c ? "Compare" : c.run ? "Comparing" : nextLen ? `${nextLen} more` : "All tried";
   $("oCmp").disabled = !OPTS[ui.sel] || W.length < 2 || !!(c && !c.run && !nextLen);
   if (playing) oLoop();
+  MX.controls();
 }
 function oPrompt() {
   const el = $("oPrompt"), o = OPTS[ui.sel];
   $("oRates").querySelectorAll("[data-or]").forEach(b => b.setAttribute("aria-pressed", String(!!(ui.pend && ui.pend.r === +b.dataset.or))));
   if (!o) { el.textContent = ""; return; }
-  const W = OP ? ways(OP) : [], nm = liveOK(o) ? styleName(STYLE_SPEC[ui.style] && ui.style !== "tower" ? ui.style : ownStyle(o)) : wayName(o, W[0] === o && !o.data.variant)[0];
+  const W = OP ? ways(OP) : [], nm = liveOK(o) ? styleName(styleOn() !== "tower" ? styleOn() : ownStyle(o)) : wayName(o, W[0] === o && !o.data.variant)[0];
   if (ui.pend) {
     const left = Math.max(1, Math.ceil((ui.pend.wait - (Date.now() - ui.pend.t0)) / 1000)), R = RATE[ui.pend.r - 1];
     // the highlighted rating says what you picked (tap it again to take it back); this line is just the countdown
@@ -1587,12 +1645,13 @@ const STYLE_SPEC = {   // volume, EQ, filter (null = TCM's own blend: B in to th
   merge: ["ficut", "end", "hp_half"], direct: ["hard", null, null] };
 const STYLE_HINT = { tower: "B in, bass swap halfway, A out", glide: "Smooth fade across the overlap", cruise: "B opens from a low-pass, A closes into one", climb: "B opens up, A thins out, bass swap late", formation: "Highs, mids, then bass hand over",
   descent: "B fills in from a high-pass, A fades and thins away", handoff: "A cut, B in, halfway", merge: "B fades in, A thins out, then cuts", direct: "A plays to the end, B lands on the downbeat" };
-const liveOK = o => tcOK(o) ? !(o.data.variant && o.data.variant.mix) : !!o && hasStems(o) && !((o.data.pv || {}).fx || []).length && !(o.data.variant && o.data.variant.mix);   // any style, from the strip
+const styleOn = () => STYLE_SPEC[ui.style] || MX.get(ui.style) ? ui.style : "tower";   // the type chosen on the panel: built in, or one of your own
+const liveOK = o => tcOK(o) || MX.mineOK(o) ? !(o.data.variant && o.data.variant.mix) : !!o && hasStems(o) && !((o.data.pv || {}).fx || []).length && !(o.data.variant && o.data.variant.mix);   // any style, from the strip
 // can be mixed live at all: also a version your PC made in one style (it plays in that style)
 const stemOK = o => !!o && hasStems(o) && !((o.data.pv || {}).fx || []).length;
 // the option as you hear it: with live mixing, its timing and curves follow the chosen style
 function heard(o) {
-  if (tcOK(o)) return tcHeard(o);
+  if (tcOK(o) || MX.mineOK(o)) return tcHeard(o);
   if (!stemOK(o)) return o;
   const vm = o.data.variant && o.data.variant.mix;
   const style = vm && STYLE_SPEC[vm] ? vm : STYLE_SPEC[ui.style] ? ui.style : "tower", pv = o.data.pv, st = pv.st;
@@ -1608,13 +1667,13 @@ function heard(o) {
   return Object.assign({}, o, { data: Object.assign({}, o.data, { pv: v }), live: style + ":" + L });
 }
 // the overlap lengths a spot's files allow, and the one playing (TCM's own pick until you change it)
-function barsChoices(o) { if (tcOK(o)) return tcBars(o); const st = ((o || {}).data || {}).pv && o.data.pv.st, full = st ? Math.round((st.beat_t.length - 1) / 4) : 0; return [4, 8, 16, 32].filter(b => b <= full); }
+function barsChoices(o) { if (tcOK(o) || MX.mineOK(o)) return tcBars(o); const st = ((o || {}).data || {}).pv && o.data.pv.st, full = st ? Math.round((st.beat_t.length - 1) / 4) : 0; return [4, 8, 16, 32].filter(b => b <= full); }
 function barsFor(o) {
   const ch = barsChoices(o); if (!ch.length) return 16;
   const want = ui.bars || tcmBars(o);
   return ch.reduce((a, b) => Math.abs(b - want) < Math.abs(a - want) ? b : a, ch[0]);
 }
-function tcmBars(o) { if (tcOK(o)) return o.data.live.def.recipe.overlap; const ch = barsChoices(o); return o.data.pv.ov_tcm || ch[ch.length - 1] || 16; }
+function tcmBars(o) { if (tcOK(o) || MX.mineOK(o)) return o.data.live.def.recipe.overlap; const ch = barsChoices(o); return o.data.pv.ov_tcm || ch[ch.length - 1] || 16; }
 function oBarsNext() {
   const o = OPTS[ui.sel]; if (!liveOK(o)) return;
   if (PL.mode === "tc" && PL.is(o)) return tcChange(() => { const ch = barsChoices(o); ui.bars = ch[(ch.indexOf(barsFor(o)) + 1) % ch.length]; });
@@ -1809,17 +1868,21 @@ function tcBars(o) {
   if (o.data.variant && o.data.variant.mix) return [own];
   return [...new Set([4, 8, 16, 32].filter(b => b <= Math.max(16, own)).concat(own))].sort((a, b) => a - b);
 }
-const tcStyle = o => o.data.variant && o.data.variant.mix ? "tower" : STYLE_SPEC[ui.style] ? ui.style : "tower";   // tower: the mix's own type
-const tcFx = o => (o.data.variant && o.data.variant.mix) || !ui.fx ? liveFx(o) : ui.fx;
+const tcStyle = o => o.data.variant && o.data.variant.mix ? "tower" : styleOn();   // tower: the mix's own type
+const ownOf = o => MX.get(tcStyle(o)), baseFx = o => (ownOf(o) || { fx: liveFx(o) }).fx;                            // the effects the chosen type has by itself
+const tcFx = o => MX.draftOf(o) ? MX.draftOf(o).S.fx : (o.data.variant && o.data.variant.mix) || !ui.fx ? baseFx(o) : ui.fx;
 const levelOf = r => TcMixdef.levelOf(r) || 100, ownLevel = o => { const d = (o.data.live || {}).def; return d ? levelOf(d.recipe) : 100; };
-const tcLevel = o => (o.data.variant && o.data.variant.mix) || !ui.rv ? ownLevel(o) : ui.rv;                        // the reverb, in percent of its usual level
+const baseLevel = o => ownOf(o) ? MX.levelOf(ownOf(o)) : ownLevel(o);
+const tcLevel = o => MX.draftOf(o) ? MX.draftOf(o).S.level : (o.data.variant && o.data.variant.mix) || !ui.rv ? baseLevel(o) : ui.rv;                        // the reverb, in percent of its usual level
 const fxSaid = (fx, level) => [...fx].sort().map(f => f === "reverb" && level !== 100 ? "reverb=" + level : f).join("+");
 const DEFS = new Map();
 function tcDef(o) {
   const base = o.data.live.def, was = base.recipe, style = tcStyle(o), bars = barsFor(o), fx = style === "direct" ? [] : [...tcFx(o)].sort(), level = tcLevel(o);
-  const key = [tcKey(o), style, bars, fxSaid(fx, level)].join("|");
+  const dr = MX.draftOf(o), own = dr ? dr.own : ownOf(o) && MX.recipe(ownOf(o));   // dr: what the open editor has now
+  const key = [tcKey(o), dr ? "edit " + dr.rev : style, bars, fxSaid(fx, level)].join("|");
   if (!DEFS.has(key)) {
-    const ch = {};
+    const ch = own ? { own, fx, reverb_level: level } : {};
+    if (own) { ch.overlap = bars; DEFS.set(key, TcMixdef.remix(base, ch)); return { def: DEFS.get(key), key }; }
     if (bars !== was.overlap) ch.overlap = bars;
     if (style !== "tower") ch.mix = style;
     if (fx.join() !== [...was.fx].sort().join()) { ch.fx = fx; if (style === "tower" && was.mix === "layer") ch.mix = null; }
@@ -1840,7 +1903,7 @@ function tcHeard(o) {
 function defGeom(o, A, B) {
   const d = o.def, t = d.tempo, pv = o.data.pv, n = t.overlap_beats, loop = d.a.loop.len_beats, beat = x => TcMixdef.beatAt(t, x - pv.b_starts_at);
   const g = { A, B, pv, secs: pv.secs, bIn: pv.b_starts_at, swap: pv.swap_at, aOut: pv.a_out_at, rate: t.b_beat_s / t.a_beat_s, beat };
-  g.loopT = d.a.loop.start_s; g.loopLen = loop * t.a_beat_s; g.bE = d.b.start_s; g.bHeard = pv.style === "cut" ? g.aOut : g.bIn;
+  g.loopT = d.a.loop.start_s; g.loopLen = loop * t.a_beat_s; g.bE = d.b.start_s; g.bHeard = d.recipe.own ? g.bIn + TcMixdef.timeAt(t, d.b.audible_from) : pv.style === "cut" ? g.aOut : g.bIn;
   g.mapA = x => { const m = beat(x); return m > n + 4 ? null : g.loopT + (m < 0 ? m : m % loop) * t.a_beat_s; };
   g.mapB = x => g.bE + beat(x) * t.b_beat_s;
   return g;
@@ -1869,14 +1932,15 @@ function defCurves(o, gm) {   // what mixOf gives, read from the definition's ow
   const cl = v => Math.max(0, Math.min(1, v)), into = (f, open, shut) => f && (t => cl(Math.log(f(t) / open) / Math.log(shut / open)));
   const shut = d => { const f = [into(L(d, "filter_lp"), 18000, 250), into(L(d, "filter_hp"), 30, 2000), into(L(d, "fx_filter_sweep"), 30, 2000)].filter(Boolean); return f.length ? t => Math.max(...f.map(x => x(t))) : null; };
   const la = L("a", "eq_low"), lb = L("b", "eq_low"), r = o.def.recipe;
-  const keeps = r.style !== "cut" && !r.both_bass && (!r.mix || TcMixdef.STYLES[r.mix][1]);   // no bass to swap: both lines stay up
+  const keeps = r.style !== "cut" && !r.both_bass && (r.own ? r.own.lines.Ab || r.own.lines.Bb : !r.mix || TcMixdef.STYLES[r.mix][1]);   // no bass to swap: both lines stay up
   return { cut: o.data.pv.style === "cut", fx: o.data.pv.fx, gA: L("a", "volume") || one, gB: L("b", "volume") || one, bandA: band("a"), bandB: band("b"),
-    eqLine: la && lb ? [la, lb] : keeps ? [one, one] : null, fA: shut("a"), fB: shut("b") };
+    eqLine: la || lb ? [la || one, lb || one] : keeps ? [one, one] : null, fA: shut("a"), fB: shut("b") };
 }
 // how a rating names what was heard, in tc_ratings.style: "tower" (unchanged), "glide:8", and with other effects than the mix's own
 // "glide:8+echo+flanger" ("glide:8+" = none, "reverb=60" = its reverb at 60% of the usual level), so it never counts for the unchanged mix (fr_sync.py _as_heard)
 function tcRated(o) {
   const style = tcStyle(o), bars = barsFor(o), own = liveFx(o), r = tcDef(o).def.recipe, said = fxSaid(r.fx, levelOf(r));
+  if (r.own && style !== "tower") return `${style}:${bars}+${said}`;                        // your own mix: always with its effects
   const known = style === "tower" ? own : style === "direct" ? [] : own.filter(f => TcMixdef.DURING_FX.includes(f));   // what your PC takes from the type alone
   const other = said !== fxSaid(known, ownLevel(o));
   return style + (other || bars !== tcmBars(o) || style !== "tower" ? ":" + bars : "") + (other ? "+" + said : "");
@@ -1884,8 +1948,8 @@ function tcRated(o) {
 // the reverb's level, for this mix only: hold its button, or tap it on the waveform
 function oLevel(x, y) {
   const id = ui.sel, o = OPTS[id]; if (!o || !tcOK(o) || !liveOK(o) || tcStyle(o) === "direct") return;
-  if (!tcFx(o).includes("reverb")) tcChange(() => { ui.fx = [...tcFx(o), "reverb"].sort(); if (ui.fx.join() === [...liveFx(o)].sort().join()) ui.fx = null; });
-  TcLevel.open({ name: "Reverb", value: tcLevel(o), x, y, onlevel: v => { if (ui.sel === id) tcChange(() => { ui.rv = v === ownLevel(OPTS[id]) ? null : v; }); } });
+  if (!tcFx(o).includes("reverb")) tcChange(() => { ui.fx = [...tcFx(o), "reverb"].sort(); if (ui.fx.join() === [...baseFx(o)].sort().join()) ui.fx = null; });
+  TcLevel.open({ name: "Reverb", value: tcLevel(o), x, y, onlevel: v => { if (ui.sel === id) tcChange(() => { ui.rv = v === baseLevel(OPTS[id]) ? null : v; }); } });
 }
 // another type, length or effect: goes on from the same beat of the music, playing or paused
 function tcChange(fn) {
@@ -2029,7 +2093,7 @@ function towerMusic() {   // the owner's folders, once signed in: only those tha
 }
 window.addEventListener("online", () => { TC.bad.clear(); TC.off = false; });
 
-if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { heard, geom, fxSpans, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
+if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { get MX() { return MX; }, heard, geom, fxSpans, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
 // the styles strip: with live mixing every style plays at once; without it, styles are asked of your PC
 // a style drawn as its own curves: A on the top half, B on the bottom half, up = more (the same recipes as mixOf)
 // keep: one of the two parts has no bass, so this mix has no bass to swap and both keep theirs (recipe.both_bass)
@@ -2038,7 +2102,7 @@ function ownStyle(o) {
   const r = tcOK(o) ? o.data.live.def.recipe : { mix: o.data.kind === "layer" ? "layer" : null, style: (o.data.pv || {}).style };
   return r.mix === "layer" && !(tcOK(o) && tcFx(o).length) ? "layer" : r.style === "cut" && !r.mix ? "cut" : "tower";
 }
-const styleName = s => s === "cut" ? "Quick cut" : MIXN[s];
+const styleName = s => s === "cut" ? "Quick cut" : MX.nameOf(s) || MIXN[s];
 function styleIcon(s, keep) {
   const [vol, eq, flt] = (s === "layer" ? ["overlap", "end", null] : STYLE_SPEC[s === "cut" ? "direct" : s]) || [null, null, null], P = PALS[SET.pal];
   const cl = v => Math.max(0, Math.min(1, v)), lin = (t, a, b) => cl((t - a) / Math.max(.001, b - a));
@@ -2073,24 +2137,25 @@ function renderStyles(o) {
   el.hidden = false;
   const others = sug.filter(x => !(x.mix || /^mix_/.test(x.id)));
   if (liveOK(o)) {
-    const cur = STYLE_SPEC[ui.style] ? ui.style : "tower", fam0 = fam(o);
+    const tc = tcOK(o) || MX.mineOK(o), cur = tc ? styleOn() : STYLE_SPEC[ui.style] ? ui.style : "tower", list = tc ? MX.panelIds() : STYLES;
     const ratedIn = s => triedIn(o, s);
     const tried = ui.cmp ? ui.cmp.tried : [];
-    el.classList.remove("codes"); el.classList.add("icons"); el.classList.toggle("nofx", !tcOK(o));
-    const fxOn = tcOK(o) ? tcFx(o) : [];
-    // nine styles in a fixed 3 by 3 block, each drawn as its own curves; the six effects in one row under them
-    el.innerHTML = STYLES.map((s, i) => { const r = ratedIn(s), ti = tried.indexOf(o.id + "|" + s), look = s === "tower" ? ownStyle(o) : s;
-      return `<button type="button" data-style="${s}" style="grid-column:${i % 3 + 1};grid-row:${Math.floor(i / 3) + 1}" aria-pressed="${s === cur}" aria-label="${esc(styleName(look))}" class="${s === cur ? "on" : ""}" title="${esc(styleName(look) + (STYLE_HINT[look] ? ": " + STYLE_HINT[look] : ""))}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(look, tcOK(o) && !o.data.live.def.recipe.both_bass)}<span>${esc(styleName(look).replace(" blend", "").replace(", cut out", ", cut"))}</span>${ti >= 0 && new Set(tried).size > 1 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("")
-      + (!tcOK(o) ? "" : `<div class="o-fx">` + (cur === "direct" ? [] : FX_BTN).map(([c, name, d]) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><span>${c}</span></button>`).join("") + "</div>");
+    el.classList.remove("codes"); el.classList.add("icons"); el.classList.toggle("nofx", !tc);
+    const fxOn = tc ? tcFx(o) : [];
+    // the mix panel: nine types in a fixed 3 by 3 block, each drawn as its own curves (more of them scroll inside it); the six effects in one row under them
+    el.innerHTML = `<div class="o-types" id="oTypes">` + list.map(s => { const r = ratedIn(s), ti = tried.indexOf(o.id + "|" + s), look = s === "tower" ? ownStyle(o) : s, own = MX.get(s);
+      if (own) return `<button type="button" data-style="${s}" aria-pressed="${s === cur}" aria-label="${esc(MX.said(own))}" class="${s === cur ? "on" : ""}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${MX.tile(own, !o.data.live.def.recipe.both_bass)}${ti >= 0 && new Set(tried).size > 1 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`;
+      return `<button type="button" data-style="${s}" aria-pressed="${s === cur}" aria-label="${esc(styleName(look))}" class="${s === cur ? "on" : ""}" title="${esc(styleName(look) + (STYLE_HINT[look] ? ": " + STYLE_HINT[look] : ""))}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(look, tc && !o.data.live.def.recipe.both_bass)}<span>${esc(styleName(look).replace(" blend", "").replace(", cut out", ", cut"))}</span>${ti >= 0 && new Set(tried).size > 1 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("") + `</div><button type="button" class="o-types-more" id="oTypesMore" hidden></button>`
+      + (!tc ? "" : `<div class="o-fx">` + (cur === "direct" ? [] : FX_BTN).map(([c, name, d]) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><span>${c}</span></button>`).join("") + "</div>");
     el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oStyle(b.dataset.style, true); });
     el.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; const f = b.dataset.fx;
-      tcChange(() => { const on = new Set(tcFx(o)); on.has(f) ? on.delete(f) : on.add(f); ui.fx = [...on].sort().join() === [...liveFx(o)].sort().join() ? null : [...on]; }); });
+      tcChange(() => { const on = new Set(tcFx(o)); on.has(f) ? on.delete(f) : on.add(f); ui.fx = [...on].sort().join() === [...baseFx(o)].sort().join() ? null : [...on]; }); });
+    MX.window9(cur);
   } else {
     el.classList.remove("codes"); el.classList.remove("icons");
     renderTry(o);
     return;
   }
-  const on = el.querySelector(".on"); if (on && on.scrollIntoView && !el.dataset.scrolled) { on.scrollIntoView({ block: "nearest", inline: "nearest" }); }
 }
 function tryChip(o, x) {
   const r = mine().filter(q => q.option_id === o.id && q.kind === "suggest" && (q.suggest || []).includes(x.id)).pop(), a = r ? (r.synced_at ? "making" : "sent") : null;
@@ -2109,6 +2174,7 @@ function bindTry(o, el, sug) {
 }
 function oStyle(s, play) {
   const o = OPTS[ui.sel];
+  if (MX.get(s) || MX.get(ui.style)) ui.fx = ui.rv = null;      // your own mixes come with their own effects
   if (play && o && PL.mode === "tc" && PL.playing(o)) return tcChange(() => { ui.style = s; lsSet("tcr-style", s); });   // playing: goes on in the new type
   ui.style = s; lsSet("tcr-style", s);
   renderOne();
@@ -2132,7 +2198,7 @@ function oLoadPlay(o, from) {
 function cmpItems() {
   const W = OP ? ways(OP) : [];
   if (W.length > 1 || !W.length || !liveOK(W[0])) return W.map(o => ({ id: o.id, style: null }));
-  return STYLES.map(s => ({ id: W[0].id, style: s }));
+  return (tcOK(W[0]) ? MX.panelIds() : STYLES).map(s => ({ id: W[0].id, style: s }));
 }
 function oHear() {
   ctx();   // a tap: lets the phone play live mixes from here on
@@ -2152,7 +2218,7 @@ function oSeek(t, play) {
   oDraw();
 }
 function cmpGo(it) {
-  if (it.style) { ui.style = it.style; lsSet("tcr-style", it.style); }
+  if (it.style) { if (MX.get(it.style) || MX.get(ui.style)) ui.fx = ui.rv = null; ui.style = it.style; lsSet("tcr-style", it.style); }
   oSelect(it.id, true);
 }
 function oCompare(bi) {
@@ -2405,7 +2471,7 @@ function oRate(n) {
   if (ui.cmp && ui.cmp.run) ui.cmp.run = false;
   if (ui.pend && ui.pend.r === n) return oUndo();      // the same rating again: taken back
   if (ui.pend) { ui.pend.r = n; ui.pend.closed = false; whyWait(); oPrompt(); renderStyles(OPTS[ui.sel]); return; }
-  const ro = OPTS[ui.sel], rs = liveOK(ro) ? (STYLE_SPEC[ui.style] ? ui.style : "tower") : null, rl = rs ? barsFor(ro) : null;
+  const ro = OPTS[ui.sel], rs = liveOK(ro) ? styleOn() : null, rl = rs ? barsFor(ro) : null;
   ui.pend = { id: ui.sel, r: n, t0: Date.now(), why: new Set(), style: !rs ? null : tcOK(ro) ? tcRated(ro) : rs + (rl !== tcmBars(ro) ? ":" + rl : "") };
   whyWait();
   ui.pend.timer = setInterval(() => { if (!ui.pend) return; if (Date.now() - ui.pend.t0 >= ui.pend.wait) oCommit(); else oPrompt(); }, 200);
@@ -2492,11 +2558,11 @@ function plSheet() {
 }
 function waysSheet() {
   if (!OP) return;
-  const W = ways(OP), other = OP.opts.filter(o => !playable(o)), cur = OPTS[ui.sel];
+  const W = ways(OP), other = OP.opts.filter(o => !playable(o) && !o.data.mine), cur = OPTS[ui.sel];
   // ideas your PC can make (echo out, longer blend...): here, so the main screen stays simple
   const sug = (META.feedback && META.feedback.suggest) || [], ideas = sug.filter(x => !(x.mix || /^mix_/.test(x.id)) && x.id !== "longer" && x.id !== "shorter");
   const li = (o, i) => { const [nm, h] = wayName(o, i === 0 && !o.data.variant), r = rating(o.id);
-    return `<button type="button" class="o-li" data-w="${esc(o.id)}"><span class="nm"><span>${esc(nm)}${h ? " · " + esc(h) : ""}</span><small>${esc(who(o.data.name))} · score ${Math.round(o.score)}</small></span><span class="ct" style="font:600 13px var(--body);color:var(--muted)">${r ? `<i class="dot" style="--rc:${OR[r - 1][0]}"></i>` + RATE[r - 1].l.replace("-", " ") : o.id === ui.sel ? "playing" : ""}</span></button>`; };
+    return `<button type="button" class="o-li" data-w="${esc(o.id)}"><span class="nm"><span>${esc(nm)}${h ? " · " + esc(h) : ""}</span><small>${esc(who(o.data.name))} · ${o.data.mine ? "no score yet" : "score " + Math.round(o.score)}</small></span><span class="ct" style="font:600 13px var(--body);color:var(--muted)">${r ? `<i class="dot" style="--rc:${OR[r - 1][0]}"></i>` + RATE[r - 1].l.replace("-", " ") : o.id === ui.sel ? "playing" : ""}</span></button>`; };
   ui.sheetReturn = $("oMore");
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Every way to mix it</h2><button type="button" class="btn" data-close>Close</button></div>
     <div class="pairnm">${esc(OP.key)} · ${esc(shortT(song(OP.a)))} → ${esc(shortT(song(OP.b)))}</div>
@@ -2521,6 +2587,7 @@ function setSheet() {
       <div style="display:flex;justify-content:space-between;font:12px var(--mono);color:var(--muted)"><span>40</span><span>95</span></div></div>
     <div class="o-set" style="grid-template-columns:1fr auto;align-items:center"><div><div class="t">Ways to compare</div><div class="d">Plays by itself the first time you hear a pair.</div></div>
       <div class="o-step"><button type="button" id="sDec" aria-label="Fewer">−</button><b id="sN">${SET.n}</b><button type="button" id="sInc" aria-label="More">+</button></div></div>
+    ${MX.on() ? `<button type="button" class="o-set mx-row" id="sPanel"><span><b class="t">Mix panel</b><small class="d">Choose which mixes show, and their order. ${MX.count().join(" of ")} showing.</small></span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` : ""}
     <div class="o-set"><div class="t">Waveform style</div>
       <div class="o-skins">${Object.entries(SKINS).map(([k, S]) => `<button type="button" class="o-skin" data-skin="${k}" aria-pressed="${SET.skin === k}" aria-label="${S.label}" style="--sp:${S.p}">${S.c.map(c => `<i style="background:${c}"></i>`).join("")}${S.name}</button>`).join("")}</div></div>
     <div class="o-set"><div class="t">Styles</div>
@@ -2548,6 +2615,7 @@ function setSheet() {
     $("sMusic").onclick = () => $("sMusicF").click();
     $("sMusicF").onchange = e => { if (!e.target.files.length) return; addMusic(e.target.files); renderOne(); say(); };
   }
+  if ($("sPanel")) $("sPanel").onclick = () => { closeSheet(); MX.panel(); };
   $("sList").onclick = () => { closeSheet(); setView("list"); };
   if ($("sPeople")) $("sPeople").onclick = () => { closeSheet(); ui.sheetReturn = $("oGear"); people(); };
 }
@@ -2558,7 +2626,7 @@ function setView(v) {
   window.scrollTo({ top: 0 });
 }
 $("oneBtn").onclick = () => { stop(); setView("one"); };
-window.addEventListener("resize", () => { if (ui.view === "one") oDraw(true); });
+window.addEventListener("resize", () => { if (ui.view === "one") { oDraw(true); MX.roll(); } });
 
 /* ---------- people (admin): who can open Research ---------- */
 async function people() {
@@ -2623,6 +2691,9 @@ async function boot() {
   window.addEventListener("pagehide", obHide);
   window.addEventListener("online", () => { for (const e of obMine()) e.next = 0; flush(); });
 }
+// your own mixes, the editor, the panel, and dragging where a song goes out and the next comes in (tower/mixes.js)
+const MX = TcMixes({ $, esc, ui, PL, TC, sb, newId, CAN_TC, STYLES, MIXN, PALS, SET, SECN, FX_BTN, FX_ID, ICON, admin: () => ADMIN, me: () => ME && ME.id, opts: () => OPTS, song, shortT, rating, heard, geom, fxSpans, waveGet, tcOK, liveOK, tcDef, tcStyle, tcLevel, liveFx, ownLevel, barsFor,
+  ownStyle, styleName, styleIcon, toast, sheet, closeSheet, renderOne, tcChange, ctx, flush, loadPlay: oLoadPlay, undo: oUndo, settings: setSheet, ways: () => OP ? ways(OP) : [], barLen: o => 240 / (song(o.a).bpm || 120), render: () => render(), setStyle: s => { ui.style = s; lsSet("tcr-style", s); } });
 boot();
 })();
 </script>

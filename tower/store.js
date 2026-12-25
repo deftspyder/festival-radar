@@ -38,22 +38,25 @@
     if (busy || !D.me) return;
     busy = true;
     try {
+      // your own mixes and spots first (a rating may be of one), then ratings (a set may lean on one), then the sets
+      for (const e of mine().filter(x => !x.id && x.set === "_shared")) await sendEdit(e);
       await sendRatings();
-      for (const e of mine().filter(x => !x.id)) {
-        const cols = "id,client_id,synced_at,result";
-        let { data, error } = await sb.from("tc_set_edits").insert({ client_id: e.cid, set_id: e.set, kind: e.kind, payload: e.payload }).select(cols).single();
-        if (error && error.code === "23505") ({ data, error } = await sb.from("tc_set_edits").select(cols).eq("client_id", e.cid).maybeSingle());   // it got through before, only the answer was lost
-        if (error || !data) {
-          if (error && /^(22|23|42)/.test(error.code || "")) { drop(e); onRefused("That change couldn't be saved. Nothing was changed."); continue; }
-          throw new Error((error || {}).message || "not sent");
-        }
-        e.id = data.id; saveOut();
-      }
+      for (const e of mine().filter(x => !x.id)) await sendEdit(e);
       tries = 0; D.offline = false;
     } catch (x) {                            // no connection: the rest wait behind it, in order
       D.offline = true; clearTimeout(timer); timer = setTimeout(send, Math.min(60e3, 2000 * 2 ** Math.min(5, tries++)));
     } finally { busy = false; }
     onChange();
+  }
+  async function sendEdit(e) {
+    const cols = "id,client_id,synced_at,result";
+    let { data, error } = await sb.from("tc_set_edits").insert({ client_id: e.cid, set_id: e.set, kind: e.kind, payload: e.payload }).select(cols).single();
+    if (error && error.code === "23505") ({ data, error } = await sb.from("tc_set_edits").select(cols).eq("client_id", e.cid).maybeSingle());   // it got through before, only the answer was lost
+    if (error || !data) {
+      if (error && /^(22|23|42)/.test(error.code || "")) { drop(e); onRefused("That change couldn't be saved. Nothing was changed."); return; }
+      throw new Error((error || {}).message || "not sent");
+    }
+    e.id = data.id; saveOut();
   }
   /* Ratings Research could not send yet go first: an edit may lean on the mix you just approved. Same rules as
      research-next.html (its outbox, its ids): the id makes a repeat harmless. */
@@ -241,6 +244,7 @@
   function types() {
     const L = ((D.shared || {}).templates || []).slice();
     for (const e of mine().filter(x => x.set === "_shared" && x.kind === "edit" && !(x.id && x.id <= ((D.shared || {}).seen || 0)))) for (const o of e.payload.ops) {
+      if (o.op !== "save_type" && o.op !== "delete_type") continue;         // your own mixes and spots: tower/mixes.js
       const i = L.findIndex(t => t.id === o.id), t = { id: o.id, name: o.name, note: "Your own", own: true, knots: o.points, points: o.points };
       if (o.op === "delete_type") { if (i >= 0) L.splice(i, 1); } else if (i >= 0) L[i] = t; else L.push(t);
     }
