@@ -12,7 +12,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   async function phone({ w = 390, h = 844, flags = {}, at = '', wait = true, setup } = {}) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, serviceWorkers: 'block' });
     await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: demo }));
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: 'text/css', body: '' }));
     await ctx.route(/research-next\.html|\/arrivals\/(\?|audition)/, r => r.fulfill({ contentType: 'text/html', body: 'OTHER PAGE' }));

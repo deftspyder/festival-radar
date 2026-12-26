@@ -12,7 +12,8 @@ Arrivals beta requirements, decisions and technical notes are kept in the Tower 
 Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here too.
 
 - Phone app (`tower/`): how it talks to the PC is `docs/contracts/phone-sets.md` there. Set logic stays on the PC. Tests:
-  `node tools/tower-test/app_test.js`; clickable preview with made-up data: `tools/tower-test/build_preview.js`.
+  `node tools/tower-test/app_test.js`; playing with no signal and with the screen off: `node tools/tower-test/offline_test.js <dir>` (same folder as
+  `tools/research-test/live_test.js`). A new file the phone app loads must be added to the list in `tower/sw.js`, or it won't open offline. Clickable preview with made-up data: `tools/tower-test/build_preview.js`.
 
 ## Rules for this repo
 - This repo is **public**: never commit keys, tokens, account IDs, email addresses or other private data. The PC's

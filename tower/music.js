@@ -212,8 +212,9 @@
   }
   // the file of a song, from the nearest place: a drive or the phone first, then Dropbox, then Google Drive
   // size: what the PC says; it picks between files with one name
+  // a copy kept for playing offline (keep.js) comes before all of them: it is that exact file, and needs no signal, drive or tap
   function find(name, near, size) {
-    if (!name) return null; const k = fold(name);
+    if (!name) return null; const k = fold(name), kept = window.TCKeep && TCKeep.song(name, size); if (kept) return kept;
     for (const kind of near ? ["usb", "phone"] : ["usb", "phone", "dropbox", "drive"]) {
       const f = S[kind].files.get(k); if (!f) continue; const L = [f, ...(f.also || [])], hit = size && L.find(x => x.size === size);
       if (hit || L.length === 1 || !size || L.every(x => x.size)) return Object.assign({ kind }, hit || f);

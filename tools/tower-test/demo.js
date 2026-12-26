@@ -75,7 +75,7 @@
   }
 
   /* ---------- the parts of supabase-js the pages use ---------- */
-  const LIB = () => DB.songs.map(s => ["t:" + s.id, s.id, `${s.artist} - ${s.title}.wav`, 48044, s.title, s.artist, s.duration, s.bpm, s.cam, "done"]).concat([["f:zz", null, "Quill Moreau - Unmixed.wav", 48044, "Unmixed", "Quill Moreau", 288, null, null, "not_in_library"]]);
+  const LIB = () => DB.songs.map(s => ["t:" + s.id, s.id, s.file || `${s.artist} - ${s.title}.wav`, s.size || 48044, s.title, s.artist, s.duration, s.bpm, s.cam, "done"]).concat([["f:zz", null, "Quill Moreau - Unmixed.wav", 48044, "Unmixed", "Quill Moreau", 288, null, null, "not_in_library"]]);
   const T = { tc_songs: () => DB.songs, tc_options: () => DB.options, tc_playlists: () => DB.playlists, tc_ratings: () => DB.ratings, tc_set_edits: () => DB.edits, tc_meta: () => [{ key: "sync", value: { at: F.pcOff ? now() - 7200 : now() } }],
     tc_sets: () => DB.sets.concat({ id: "_shared", value: Object.assign({ library: "v1" }, DB.shared) }, { id: "_library", value: { v: 1, songs: LIB() } }), ar_charts: () => DB.charts.map(([slug, name], i) => ({ slug, name, sort: i })), ar_subs: () => DB.charts.map(([chart]) => ({ chart, created_at: "2026-12-01T00:00:00Z" })),
     ar_entries: () => DB.charts.flatMap(([chart, , n], c) => Array.from({ length: n }, (_, i) => ({ chart, track_id: c * 10 + i + 1, position: i + 1, peak: i + 1, first_seen: day(i) }))), ar_tracks: () => Array.from({ length: 30 }, (_, i) => ({ id: i + 1, title: "Track " + (i + 1), artists: "Nobody" })), ar_reviews: () => [], ar_prefs: () => [], ar_pc: () => [] };
@@ -104,6 +104,9 @@
     for (let i = 0; i < n; i++) { const t = i / r, k = t % .47, c = 110 * 2 ** (h / 12); b[44 + i] = 128 + 40 * Math.exp(-k * 14) * Math.sin(6.283 * (52 * k + 5 * (1 - Math.exp(-k * 30)))) + 9 * (1 - Math.exp(-k * 9)) * (Math.sin(6.283 * c * t) + Math.sin(6.283 * c * 1.5 * t)); }
     return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
   }
+  // a real mix of two songs (offline_test.js): their names, lengths and sizes, and the mix as the PC publishes it
+  if (F.live) { [1, 2].forEach((id, i) => { const s = DB.songs[id - 1], k = "ab"[i]; s.duration = F.live.duration[k]; s.file = F.live.files[k]; s.size = F.live.size[k]; }); const o = DB.options.find(x => x.id === "1-2-1"); o.preview_path = null; o.data.live = F.live.live; }
+  try { localStorage.setItem("sb-demo-auth-token", JSON.stringify({ user: { id: ME } })); if (!F.session) localStorage.removeItem("sb-demo-auth-token"); } catch (e) {}
   window.supabase = { createClient: () => ({
     auth: { getSession: async () => ({ data: { session: F.session ? { user: { id: ME } } : null } }) }, from: Q,
     channel() { const c = { on: () => c, subscribe: () => c }; return c; }, removeChannel() {},

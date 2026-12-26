@@ -3,7 +3,7 @@
 // effects or length goes on in place, a rating names what was heard, and the page plays the same samples as the player
 // does from the whole songs. Songs, mixes and parts are made up (live_songs.py).
 // Run: python tools/research-test/live_songs.py <Tower Control checkout> <folder>
-//      node tools/research-test/live_test.js <folder> [play|change|sound]    (SHOTS=<folder> also saves phone screenshots)
+//      node tools/research-test/live_test.js <folder> [play|change|sound|kept]    (SHOTS=<folder> also saves phone screenshots)
 const H = require('./harness.js'), fs = require('fs'), path = require('path'), os = require('os');
 if (!/UTF-?8/i.test(process.env.LC_ALL || process.env.LANG || '')) process.env.LC_ALL = 'C.UTF-8';   // else the test browser cannot open a file with an accent in its name
 const dir = process.argv[2], only = process.argv[3];
@@ -321,9 +321,27 @@ async function sound(T) {
   }
 }
 
+// songs copied to the phone (tower/keep.js) play with no parts from the PC, in every type and effect, also with the screen off
+async function kept(T) {
+  const { ok } = T, o = JSON.parse(JSON.stringify(O.blend)); o.parts = null; const db = db0({ '1-2-4-1': o }), f = o.files;
+  db.audio['whole-a'] = fs.readFileSync(path.join(dir, 'songs', f.a)); db.audio['whole-b'] = fs.readFileSync(path.join(dir, 'songs', f.b));
+  const p = await T.phone(db); await p.open('research-next.html'); ok(!await p.evaluate(() => TC_TEST.tcOK(TC_TEST.OPTS()['1-2-4-1'])), 'no parts and no songs: it has to wait for the PC');
+  await p.evaluate(async f => { for (const k of 'ab') await TCKeep.go([{ key: TCKeep.songKey(f[k], 0), kind: 'song', name: f[k], size: 0, get: async () => (await fetch('/__audio/whole-' + k)).blob() }]); }, f);
+  await p.open('research-next.html', '&again'); db.fetched.length = 0; await sel(p, '1-2-4-1'); await plays(p); ok(true, 'after a reload the copies on the phone play the mix live');
+  const types = await p.$$eval('[data-style]', e => e.map(x => x.dataset.style)), fx = await p.$$eval('[data-fx]', e => e.map(x => x.dataset.fx)), silent = [];
+  const heard = () => p.evaluate(async () => { const n = TC_TEST.TC.node.node, c = TC_TEST.actx(), a = c.createAnalyser(); n.connect(a); const x = new Float32Array(2048); let top = 0; for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 30)); a.getFloatTimeDomainData(x); top = Math.max(top, ...x.map(Math.abs)); } n.disconnect(a); return top; });
+  for (const t of types) { await p.evaluate(t => { TC_TEST.ui.fx = null; document.querySelector(`[data-style="${t}"]`).click(); }, t); await plays(p); await p.waitForTimeout(250); await jump(p, 6); await plays(p); const v = await p.evaluate(() => TC_TEST.PL.mode); if (v !== 'tc' || await heard() < .005) silent.push(t); }
+  await p.evaluate(() => { document.querySelector('[data-style="tower"], [data-style]').click(); });
+  for (const x of fx) { await p.evaluate(x => document.querySelector(`[data-fx="${x}"]`).click(), x); await plays(p); await p.waitForTimeout(250); await jump(p, 6); await plays(p); const q = await at(p); if (!q.fx.includes(x) || await heard() < .005) silent.push(x); await p.evaluate(x => document.querySelector(`[data-fx="${x}"]`).click(), x); }
+  ok(types.length === 9 && fx.length === 6 && !silent.length, `${types.length} types and ${fx.length} effects play live from the copies ${silent.join()}`); ok(!db.fetched.some(n => /mp3|whole/.test(n)), 'and nothing is loaded for them');
+  await jump(p, 1); await plays(p); await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); const a = await at(p); await p.waitForTimeout(1500); const b = await at(p);
+  ok(b.on && !b.paused && b.t > a.t + 1 && await p.evaluate(() => TCNow.held && navigator.mediaSession.playbackState === 'playing' && / into /.test(navigator.mediaSession.metadata.title)), 'screen off: the live mix goes on, and the lock screen has it');
+  await p.evaluate(() => TC_TEST.PL.pause()); ok(await p.evaluate(() => !TCNow.held), 'paused: the silent sound stops too');
+}
+
 (async () => {
   const T = await H.start();
-  try { if (!only || only === 'play') await playing(T); if (!only || only === 'change') await seamless(T); if (!only || only === 'sound') await sound(T); }
+  try { if (!only || only === 'play') await playing(T); if (!only || only === 'change') await seamless(T); if (!only || only === 'sound') await sound(T); if (!only || only === 'kept') await kept(T); }
   catch (e) { T.ok(false, 'stopped: ' + e.stack.split('\n').slice(0, 6).join(' | ')); }
   for (const d of TMP) fs.rmSync(d, { recursive: true, force: true });
   await T.stop();

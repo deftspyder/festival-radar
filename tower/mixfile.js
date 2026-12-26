@@ -1,0 +1,51 @@
+/* One mix made on this phone from its two songs, with Tower Control's own player (player/). tower/ makes a file of it, which
+   plays like any song: with the screen off, and with no signal. The parts of songs are read as research-next.html reads them. */
+(function () {
+  "use strict";
+  const RATE = 48000;
+  // the seconds of a song a mix can use at any type and length offered in Research (the same as fr_sync.py part_spans)
+  function span(def, k) {
+    const t = def.tempo, n = 4 * Math.max(16, def.recipe.overlap);
+    return k === "a" ? [Math.max(0, def.a.loop.start_s - 16 * t.a_beat_s - 1), def.a.consumed_to_s + 1] : [Math.max(0, def.b.entry_s - n * t.b_beat_s - 1), def.b.entry_s + (n + 16) * t.b_beat_s + 1];
+  }
+  // the stretch of a decoded song that a mix needs; the rest is let go of. length: what the song should last
+  function cut(all, [s0, s1], length, make) {
+    if (length && Math.abs(all.duration - length) > 2) throw new Error("another song with the same file name");
+    const sr = all.sampleRate, i0 = Math.floor(s0 * sr), i1 = Math.min(all.length, Math.ceil(s1 * sr)), buf = make(2, i1 - i0, sr);
+    for (const c of [0, 1]) buf.copyToChannel(all.getChannelData(Math.min(c, all.numberOfChannels - 1)).subarray(i0, i1), c);
+    return { buf, from: i0 / sr };
+  }
+  // a part your PC cut (fr_sync.py cut_part): it starts with a click, and the time is counted from there
+  function part(buf, from_s) {
+    const x = buf.getChannelData(0), sr = buf.sampleRate;
+    let at = 0; for (let i = 0; i < 0.17 * sr; i++) if (Math.abs(x[i]) > Math.abs(x[at])) at = i;
+    let near = 0; for (let i = 0; i < at + 0.1 * sr; i++) if (Math.abs(i - at) > 100) near = Math.max(near, Math.abs(x[i]));   // a click with silence around it
+    if (Math.abs(x[at]) < 0.2 || near > 0.3 * Math.abs(x[at])) throw new Error("the part has no start mark");
+    return { buf, from: from_s - at / sr };
+  }
+  const secs = def => { const t = def.tempo; return 16 * t.a_beat_s + TcMixdef.timeAt(t, t.overlap_beats + 16); };      // as research-next.html shows it
+  function wav(b) {
+    const n = b.length, sr = b.sampleRate, L = b.getChannelData(0), R = b.getChannelData(1), v = new DataView(new ArrayBuffer(44 + n * 4)), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt()));
+    w(0, "RIFF"); v.setUint32(4, 36 + n * 4, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 4, true);
+    const edge = sr * 0.02, to = (x, i) => Math.round(Math.max(-1, Math.min(1, x * Math.min(1, i / edge, (n - 1 - i) / edge))) * 32767);
+    for (let i = 0; i < n; i++) { v.setInt16(44 + i * 4, to(L[i], i), true); v.setInt16(46 + i * 4, to(R[i], i), true); }
+    return new Blob([v.buffer], { type: "audio/wav" });
+  }
+  /* o: the mix (tc_options row). from(k): { file: Blob } the whole song, or { part: ArrayBuffer, from_s }; k is "a" or "b".
+     One at a time: a decoded song is about 100 MB until its stretch is cut out. */
+  let line = Promise.resolve();
+  const make = (o, from, lengths = {}, base = "../player/") => { const p = line.then(() => build(o, from, lengths, base)); line = p.catch(() => {}); return p; };
+  async function build(o, from, lengths, base) {
+    const def = o.data.live.def, ctx = new OfflineAudioContext(2, Math.ceil(secs(def) * RATE), RATE), S = [];
+    for (const k of ["a", "b"]) {
+      const f = await from(k), buf = await ctx.decodeAudioData(f.part || await f.file.arrayBuffer());
+      S.push(f.part ? part(buf, f.from_s) : cut(buf, span(def, k), lengths[k], (c, n, r) => new AudioBuffer({ numberOfChannels: c, length: n, sampleRate: r })));
+    }
+    const p = await TcPlayer.create(ctx, base);
+    await p.track(0, S[0].buf); await p.track(1, S[1].buf);
+    const info = await p.mix(def, [S[0].from, S[1].from]);
+    await p.seek(info.start); await p.play();
+    return wav(await ctx.startRendering());
+  }
+  window.TCMixFile = { span, cut, part, make };
+})();
