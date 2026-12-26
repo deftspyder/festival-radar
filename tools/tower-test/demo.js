@@ -31,6 +31,8 @@
     return db;
   }
   const best = (db, a, b) => db.options.filter(o => o.a === a && o.b === b && o.rating === 5).sort((x, y) => y.score - x.score)[0];
+  // songs Syndicate doesn't know, measured by the PC: BPM and key, no mixes. The rows of the song list, as in LIB
+  const MEASURED = [["f:ms", null, "Ona Reyes - Measured.wav", 48044, "Measured", "Ona Reyes", 260, 126, "7A", "measured"]];
   function pub(db, v) {                       // joins, length and places as the PC would publish them
     const old = Object.fromEntries(v.joins.map(j => [j.key, j]));
     v.joins = v.items.slice(1).map((b, i) => { const a = v.items[i], key = a.occ + ">" + b.occ, k = old[key]; if (k && k.mix_id) return Object.assign(k, { local: undefined }); const o = best(db, a.track, b.track);
@@ -40,7 +42,7 @@
       return { index: i, after: a ? a.occ : null, fit: Math.max(20, 96 - d - (i ? 0 : 6)), duration_s: v.duration_s + x.duration_s - 31, to_approve: (a && !best(db, a.track, x.track) ? 1 : 0) + (b && !best(db, x.track, b.track) ? 1 : 0) }; }).sort((p, q) => q.fit - p.fit).slice(0, 3); });
     // best fit first, much simpler than the real one: how far the BPM is from the set's own line or songs
     const T = db.shared.templates.find(t => t.id === v.template), ask = v.items.map(x => x.bpm).concat(T ? T.points.map(p => p[1]) : []), off = x => Math.min(...ask.map(b => Math.abs(b - x.bpm)));
-    v.fits = ask.length ? db.songs.filter(x => !v.items.concat(v.standby).some(y => y.track === x.id)).sort((a, b) => off(a) - off(b) || a.title.localeCompare(b.title)).map(x => x.id) : [];
+    v.fits = ask.length ? db.songs.filter(x => !v.items.concat(v.standby).some(y => y.track === x.id)).sort((a, b) => off(a) - off(b) || a.title.localeCompare(b.title)).map(x => x.id).concat(MEASURED.map(m => m[0]).filter(r => !v.items.concat(v.standby).some(y => y.ref === r))) : [];
     v.at = now();
   }
   let DB; try { DB = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {} DB = DB || seed();
@@ -79,7 +81,7 @@
   }
 
   /* ---------- the parts of supabase-js the pages use ---------- */
-  const LIB = () => DB.songs.map(s => ["t:" + s.id, s.id, `${s.artist} - ${s.title}.wav`, 48044, s.title, s.artist, s.duration, s.bpm, s.cam, "done"]).concat([["f:zz", null, "Quill Moreau - Unmixed.wav", 48044, "Unmixed", "Quill Moreau", 288, null, null, "not_in_library"]]);
+  const LIB = () => DB.songs.map(s => ["t:" + s.id, s.id, `${s.artist} - ${s.title}.wav`, 48044, s.title, s.artist, s.duration, s.bpm, s.cam, "done"]).concat([["f:zz", null, "Quill Moreau - Unmixed.wav", 48044, "Unmixed", "Quill Moreau", 288, null, null, "not_in_library"]], MEASURED);
   const T = { tc_songs: () => DB.songs, tc_options: () => DB.options, tc_playlists: () => DB.playlists, tc_ratings: () => DB.ratings, tc_set_edits: () => DB.edits, tc_meta: () => [{ key: "sync", value: { at: F.pcOff ? now() - 7200 : now() } }],
     tc_sets: () => DB.sets.concat({ id: "_shared", value: Object.assign({ library: "v1" }, DB.shared) }, { id: "_library", value: { v: 1, songs: LIB() } }), ar_charts: () => DB.charts.map(([slug, name], i) => ({ slug, name, sort: i })), ar_subs: () => DB.charts.map(([chart]) => ({ chart, created_at: "2026-12-01T00:00:00Z" })),
     ar_entries: () => DB.charts.flatMap(([chart, , n], c) => Array.from({ length: n }, (_, i) => ({ chart, track_id: c * 10 + i + 1, position: i + 1, peak: i + 1, first_seen: day(i) }))), ar_tracks: () => Array.from({ length: 30 }, (_, i) => ({ id: i + 1, title: "Track " + (i + 1), artists: "Nobody" })), ar_reviews: () => [], ar_prefs: () => [], ar_pc: () => [] };

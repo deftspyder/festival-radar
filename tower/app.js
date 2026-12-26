@@ -66,13 +66,14 @@
      The order stays put while the list is open, so songs don't move under your finger as you add them. L: [song or null, name, entry] */
   function byFit(s, L) {
     if (!(S.fits || []).length) S.fits = s.fits;
-    const at = new Map((S.fits || []).map((t, i) => [t, i])), rank = x => x && at.has(x.track) ? at.get(x.track) : Infinity;
+    const at = new Map((S.fits || []).map((t, i) => [t, i])), rank = x => !x ? Infinity : at.has(x.track) ? at.get(x.track) : at.has(x.ref) ? at.get(x.ref) : Infinity;
     const A = L.map(([x, name, e]) => ({ r: rank(x), x, name: String(name), e })).sort((a, b) => (a.r === b.r ? 0 : a.r - b.r) || !a.x - !b.x || a.name.localeCompare(b.name)), n = A.filter(o => o.r < Infinity).length;
     return { L: A.map(o => o.e), n };
   }
-  /* songs go to their best place in the set (your PC finds it); one it hasn't analyzed yet, or an older PC: to Standby */
+  /* songs go to their best place in the set (your PC finds it); one it hasn't analyzed yet, or an older PC: to Standby.
+     measured: Syndicate doesn't know the song, so your PC knows its BPM and energy but no mixes */
   function addTo(id, L) {
-    const ops = L.map(x => ({ op: "add_standby", ref: x.ref, key: TC.key() })), occs = (D.shared || {}).place_added ? ops.filter((o, i) => L[i].analysed).map(o => o.key) : [], n = occs.length, w = L.length - n;
+    const ops = L.map(x => ({ op: "add_standby", ref: x.ref, key: TC.key() })), occs = (D.shared || {}).place_added ? ops.filter((o, i) => L[i].analysed || L[i].measured).map(o => o.key) : [], n = occs.length, w = L.length - n;
     TC.ops(id, n ? ops.concat({ op: "place_added", occs }) : ops);
     say(!n ? (L.length === 1 ? "Added" : pl(w, "song") + " added") + " to Standby" : w ? `${pl(n, "song")} added. ${w} not analyzed yet, in Standby.` : n === 1 ? "Added. Your PC is placing it." : pl(n, "song") + " added. Your PC is placing them.", id);
   }
@@ -92,6 +93,7 @@
   const away = (s, j) => { try { sessionStorage.setItem("tc-away", JSON.stringify({ set: s, join: j })); } catch (e) {} };
   function research(s, j, opt) {
     const [a, b] = ends(s, j), A = D.songs[(a || {}).track], B = D.songs[(b || {}).track];
+    const no = [a, b].find(x => x && x.measured); if (no) return say(`No mixes for ${no.title} yet. Add it to Syndicate on your PC to get them.`);
     if (!A || !B || !A.code || !B.code) return say("Your PC is still getting these songs ready. Try again in a moment.");
     away(s.id, j.key); location.href = `${RES}&pair=${encodeURIComponent(A.code + "2" + B.code)}${opt ? "&opt=" + encodeURIComponent(opt) : ""}&set=${encodeURIComponent(s.id)}`;
   }
