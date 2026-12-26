@@ -393,6 +393,7 @@ body.mx-open { overflow: hidden }
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="tower/music.js"></script>
 <script src="player/mixdef.js"></script>
+<script src="player/mixfind.js"></script>
 <script src="tower/mixes.js"></script>
 <script src="player/level.js"></script>
 <script src="player/player.js"></script>
@@ -1157,7 +1158,7 @@ const ICON = {
 
 // which pairs and ways still need you
 const playable = o => hasPv(o) && !o.data.held && !fixingNow(o);
-const wanted = o => playable(o) && !o.data.mine && !pending(o.id) && (rating(o.id) == null || (ADMIN && o.status === "ready"));
+const wanted = o => playable(o) && !MX.own(o) && !pending(o.id) && (rating(o.id) == null || (ADMIN && o.status === "ready"));
 // a pair is done when one of its ways got G6 (5, approved), you skipped it, or a Crash said the songs don't fit.
 // A low rating alone doesn't finish it (Bill, 21 Nov 2026): you stay and try its other spots and styles.
 // Nor does a 4 (Bill, 10 Dec 2026): Smooth is a mix for refining, not an approval.
@@ -1166,7 +1167,7 @@ function pairDone(p) {
   if (p.opts.some(o => rating(o.id) === 5)) return true;
   return mine().some(r => inPair(p, r) && (r.kind === "skip" || (r.kind === "rate" && r.rating === 1 && (r.symptoms || []).includes("fit"))));
 }
-function needs(p) { return !qDone(p) && p.opts.some(o => playable(o) && !o.data.mine && !pending(o.id) && !styleOnly(o)); }
+function needs(p) { return !qDone(p) && p.opts.some(o => playable(o) && !MX.own(o) && !pending(o.id) && !styleOnly(o)); }
 // what you rated a way in a style (its own rating, or the version your PC made in that style); null = not tried
 function triedIn(o, s) {
   const mr = mine().filter(r => r.kind === "rate" && r.option_id === o.id && !/\+/.test(r.style || "") && (String(r.style || "tower").split(":")[0]) === s).pop();   // "+": rated with other effects, a version of its own
@@ -1200,8 +1201,9 @@ const styleOnly = o => { const v = o.data.variant; if (!v || !v.mix) return fals
   if (/^own_/.test(v.mix)) { const m = MX.get(v.mix); return !!(b && tcOK(b) && m && MX.panelIds().includes(v.mix)) && fxSaid(liveFx(o), ownLevel(o)) === fxSaid(m.fx, MX.levelOf(m)); }   // its button is on the panel
   return !!(b && (hasStems(b) || tcOK(b))) && !liveFx(o).length; };
 function ways(p) {
-  const W = p.opts.filter(o => playable(o) && !o.data.mine && !styleOnly(o));   // best first, and they stay put while you try them
-  for (const o of p.opts) if (o.data.mine) { const i = W.findIndex(x => x.id === o.data.from); W.splice(Math.max(0, i), 0, o); }   // yours takes the place it was dragged from, that one moves along
+  let W = p.opts.filter(o => playable(o) && !MX.own(o) && !styleOnly(o));   // best first, and they stay put while you try them
+  if (!W.length) W = p.opts.filter(o => o.data.found);                     // found here, but the music isn't: it says what to do
+  for (const o of p.opts) if (MX.own(o)) { const i = W.findIndex(x => x.id === o.data.from); W.splice(Math.max(0, i), 0, o); }   // yours takes the place it was dragged from, that one moves along
   const c = ui.aq ? aqCands(p.key) : [];                        // approvals: the mixes your PC says would fix a set come first
   if (!c.length) return W;
   const at = o => { const i = c.indexOf(o.id); return i < 0 ? 1e3 : i; };
@@ -1287,7 +1289,7 @@ function aqOrder() {
   const q = (META.approval || {}).queue || [], s = ui.aset;
   if (!s || s === "all") return q;
   const first = q.filter(x => (x.needs || []).some(n => n.startsWith(s + "|")));
-  if (ui.direct) return first;       // opened from that set in the app: just that set, then back to it
+  if (ui.direct) return first.concat(MX.gaps().filter(k => !first.some(x => x.pair === k)).map(pair => ({ pair, cands: [], needs: [] })));   // opened from that set in the app: just that set, then back to it
   return first.concat(q.filter(x => !first.includes(x)));
 }
 const aqCands = key => { const q = (ui.aq === "improve" ? impQueue() : (META.approval || {}).queue || []).find(x => x.pair === key); return q ? q.cands || [] : []; };
@@ -1303,7 +1305,7 @@ function impDone(p, cands) {
 const qDone = p => ui.aq === "improve" ? impDone(p) : pairDone(p);
 // a set activity with nothing left to hear (every mix rated, or only ones the PC is still making) goes back to the
 // Research activities by itself (Bill, 16 Dec 2026)
-const freshIn = p => p.opts.some(o => playable(o) && !o.data.mine && !pending(o.id) && rating(o.id) == null);
+const freshIn = p => p.opts.some(o => playable(o) && !MX.own(o) && !pending(o.id) && rating(o.id) == null);
 const aqLeft = () => OL.some(p => !qDone(p) && freshIn(p));
 function aqFinish() { const n = aqLabel(); ui.pend = null; if (ui.direct) return leave(); goHome(); toast(`Nothing left to hear in ${n}. New mixes come when your PC syncs.`, 4000); }
 function listFor(all) {
@@ -1482,7 +1484,7 @@ function renderOne() {
     em.hidden = false;
     em.innerHTML = !Object.keys(OPTS).length ? `<b>Nothing synced from the PC yet</b>`
       : ui.aq ? `<b>${t.total && t.done === t.total ? "✓ Nothing left to hear for " + esc(plName) : "Nothing to hear for " + esc(plName) + " right now"}</b><span>New mixes come when your PC syncs.</span><button type="button" class="btn" id="oHome">Back to ${ui.direct ? LINK.set ? "the set" : "Tower Control" : "Research activities"}</button>`
-      : ui.dp && LINK.set ? `<b>Nothing to hear for these two songs yet</b><span>Mixes come when your PC has made them.</span><button type="button" class="btn" id="oHome">Back to the set</button>`
+      : ui.dp && LINK.set ? `${MX.none(ui.dp) ? `<b>TCM has no mix to suggest for these two songs</b><span>None of them scored well enough. Another song may fit better here.</span>` : `<b>Nothing to hear for these two songs yet</b><span>Mixes come when your PC has made them.</span>`}<button type="button" class="btn" id="oHome">Back to the set</button>`
       : !t.total ? `<b>No pairs score ${SET.thr} or higher here</b><span>Lower the threshold in Settings, or pick another playlist.</span>`
       : `<b>${t.done === t.total ? "✓ All " + t.total + " reviewed" : "Nothing left you can play here"}</b>${t.noPv ? `<span>${t.noPv} pair${t.noPv > 1 ? "s don't" : " doesn't"} have a preview on your phone yet.</span><button type="button" class="btn primary" id="oAsk">Ask for the next ${Math.min(10, t.noPv)}</button>` : ""}<button type="button" class="btn" id="oList">See every pairing</button>`;
     if ($("oAsk")) $("oAsk").onclick = askNext;
@@ -1490,8 +1492,8 @@ function renderOne() {
     if ($("oHome")) $("oHome").onclick = goHome;
   } else if (o.data.mine && !tcOK(o)) {   // your own spot, and this phone has no music for it yet
     const sent = o.data.sent; em.hidden = false; em.classList.add("slim");
-    em.innerHTML = `<b>${sent ? "Your PC is getting this ready" : "This spot isn't on your phone yet"}</b><span>${sent ? "It plays here after its next sync." : "Connect your music, or let your PC send it."}</span>${sent ? "" : `<button type="button" class="btn primary" id="oAskWay">Ask your PC for it</button>`}`;
-    if ($("oAskWay")) $("oAskWay").onclick = () => { MX.tellWay(o); toast("Asked your PC for it. It plays here after its next sync."); renderOne(); };
+    em.innerHTML = `<b>${sent ? "Your PC is getting this ready" : o.data.found ? "TCM found this mix, but the music isn't here" : "This spot isn't on your phone yet"}</b><span>${sent ? "It plays here after its next sync." : "Connect your music, or let your PC send it."}</span>${sent ? "" : `<button type="button" class="btn primary" id="oAskWay">Ask your PC for it</button>`}`;
+    if ($("oAskWay")) $("oAskWay").onclick = () => { if (o.data.found) send({ option_id: o.id, kind: "request" }); else MX.tellWay(o); toast("Asked your PC for it. It plays here after its next sync."); renderOne(); };
   } else em.hidden = true;
   if (em.hidden || !o || !o.data.mine) em.classList.remove("slim");
   // the ways, sideways: every one that plays. A rated one always says your word for it. Rated below Smooth = passed: greyed with your word for it, never the one that is open
@@ -1522,7 +1524,7 @@ function renderOne() {
     const nm = MX.nameOf(hp.mix, heard(o).def) || (liveOK(o) ? MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower) : v ? (v.mix && MIXN[v.mix]) || v.what || "" : MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower));
     $("oLine").innerHTML = `<b>${esc(nm)}</b>${o.data.stale && !pending(o.id) ? ` · <span><i class="dot" style="--rc:#ffb547"></i>changed since you rated it: rate again</span>` : ""}${ro ? ` · <span><i class="dot" style="--rc:${OR[ro - 1][0]}"></i>${RATE[ro - 1].l.replace("-", " ")}</span>` : ""}${o.data.beats_off ? ` · <span><i class="dot" style="--rc:var(--st-bad)"></i>beats off</span>` : ""}`;
     const A = song(o.a), B = song(o.b);
-    $("oScore").textContent = o.data.mine ? "No score yet" : `Score ${Math.round(o.score)}`;
+    $("oScore").textContent = MX.own(o) ? "No score yet" : `Score ${Math.round(o.score)}`;
     $("oA").innerHTML = `<b>A</b>${esc(shortT(A))} <small>${esc(A.cam || "")} · ${Math.round(A.bpm)}</small>`;
     $("oB").innerHTML = `<b>B</b>${esc(shortT(B))} <small>${esc(B.cam || "")} · ${Math.round(B.bpm)}</small>`;
     signAhead(OP.opts); waveGet(o.a); waveGet(o.b);
@@ -2562,7 +2564,7 @@ function waysSheet() {
   // ideas your PC can make (echo out, longer blend...): here, so the main screen stays simple
   const sug = (META.feedback && META.feedback.suggest) || [], ideas = sug.filter(x => !(x.mix || /^mix_/.test(x.id)) && x.id !== "longer" && x.id !== "shorter");
   const li = (o, i) => { const [nm, h] = wayName(o, i === 0 && !o.data.variant), r = rating(o.id);
-    return `<button type="button" class="o-li" data-w="${esc(o.id)}"><span class="nm"><span>${esc(nm)}${h ? " · " + esc(h) : ""}</span><small>${esc(who(o.data.name))} · ${o.data.mine ? "no score yet" : "score " + Math.round(o.score)}</small></span><span class="ct" style="font:600 13px var(--body);color:var(--muted)">${r ? `<i class="dot" style="--rc:${OR[r - 1][0]}"></i>` + RATE[r - 1].l.replace("-", " ") : o.id === ui.sel ? "playing" : ""}</span></button>`; };
+    return `<button type="button" class="o-li" data-w="${esc(o.id)}"><span class="nm"><span>${esc(nm)}${h ? " · " + esc(h) : ""}</span><small>${esc(who(o.data.name))} · ${MX.own(o) ? "no score yet" : "score " + Math.round(o.score)}</small></span><span class="ct" style="font:600 13px var(--body);color:var(--muted)">${r ? `<i class="dot" style="--rc:${OR[r - 1][0]}"></i>` + RATE[r - 1].l.replace("-", " ") : o.id === ui.sel ? "playing" : ""}</span></button>`; };
   ui.sheetReturn = $("oMore");
   sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Every way to mix it</h2><button type="button" class="btn" data-close>Close</button></div>
     <div class="pairnm">${esc(OP.key)} · ${esc(shortT(song(OP.a)))} → ${esc(shortT(song(OP.b)))}</div>
@@ -2693,7 +2695,7 @@ async function boot() {
 }
 // your own mixes, the editor, the panel, and dragging where a song goes out and the next comes in (tower/mixes.js)
 const MX = TcMixes({ $, esc, ui, PL, TC, sb, newId, CAN_TC, STYLES, MIXN, PALS, SET, SECN, FX_BTN, FX_ID, ICON, admin: () => ADMIN, me: () => ME && ME.id, opts: () => OPTS, song, shortT, rating, heard, geom, fxSpans, waveGet, tcOK, liveOK, tcDef, tcStyle, tcLevel, liveFx, ownLevel, barsFor,
-  ownStyle, styleName, styleIcon, toast, sheet, closeSheet, renderOne, tcChange, ctx, flush, loadPlay: oLoadPlay, undo: oUndo, settings: setSheet, ways: () => OP ? ways(OP) : [], barLen: o => 240 / (song(o.a).bpm || 120), render: () => render(), setStyle: s => { ui.style = s; lsSet("tcr-style", s); } });
+  ownStyle, styleName, styleIcon, toast, sheet, closeSheet, renderOne, tcChange, ctx, flush, link: LINK, byCode: c => (Object.values(SONGS).find(s => s.code === c) || {}).id, loadPlay: oLoadPlay, undo: oUndo, settings: setSheet, ways: () => OP ? ways(OP) : [], barLen: o => 240 / (song(o.a).bpm || 120), render: () => render(), setStyle: s => { ui.style = s; lsSet("tcr-style", s); } });
 boot();
 })();
 </script>

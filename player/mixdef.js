@@ -4,7 +4,8 @@
 //   { own: a drawn mix } = one of the person's own, from the mix editor (mixdef.py, own_problem, says what it holds)
 //   TcMixdef.lines(definition)  ->  that mix as { lines, hp, bands, cut }, to start drawing from
 //   TcMixdef.place(definition, A's part, B's part, id)  ->  TCM's plain blend of the same two songs at another out and in
-// The starting definition always comes from the PC (tower/mixdef.py), which knows the songs. The rules here are the
+//   TcMixdef.first(candidate, A, B, bars)  ->  the definition of a way that player/mixfind.js found
+// Otherwise the starting definition comes from the PC (tower/mixdef.py). The rules here are the
 // ones in mixdef.py; web/test_mixdef.py compares every mix type, effect and length, so the two can't drift apart.
 (function (root) {
   const STYLES = { glide: ["smooth", "center", null], cruise: ["overlap", "center", "lp_lp"], climb: ["overlap", "end", "lp_hp"], formation: ["overlap", "band3", null],
@@ -106,6 +107,19 @@
     md.recipe = { style: "blend", mix: null, fx: [], swap: 0.5, overlap: Math.min(16, Math.max(8, B.bars)), mode: base.recipe.mode, shift: base.recipe.shift, both_bass: !!(A.bass && B.bass) };
     return remix(md);
   }
+  // the first definition of a way to mix two songs, made here (player/mixfind.js finds the way): what tower/mixdef.py compiles
+  // for a candidate without a recipe. c: a candidate; A, B: { bpm, bar_len, grid } as tower/candidates.py phone_model sends them;
+  // bars: how long the part is where B comes in
+  function first(c, A, B, bars) {
+    const mult = [1, 2, 0.5].reduce((m, x) => Math.abs(A.bpm / (B.bpm * x) - 1) < Math.abs(A.bpm / (B.bpm * m) - 1) ? x : m), r6 = (x) => Math.round(x * 1e6) / 1e6;
+    const beats = (g, s) => r4((s - g.bar0_s) / (g.bar_len_s / 4)), { bar, len, t } = c.loop, end = t + len * A.bar_len, layer = c.kind === "layer";
+    return remix({ mixdef_version: 1, id: c.id, source: "generated", compiled_from: { candidate: c.id, kind: c.kind, score: c.score }, declick_ms: 5,
+      recipe: { style: "blend", mix: null, fx: [], swap: 0.5, overlap: layer ? Math.min(32, Math.max(16, bars)) : Math.min(16, Math.max(8, bars)), mode: c.keylock ? "keylock" : "keylock off", shift: c.keylock ? c.shift : 0, both_bass: c.both_bass },
+      tempo: { overlap_beats: 0, a_beat_s: r6(A.bar_len / 4), b_beat_s: r6(60 / (B.bpm * mult)), b_mult: mult, glide: "linear_beat_length", keylock: c.keylock, b_shift_semitones: c.keylock ? c.shift : 0 },
+      a: { track: c.a, section: c.a_sec, grid: A.grid, loop: { bar, len_bars: len, len_beats: len * 4, start_s: r4(t), start_beat: beats(A.grid, t) },
+        claim_from_s: r4(t), claim_from_beat: beats(A.grid, t), consumed_to_s: r4(end), consumed_to_beat: beats(A.grid, end) },
+      b: { track: c.b, section: c.b_sec, grid: B.grid, entry_s: r4(c.b_entry_t), entry_beat: beats(B.grid, c.b_entry_t) } });
+  }
   function remix(base, change = {}) {
     const md = JSON.parse(JSON.stringify(base)), was = base.recipe;
     const known = [...EXIT_FX, ...DURING_FX];
@@ -169,6 +183,6 @@
     delete md.requires;
     return md;
   }
-  const api = { STYLES, EXIT_FX, DURING_FX, levelOf, remix, timeAt, beatAt, lines, place, lineAt };
+  const api = { STYLES, EXIT_FX, DURING_FX, levelOf, remix, timeAt, beatAt, lines, place, first, lineAt };
   if (typeof module !== "undefined") module.exports = api; else root.TcMixdef = api;
 })(typeof window === "undefined" ? globalThis : window);

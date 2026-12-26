@@ -11,7 +11,8 @@ Arrivals beta requirements, decisions and technical notes are kept in the Tower 
   `docs/decisions.md` (status of every decision), `docs/requirements/audition.md` (Audition behaviour the beta mirrors).
 Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here too.
 
-- Phone app (`tower/`): how it talks to the PC is `docs/contracts/phone-sets.md` there. Set logic stays on the PC. Tests:
+- Phone app (`tower/`): how it talks to the PC is `docs/contracts/phone-sets.md` there. Set logic stays on the PC. `player/` is a
+  copy of Tower Control's `engine/web` (`tools/research-test/player_copy_test.js` checks it): change it there. Tests:
   `node tools/tower-test/app_test.js`; clickable preview with made-up data: `tools/tower-test/build_preview.js`.
 
 ## Rules for this repo
