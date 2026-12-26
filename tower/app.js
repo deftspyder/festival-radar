@@ -21,7 +21,7 @@
   /* names of the mix types as Research shows them (tc_meta "feedback", mix_<style>) */
   const STYLE = { glide: "Crossfade", cruise: "Low-pass blend", climb: "Filter build", formation: "3-band blend", descent: "High-pass blend", handoff: "Hard swap", merge: "Fade in, cut out", direct: "Drop swap", layer: "Bass swap", blend: "Blend", cut: "Quick cut" };
 
-  const S = { view: { n: "load" }, stack: [], sheet: null, toast: null, q: "", lq: "", filter: "All", nw: null, plan: null, ed: null, cs: ls.get("tc-cs", 1), txt: ls.get("tc-txt", 1), gate: null, ar: null, fq: "", dir: null };
+  const S = { view: { n: "load" }, stack: [], sheet: null, toast: null, q: "", lq: "", filter: "All", nw: null, plan: null, ed: null, cs: ls.get("tc-cs", 1), txt: ls.get("tc-txt", 1), gate: null, ar: null, fq: "", fits: null, dir: null };
   const stages = ls.get("tc-stage", {}), asked = ls.get("tc-asked", {});
 
   /* ---------- small pieces ---------- */
@@ -62,6 +62,15 @@
   const usable = f => { const seen = new Set(); return f.items.concat(f.standby).filter(x => x.ref && !/ambiguous|missing/.test(x.identity || "") && (!D.lib.length || D.ref.has(x.ref)) && !seen.has(x.ref) && seen.add(x.ref)); };
   const prior = s => TC.list().filter(f => f.id !== s.id && usable(f).length);
   const lib = id => TC.songOf("t:" + id);
+  /* the songs that fit this set's BPM and energy best come first, in the order your PC worked out (fits), then the rest from A to Z.
+     The order stays put while the list is open, so songs don't move under your finger as you add them. L: [song or null, name, entry] */
+  function byFit(s, L) {
+    if (!(S.fits || []).length) S.fits = s.fits;
+    const at = new Map((S.fits || []).map((t, i) => [t, i])), rank = x => x && at.has(x.track) ? at.get(x.track) : Infinity;
+    const A = L.map(([x, name, e]) => ({ r: rank(x), x, name: String(name), e })).sort((a, b) => (a.r === b.r ? 0 : a.r - b.r) || !a.x - !b.x || a.name.localeCompare(b.name)), n = A.filter(o => o.r < Infinity).length;
+    return { L: A.map(o => o.e), n };
+  }
+  const fitList = ({ L, n }, row) => { const a = L.slice(0, Math.min(n, 100)), b = L.slice(n, Math.max(n, 100)); return (n ? `<h3 class="h first">Best fit for this set</h3><p class="cap gap0">By BPM and energy</p>` : "") + a.map(row).join("") + (n && b.length ? `<h3 class="h">Other songs, A to Z</h3>` : "") + b.map(row).join(""); };
   const askKey = () => fresh().map(x => x.ref).sort().join(",");
   /* the mix chosen for each join, as something to play; null when there is none or its preview isn't up */
   function mixesOf(s) { const by = {}; D.five.forEach(l => l.forEach(o => { by[o.id] = o; })); return s.joins.map(j => { const o = !TC.isOpen(j) && by[j.mix_id]; return o && o.preview_path ? o : null; }); }
@@ -125,15 +134,14 @@ ${ok ? '<p class="cap gap">Start the set from Perform on your PC.</p>' : ""}</di
 <div class="foot">${stand}${ok ? key(`stage:${s.id}:perform`, "Go to Perform", "pri") : f ? key("approve:" + s.id, `Approve ${pl(f, "mix")}`, "pri") : key(`stage:${s.id}:discover`, "Add songs", "pri")}</div>`; },
 
     library(v) {
-      const s = TC.show(v.s), q = S.lq.toLowerCase().split(/\s+/).filter(Boolean), L = (D.lib.length ? D.lib : Object.values(D.songs).map(x => lib(x.id))).filter(x => q.every(w => `${x.title} ${x.artist}`.toLowerCase().includes(w))).sort((a, b) => String(a.title).localeCompare(b.title));
-      return top("Music on your PC", nm(s)) + `<div class="body"><input type="search" data-i="lq" value="${esc(S.lq)}" placeholder="Search your songs" aria-label="Search your songs"><div class="list">${L.slice(0, 100).map(x => addRow(s, x)).join("") || '<p class="none">No songs match.</p>'}</div>${L.length > 100 ? `<p class="cap gap">Showing 100 of ${L.length}. Search to see the rest.</p>` : ""}</div><div class="foot">${key("back", "Done", "pri")}</div>`; },
+      const s = TC.show(v.s), q = S.lq.toLowerCase().split(/\s+/).filter(Boolean), L = (D.lib.length ? D.lib : Object.values(D.songs).map(x => lib(x.id))).filter(x => q.every(w => `${x.title} ${x.artist}`.toLowerCase().includes(w))), R = byFit(s, L.map(x => [x, x.title, x]));
+      return top("Music on your PC", nm(s)) + `<div class="body"><input type="search" data-i="lq" value="${esc(S.lq)}" placeholder="Search your songs" aria-label="Search your songs"><div class="list">${fitList(R, x => addRow(s, x)) || '<p class="none">No songs match.</p>'}</div>${L.length > 100 ? `<p class="cap gap">Showing 100 of ${L.length}. Search to see the rest.</p>` : ""}</div><div class="foot">${key("back", "Done", "pri")}</div>`; },
 
     source(v) {
       const s = TC.show(v.s), m = MU.S[v.k], q = S.fq.toLowerCase().split(/\s+/).filter(Boolean), hit = [], F = MU.own(v.k).files, had = new Set();
       if (m.status === "on" || m.status === "reading") F.forEach(f => { const X = TC.songsOfFile(f); (X.length ? X : [null]).forEach(x => { const id = x ? x.ref : f.name; if (had.has(id)) return; had.add(id); const t = `${f.name} ${f.folder} ${x ? x.title + " " + x.artist : ""}`.toLowerCase(); if (q.every(w => t.includes(w))) hit.push([f, x]); }); });
-      hit.sort((a, b) => !a[1] - !b[1] || String((a[1] || a[0]).title || a[0].name).localeCompare(String((b[1] || b[0]).title || b[0].name)));
-      const L = hit.slice(0, 100);
-      return top(MU.NAMES[v.k], nm(s), key("sheet:src:" + v.k, "Folders")) + `<div class="body">${m.error ? note(esc(m.error)) : ""}${m.status === "reading" ? `<p class="wait"><span class="spin"></span>Reading your folder, ${pl(m.n, "song")} so far</p>` : ""}${m.status === "off" || m.status === "ask" || m.status === "gone" || (m.status === "on" && !m.n) ? srcAsk(v.k) : `<input type="search" data-i="fq" value="${esc(S.fq)}" placeholder="Search ${pl(had.size, "song")}" aria-label="Search your songs"><div class="list">${L.map(([f, x]) => x ? addRow(s, x) : `<div class="li">${wave(null)}<div><h3>${esc(f.name)}</h3><p>Not on your PC, so it can't go in a set yet</p></div></div>`).join("") || (m.status === "reading" ? "" : '<p class="none">No songs match.</p>')}</div>${hit.length > 100 ? `<p class="cap gap">Showing 100 of ${hit.length}. Search to see the rest.</p>` : ""}`}</div><div class="foot">${key("back", "Done", "pri")}</div>`; },
+      const R = byFit(s, hit.map(h => [h[1], (h[1] || h[0]).title || h[0].name, h]));
+      return top(MU.NAMES[v.k], nm(s), key("sheet:src:" + v.k, "Folders")) + `<div class="body">${m.error ? note(esc(m.error)) : ""}${m.status === "reading" ? `<p class="wait"><span class="spin"></span>Reading your folder, ${pl(m.n, "song")} so far</p>` : ""}${m.status === "off" || m.status === "ask" || m.status === "gone" || (m.status === "on" && !m.n) ? srcAsk(v.k) : `<input type="search" data-i="fq" value="${esc(S.fq)}" placeholder="Search ${pl(had.size, "song")}" aria-label="Search your songs"><div class="list">${fitList(R, ([f, x]) => x ? addRow(s, x) : `<div class="li">${wave(null)}<div><h3>${esc(f.name)}</h3><p>Not on your PC, so it can't go in a set yet</p></div></div>`) || (m.status === "reading" ? "" : '<p class="none">No songs match.</p>')}</div>${hit.length > 100 ? `<p class="cap gap">Showing 100 of ${hit.length}. Search to see the rest.</p>` : ""}`}</div><div class="foot">${key("back", "Done", "pri")}</div>`; },
 
     addnew() {
       const p = S.plan, s = TC.show(p.s), N = fresh().filter(x => p.sel[x.ref]), t = (s.duration_s || 0) + N.reduce((a, x) => a + (x.duration_s || 0), 0);
@@ -271,7 +279,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     playset(id) { if (PL.set !== id) return playFrom(id, 0); if (PL.on) { audio.pause(); PL.on = false; } else { PL.on = true; audio.play().catch(() => {}); } },
     hear(o) { if (PL.one === o && PL.on) { audio.pause(); PL.on = false; return; } Object.assign(PL, { set: null, one: o }); start([...D.five.values()].flat().find(x => x.id === o)); },
     song(...r) { const ref = r.join(":"); if (PL.one === ref) { if (PL.on) { audio.pause(); PL.on = false; } else { PL.on = true; audio.play().catch(() => {}); } return; } Object.assign(PL, { set: null, one: ref }); startFile(TC.fileOf({ ref })); },
-    source(id, k) { S.fq = ""; nav({ n: "source", s: id, k }); },
+    source(id, k) { S.fq = ""; S.fits = null; nav({ n: "source", s: id, k }); },
     srcpick(k) { S.sheet = null; MU.pick(k); }, srcopen(k) { S.sheet = null; MU.open(k); }, srcoff(k) { stop(); S.sheet = null; MU.forget(k).then(draw); say(MU.NAMES[k] + " disconnected"); },
     dbin(k) { const again = MU.S[k].status === "ask" && MU.S[k].n; MU.connect(k).then(() => { if (k !== "drive") return; if (again) { S.sheet = null; MU.readDrive(); draw(); } else A.dbdir(k, ""); }).catch(e => say(k === "drive" && e.message ? e.message : MU.NAMES[k] + " couldn't be opened.")); },
     async dbdir(k, path = "") { const o = S.dir && S.sheet && S.sheet[0] === "dbdir" && S.dir.k === k ? S.dir : null, d = S.dir = { k, path, up: path.slice(0, path.lastIndexOf("/")) || "", names: o ? o.names : {}, list: null, sel: (o && o.sel) || await MU.picked(k) }; d.name = d.names[path] || path.split("/").pop(); S.sheet = ["dbdir"]; draw(); try { d.list = await MU.folders(k, path); for (const f of d.list) d.names[f.path] = f.name; } catch (e) { d.list = []; d.err = MU.NAMES[k] + " couldn't be reached. Try again."; } if (S.dir === d) draw(); },
@@ -290,7 +298,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     place(id, occ, at) { TC.move(id, [{ op: "insert_item", occ, index: +at }]); S.sheet = null; if (S.view.n === "set") S.view.st = "arrange"; say("Song placed", id); },
     addset(id, from) { const s = TC.show(id), N = usable(TC.show(from)).filter(x => !has(s, x)); TC.ops(id, N.map(x => ({ op: "add_standby", ref: x.ref, key: TC.key() }))); say(pl(N.length, "song") + " added to Standby", id); },
     placeall(id) { TC.ops(id, [{ op: "plot", standby: true }]); },
-    library(id) { S.lq = ""; nav({ n: "library", s: id }); },
+    library(id) { S.lq = ""; S.fits = null; nav({ n: "library", s: id }); },
     asked(id) { asked[id] = askKey(); ls.set("tc-asked", asked); say("They stay under Discover in this set"); },
     addnew(id) { S.plan = { s: id, sel: {} }; nav({ n: "addnew" }); }, pickn(...r) { const k = r.join(":"); S.plan.sel[k] = !S.plan.sel[k]; },
     tostandby() { const p = S.plan, N = fresh().filter(x => p.sel[x.ref]); TC.ops(p.s, N.map(x => ({ op: "add_standby", ref: x.ref, key: TC.key() }))); S.keep = 1; history.back(); say("Added to Standby", p.s); },

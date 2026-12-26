@@ -225,6 +225,17 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       const out = []; for (const s of [9, 3, 0]) out.push((await TCMusic.find('x.wav', false, s).blob()).size); return out.join(); });
     ok(pick === '9,3,3', 'two files with one name: the size your PC knows decides which one plays'); await p.done();
   };
+  parts.fits = async () => {
+    const p = await phone({ at: '#set=' + A }), titles = () => p.$$eval('.list h3:not(.h)', L => L.map(x => x.textContent)), want = () => p.evaluate(i => DEMO.DB.sets.find(x => x.id === i).value.fits.map(t => DEMO.DB.songs[t - 1].title), A);
+    await p.tap(`stage:${A}:discover`); await p.tap(`library:${A}`); const f = await want(), t = await titles();
+    ok(f.length > 5 && t.slice(0, f.length).join() === f.join(), 'Music on your PC: the songs that fit the set best come first, in the order the PC gave'); const rest = t.slice(f.length);
+    ok(rest.length > 0 && rest.includes('Unmixed') && rest.join() === [...rest].sort((a, b) => a.localeCompare(b)).join() && /Best fit for this set/.test(await p.txt('.list')) && /Other songs, A to Z/.test(await p.txt('.list')), 'then the rest from A to Z, under its own heading');
+    await p.click('.list .li .key'); await p.synced(A); ok((await want())[0] !== f[0] && (await titles()).join() === t.join() && /In Standby/.test(await p.txt('.list .li')), 'adding a song moves nothing while the list is open');
+    await p.tap('back'); await p.waitForTimeout(80); await p.tap(`library:${A}`); ok((await titles())[0] === (await want())[0], 'the next time the list is up to date');
+    await p.fill('[data-i="lq"]', 'mara'); ok((await titles()).length === 2, 'search works on both'); await p.done();
+    const q = await phone({ at: '#set=' + A }); await q.evaluate(i => { TC.D.sets.get(i).fits = undefined; }, A); await q.tap(`stage:${A}:discover`); await q.tap(`library:${A}`);
+    const u = await q.$$eval('.list h3', L => L.map(x => x.textContent)); ok(u.join() === [...u].sort((a, b) => a.localeCompare(b)).join() && !(await q.has('.list .h')), 'an older PC: everything from A to Z, as before'); await q.done();
+  };
   const only = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => ok(false, `${k}: ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/app_test\.js:\d+:\d+/g) || []).join(' ')}`))));
   ok(!errs.length, 'no page errors ' + errs.join(' | ')); await browser.close(); srv.close(); console.log(failed ? `${failed} FAILED` : 'All passed.');
