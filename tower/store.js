@@ -193,6 +193,7 @@
     set_order(d, o) { order(d, o.order); },
     select_mix(d, o) { const j = d.joins.find(x => x.key === o.join), all = [...D.five.values()].flat(), m = all.find(x => x.id === o.mix_id); if (j && m) useMix(j, m); },
     auto_select(d) { autoSelect(d); },
+    place_added(d, o) { o.occs.forEach(k => { const x = d.standby.find(y => y.occ === ((d.keys || {})[k] || k)); if (x) x.placing = 1; }); },      // your PC finds the place
     plot(d, o) { if (o.standby) { const s = d.standby.filter(x => x.analysed !== false); s.forEach(x => { take(d.standby, x.occ); d.items.push(x); est(d, x.duration_s || 0); }); rejoin(d); autoSelect(d); } },
   };
   function order(d, list) {
