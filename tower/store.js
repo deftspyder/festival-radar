@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const sb = window.AR && AR.sb, OB = "tc-set-outbox";
-  const D = { me: null, ready: false, sets: new Map(), shared: null, noTable: false, songs: {}, playlists: [], five: new Map(), synced: 0, offline: false, waves: {}, plan: null, lib: [], ref: new Map(), file: new Map() };
+  const D = { me: null, ready: false, sets: new Map(), shared: null, noTable: false, songs: {}, playlists: [], five: new Map(), synced: 0, offline: false, old: false, waves: {}, plan: null, lib: [], ref: new Map(), file: new Map() };
   const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   const clone = x => JSON.parse(JSON.stringify(x));
   const uuid = () => crypto.randomUUID ? crypto.randomUUID()
@@ -82,20 +82,32 @@
   }
   async function boot() {
     if (!sb) return "error";
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) return "signin";
+    const { data: { session }, error: lost } = await sb.auth.getSession();
+    if (!session && lost && signedIn()) return "error";          // still signed in, only no signal to renew it
+    if (!session) { TCKeep.drop("snap"); return "signin"; }
     const { data: admin, error } = await sb.rpc("is_admin");
     if (error) return "error";
     if (admin !== true) return "invite";
     D.me = session.user.id; OUT = readOut();
     return "ok";
   }
+  /* What this page showed last, kept on the phone: it opens from this when there is no signal (Bill, 26 Dec 2026). Only for the
+     account that is still signed in here; signing out drops it. */
+  const signedIn = () => { try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^sb-.+-auth-token$/.test(k)) return (JSON.parse(localStorage.getItem(k)).user || {}).id || null; } } catch (e) {} return null; };
+  let snapT = 0;
+  const snap = () => { clearTimeout(snapT); snapT = setTimeout(() => { if (D.me && !D.old) TCKeep.put("snap", { uid: D.me, at: Date.now(), sets: [...D.sets], shared: D.shared, songs: D.songs, playlists: D.playlists, five: [...D.five], synced: D.synced }).catch(() => {}); }, 800); };
+  async function recall() {
+    const s = await TCKeep.get("snap"), u = signedIn(); if (D.ready) return true;      // the database answered after all
+    if (!s || !u || s.uid !== u) return false;
+    Object.assign(D, { me: u, sets: new Map(s.sets), shared: s.shared, songs: s.songs, playlists: s.playlists, five: new Map(s.five), synced: s.synced, ready: true, offline: true, old: s.at }); OUT = readOut();
+    loadLib((D.shared || {}).library); return true;
+  }
   async function loadSets() {
     try {
       const rows = await all(() => sb.from("tc_sets").select("id,value").neq("id", "_library").order("id"));
       D.noTable = false; D.sets = new Map(); D.shared = null;
       for (const r of rows) if (r.id === "_shared") D.shared = r.value; else D.sets.set(r.id, r.value);
-      loadLib((D.shared || {}).library);
+      loadLib((D.shared || {}).library); snap();
     } catch (e) { if (/^(42P01|PGRST205)$/.test(e.code || "")) D.noTable = true; else throw e; }
   }
   /* every song on your PC, to tell which file is which song: long, so it is kept here and fetched only when it changed */
@@ -117,7 +129,10 @@
   // a name that is there more than once, and no size to tell by: every song it could be
   const songsOfFile = f => { const L = D.file.get(TCMusic.fold(f.name)) || []; return f.size ? L.filter(x => x.size === f.size).slice(0, 1).concat(L).slice(0, 1) : L; };
   const songOfFile = f => { const L = D.file.get(TCMusic.fold(f.name)) || []; return L.length > 1 && f.size ? L.find(x => x.size === f.size) || L[0] : L[0] || null; };
-  const fileOf = x => { const y = D.ref.get(x.ref) || (x.track && D.ref.get("t:" + x.track)); return y ? TCMusic.find(y.file, false, y.size) : null; };
+  const rowOf = x => D.ref.get(x.ref) || (x.track && D.ref.get("t:" + x.track)) || null, fileOf = x => { const y = rowOf(x); return y ? TCMusic.find(y.file, false, y.size) : null; };
+  // the songs behind every mix in Research, for keeping them all on this phone
+  async function researchSongs() { const t = new Set(); (await all(() => sb.from("tc_options").select("id,a,b").order("id"))).forEach(o => { t.add(o.a); t.add(o.b); }); return [...t].map(id => D.ref.get("t:" + id)).filter(Boolean); }
+  async function partUrl(path) { const { data, error } = await sb.storage.from("tc-parts").createSignedUrl(path, 3600); if (error || !data) throw new Error("no link"); return data.signedUrl; }
   async function loadMixes() {               // what is approved: only a 5 is an approval
     const [fives, rated] = await Promise.all([
       all(() => sb.from("tc_options").select("id,pair_code,a,b,score,rating,preview_path,data").eq("rating", 5).order("id")),
@@ -135,7 +150,7 @@
       sb.from("tc_meta").select("key,value").eq("key", "sync").maybeSingle(), loadSets(), loadMixes()]);
     D.songs = Object.fromEntries(songs.map(s => [s.id, s])); D.playlists = pls;
     D.synced = ((meta.data || {}).value || {}).at || 0;
-    D.ready = true;
+    D.ready = true; D.old = D.offline = false; snap();
     await settle();
   }
   // which of this phone's edits has the PC answered?
@@ -155,10 +170,11 @@
   let polling = 0;
   async function poll(full) {
     clearTimeout(polling);
-    if (!document.hidden && D.me) {
+    if (navigator.onLine === false) { if (!D.offline) { D.offline = true; onChange(); } }
+    else if (!document.hidden && D.me) {
       try {
         if (mine().some(e => !e.id)) await send();
-        if (full) await load(); else { await loadSets(); await settle(); }
+        if (full || D.old) await load(); else { await loadSets(); await settle(); }
         D.offline = false;
       } catch (e) { D.offline = true; }
       onChange();
@@ -257,7 +273,7 @@
   function edit(id, kind, payload) { const d = show(id); if (!d) return; (HIST[id] ||= []).push(pic(d)); return add(id, kind, payload); }
   const reorder = ops => ({ ops: ops.concat({ op: "auto_select", keep_user: true }) });
   const T = {
-    D, ls, sb, boot, load, poll, show, list, approved, isOpen, songOf, songOfFile, songsOfFile, fileOf, order, rejoin, autoSelect,
+    D, ls, sb, boot, recall, rowOf, researchSongs, partUrl, load, poll, show, list, approved, isOpen, songOf, songOfFile, songsOfFile, fileOf, order, rejoin, autoSelect,
     on(change, refused) { onChange = change; onRefused = refused; },
     pending: () => mine().length,
     away: () => !D.synced || Date.now() / 1000 - Math.max(D.synced, (D.shared || {}).at || 0) > 900,

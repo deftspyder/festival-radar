@@ -391,6 +391,9 @@ body.mx-open { overflow: hidden }
 <div id="sheetRoot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="tower/keep.js"></script>
+<script src="tower/mixfile.js"></script>
+<script src="tower/nowplaying.js"></script>
 <script src="tower/music.js"></script>
 <script src="player/mixdef.js"></script>
 <script src="tower/mixes.js"></script>
@@ -1566,7 +1569,7 @@ function oGo(key) {
 }
 function oControls() {
   if (ui.view !== "one" || !$("oPlay")) return;
-  const playing = PL.playing(OPTS[ui.sel]);
+  const playing = PL.playing(OPTS[ui.sel]); nowPlaying();
   $("oPlay").innerHTML = playing ? ICON.pause : ICON.play; $("oPlay").setAttribute("aria-label", playing ? "Pause" : "Play");
   $("oLoop").classList.toggle("on", SET.loop); $("oLoop").setAttribute("aria-pressed", String(SET.loop));
   const ob = OPTS[ui.sel], live = liveOK(ob) && barsChoices(ob).length > 1;
@@ -1835,7 +1838,15 @@ const PL = {   // one player for all kinds: Tower Control's own ("tc"), live fro
     oLoop();
   },
 };
-document.addEventListener("visibilitychange", () => { if (document.hidden && (PL.mode === "live" || PL.mode === "tc") && !PL.paused) PL.pause(); });
+// screen off, or another app: the music goes on, with play and pause on the lock screen (tower/nowplaying.js; Bill, 26 Dec 2026).
+// Where the phone won't hold the sound for us it pauses, as before.
+document.addEventListener("visibilitychange", () => { if (document.hidden && (PL.mode === "live" || PL.mode === "tc") && !PL.paused && !TCNow.held) PL.pause(); });
+function nowPlaying() {
+  const o = OPTS[PL.id], live = PL.mode === "live" || PL.mode === "tc", on = !PL.paused; if (!o || ui.view !== "one") return;
+  TCNow.hold(live && on); if (nowPlaying.id !== o.id) { nowPlaying.id = o.id; TCNow.show(`${song(o.a).title} into ${song(o.b).title}`, "Research"); }
+  TCNow.state(on, live ? PL.pos : audio.currentTime, live ? PL.secs : audio.duration);
+}
+TCNow.on({ play() { if (PL.paused && ui.view === "one") oHear(); }, pause() { if (PL.paused) return; if (PL.mode === "mp3") audio.pause(); else PL.pause(); }, seek(t) { if (ui.view === "one" && PL.mode) { PL.seek(t); oDraw(); } } });
 audio.addEventListener("play", () => { if (PL.mode === "mp3") { PL.paused = false; oControls(); } });
 audio.addEventListener("pause", () => { if (PL.mode === "mp3") { PL.paused = true; oControls(); } });
 
@@ -1850,6 +1861,7 @@ const MUSIC = new Map();   // file name -> File, from the folder picked this vis
 const fold = n => String(n).normalize("NFC").toLowerCase();
 const CAN_FOLDER = "webkitdirectory" in document.createElement("input");
 // Also from the folders connected in the Tower Control phone app (tower/music.js); Dropbox only when your PC sent no part, which loads faster.
+// A copy kept for playing offline (tower/keep.js) comes first.
 const tcFile = (o, k) => { const f = (o.data.live.files || {})[k]; if (!f) return undefined; const m = MUSIC.get(fold(f)) || (window.TCMusic && TCMusic.find(f, !!tcPart(o, k)));
   return m && !m.arrayBuffer ? { name: m.name, arrayBuffer: () => m.blob().then(b => b.arrayBuffer()) } : m || undefined; };
 const tcPart = (o, k) => ((o.data.live.parts || {})[k] || {}).path ? o.data.live.parts[k] : null;
@@ -1990,27 +2002,15 @@ const TC = {
     };
     return this.node = p;
   },
-  // the seconds of a song a mix can use at any type and length offered here (the same as fr_sync.py part_spans)
-  span(o, k) {
-    const d = o.data.live.def, t = d.tempo, n = 4 * Math.max(16, d.recipe.overlap);
-    return k === "a" ? [Math.max(0, d.a.loop.start_s - 16 * t.a_beat_s - 1), d.a.consumed_to_s + 1] : [Math.max(0, d.b.entry_s - n * t.b_beat_s - 1), d.b.entry_s + (n + 16) * t.b_beat_s + 1];
-  },
+  span: (o, k) => TCMixFile.span(o.data.live.def, k),
   decode(ab) { return new Promise((yes, no) => { const q = actx.decodeAudioData(ab, yes, no); if (q && q.then) q.then(yes, no); }); },
   async fromFile(o, k, f) {
-    const all = await this.decode(await f.arrayBuffer()), sr = all.sampleRate, [s0, s1] = this.span(o, k), len = song(o[k]).duration;
-    if (len && Math.abs(all.duration - len) > 2) throw new Error("another song with the same file name");
-    const i0 = Math.floor(s0 * sr), i1 = Math.min(all.length, Math.ceil(s1 * sr)), buf = actx.createBuffer(2, i1 - i0, sr);
-    for (const c of [0, 1]) buf.copyToChannel(all.getChannelData(Math.min(c, all.numberOfChannels - 1)).subarray(i0, i1), c);
-    return { buf, from: i0 / sr };   // the rest of the song is let go of here
+    return TCMixFile.cut(await this.decode(await f.arrayBuffer()), this.span(o, k), song(o[k]).duration, (c, n, sr) => actx.createBuffer(c, n, sr));
   },
   async fromPart(part) {
     const u = await urlFor(part.path, PARTS); if (!u) throw new Error("no link");
     const r = await fetch(u); if (!r.ok) throw new Error("the part didn't load");
-    const buf = await this.decode(await r.arrayBuffer()), x = buf.getChannelData(0), sr = buf.sampleRate;
-    let at = 0; for (let i = 0; i < 0.17 * sr; i++) if (Math.abs(x[i]) > Math.abs(x[at])) at = i;
-    let near = 0; for (let i = 0; i < at + 0.1 * sr; i++) if (Math.abs(i - at) > 100) near = Math.max(near, Math.abs(x[i]));   // a click with silence around it
-    if (Math.abs(x[at]) < 0.2 || near > 0.3 * Math.abs(x[at])) throw new Error("the part has no start mark");
-    return { buf, from: part.from_s - at / sr };
+    return TCMixFile.part(await this.decode(await r.arrayBuffer()), part.from_s);
   },
   sound(key, make) {
     let p = this.SND.get(key);
@@ -2597,6 +2597,7 @@ function setSheet() {
       <div class="o-skins">${Object.entries(PALS).map(([k, P]) => `<button type="button" class="o-skin" data-pal="${k}" aria-pressed="${SET.pal === k}" style="--sp:${P.v};font-family:var(--body);letter-spacing:0;font-weight:600">${[P.v, P.e, P.f].map(c => `<i style="background:${c};height:16px;width:6px"></i>`).join("")}${P.name}</button>`).join("")}</div></div>
     ${music ? `<div class="o-set"><div class="t">Music folder</div><div class="d">Plays the songs on this phone or a USB drive instead of loading parts of them. Choose it again each visit. Nothing in it is uploaded.</div>
       <div class="d" id="sMusicN" aria-live="polite"></div>
+      <a class="btn" href="tower/#settings" style="justify-self:start;display:inline-grid;place-items:center;text-decoration:none;color:var(--ink)">${TCKeep.used().songs ? TCKeep.used().songs + " songs kept on this phone" : "Keep the songs on this phone"}</a>
       <button type="button" class="btn" id="sMusic" style="justify-self:start">Choose music folder</button><input type="file" id="sMusicF" webkitdirectory multiple hidden aria-label="Music folder"></div>` : ""}
     <div class="o-set"><div class="t">Every pairing</div><div class="d">The full list: compare cards, ideas for the next try, and going back to ones you've rated.</div>
       <button type="button" class="btn" id="sList" style="justify-self:start">Open the list</button></div>
@@ -2662,7 +2663,7 @@ async function boot() {
   ME = session.user;
   const { data: ok, error } = await sb.rpc("tc_allowed");
   if (error || ok !== true) return gate(`<div class="h">Not on the list yet</div><p class="muted">Tower Control Research is invite only. Ask Bill to turn you on under People.</p><a href="./">Back to Festival Radar</a>`);
-  ADMIN = (await sb.rpc("is_admin")).data === true; towerMusic();
+  ADMIN = (await sb.rpc("is_admin")).data === true; if (ADMIN) await TCKeep.start(); towerMusic();
   $("peopleBtn").hidden = !ADMIN;
   try { NAMES = (await sb.rpc("tc_names")).data || {}; } catch (e) {}
   try { await loadAll(); }
