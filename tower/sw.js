@@ -2,7 +2,7 @@
 // used when the network fails or takes too long. Songs, mixes and sets are kept by keep.js and store.js, not here.
 // Research and Arrivals are outside its folder and still need a signal.
 const SHELL = "tc-shell-1", FONTS = "tc-fonts-1", LATE = 4000;
-const FILES = ["./", "app.css", "app.js", "store.js", "types.js", "music.js", "keep.js", "mixfile.js", "nowplaying.js", "setplay.js", "logo.png", "icon-512.png", "manifest.webmanifest",
+const FILES = ["./", "app.css", "app.js", "store.js", "types.js", "music.js", "keep.js", "mixfile.js", "nowplaying.js", "setplay.js", "app-shell.js", "logo.png", "icon-512.png", "manifest.webmanifest",
   "../arrivals/data.js", "../player/player.js", "../player/mixdef.js", "../player/worklet.js", "../player/dist/tc_engine.wasm",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"].map(f => new URL(f, self.location).href);
 const HOME = FILES[0], bare = u => u.split(/[?#]/)[0];

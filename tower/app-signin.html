@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1c1a22">
+<meta name="robots" content="noindex">
+<title>Sign in to the Tower Control app</title>
+<link rel="icon" href="logo.png" type="image/png">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #1c1a22; color: #f2f0f5; font: 17px/1.45 system-ui, sans-serif; }
+  main { width: min(340px, 88vw); text-align: center; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  p { color: #b9b4c4; margin: 0 0 18px; }
+  button, a.key, input { display: block; box-sizing: border-box; width: 100%; min-height: 52px; margin: 0 0 12px; border-radius: 12px; font: inherit; }
+  button, a.key { border: 0; background: #9b5cff; color: #fff; font-weight: 600; text-decoration: none; line-height: 52px; }
+  button.plain { background: #2e2a38; color: #f2f0f5; }
+  input { border: 1px solid #4a4458; background: #14121a; color: inherit; padding: 0 14px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<!-- The Tower Control Android app opens this page in the phone's own browser, because Google refuses to sign in inside
+     an app. A new session is made here and handed to the app; this browser's own sign-in is left as it is. -->
+<main>
+  <h1 id="h">Sign in to the Tower Control app</h1>
+  <p id="say">Use your Festival Radar account.</p>
+  <div id="ways">
+    <button id="google">Continue with Google</button>
+    <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="Or your email address">
+    <button id="mail" class="plain">Email me a sign-in link</button>
+  </div>
+  <a id="back" class="key" hidden>Back to the Tower Control app</a>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+"use strict";
+const SB_URL = "https://jgxxrmvhjnwpzlxmmgvs.supabase.co";
+const SB_KEY = "sb_publishable_ssrd2j825Mi3CJVEMxBvwA_eq4OHvkY";   // the same public key as index
+const $ = id => document.getElementById(id), here = location.origin + location.pathname;
+const say = (h, t) => { $("h").textContent = h; $("say").textContent = t; };
+// kept in memory only: nothing of this session stays in the browser
+const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: true, flowType: "implicit" } });
+// the link that opens the app with the session (the app's manifest answers towercontrol://signin)
+// the app's own ask (?n=), kept across the trip to Google or the email, and sent back so the app knows the answer is to its ask
+const ASK = "tc-app-ask", n0 = new URLSearchParams(location.search).get("n");
+try { if (n0) localStorage.setItem(ASK, n0); } catch (e) {}
+const ask = () => { try { return localStorage.getItem(ASK) || ""; } catch (e) { return n0 || ""; } };
+const appLink = s => "intent://signin?n=" + encodeURIComponent(ask()) + "&k=" + encodeURIComponent("sb-" + new URL(SB_URL).hostname.split(".")[0] + "-auth-token") + "&v=" + encodeURIComponent(JSON.stringify(s))
+  + "#Intent;scheme=towercontrol;package=com.towercontrol.app;end";
+let done = false;
+function hand(s) {
+  if (done || !s) return; done = true;
+  history.replaceState(null, "", here);
+  if (!ask()) return say("Start from the app", "Open the Tower Control app and tap Sign in there.");
+  $("ways").hidden = true; $("back").hidden = false; $("back").href = appLink(s);
+  say("You're signed in", "Tap the button to go back to the app.");
+  $("back").onclick = () => { try { localStorage.removeItem(ASK); } catch (e) {} };
+  location.href = $("back").href;            // most browsers want the tap instead
+}
+sb.auth.onAuthStateChange((e, s) => { if (s) hand(s); });
+if (/error_description=/.test(location.hash + location.search)) say("That didn't work", "Try again.");
+$("google").onclick = () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: here } });
+$("mail").onclick = async () => {
+  const email = $("email").value.trim(); if (!email) return $("email").focus();
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: here, shouldCreateUser: false } });
+  say(error ? "That didn't work" : "Check your email", error ? "Check the address and try again." : "Open the link on this phone.");
+};
+</script>
+</body>
+</html>
