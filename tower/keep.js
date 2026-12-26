@@ -20,6 +20,7 @@
     try {
       const [info, keys] = await Promise.all([tx("info", "readonly", t => t.objectStore("info").getAll()), tx("blob", "readonly", t => t.objectStore("blob").getAllKeys())]), there = new Set(keys);
       K.have = new Map(info.filter(x => x.bad || there.has(x.key)).map(x => [x.key, x])); K.want = Object.assign({ sets: {}, research: null }, await get("want")); index();
+      if (navigator.storage && navigator.storage.persisted) K.safe = await navigator.storage.persisted().catch(() => false);     // true: the browser promised not to clear the copies to make room
     } catch (e) { K.off = true; }             // no storage here (a private window): nothing can be kept
   })();
 
@@ -69,7 +70,7 @@
     let at = 0; const tell = n => { R.now = n; if (Date.now() - at > 500) { at = Date.now(); change(); } };
     awake(true);
     try {
-      if (navigator.storage && navigator.storage.persist) await navigator.storage.persist().catch(() => {});      // so the browser doesn't clear it to make room
+      if (navigator.storage && navigator.storage.persist) K.safe = await navigator.storage.persist().catch(() => false);      // so the browser doesn't clear it to make room
       const e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
       if (e && e.quota && e.quota - e.usage < R.total * 1.02) throw Object.assign(new Error("quota"), { left: e.quota - e.usage });
       for (const j of jobs) {
