@@ -106,6 +106,8 @@
   }
   // a real mix of two songs (offline_test.js): their names, lengths and sizes, and the mix as the PC publishes it
   if (F.live) { [1, 2].forEach((id, i) => { const s = DB.songs[id - 1], k = "ab"[i]; s.duration = F.live.duration[k]; s.file = F.live.files[k]; s.size = F.live.size[k]; }); const o = DB.options.find(x => x.id === "1-2-1"); o.preview_path = null; o.data.live = F.live.live; }
+  // songs with real sound and the mixes between them (offline_test.js full): { songs: { id: { file, size, duration } }, live: { option id: live } }
+  if (F.full) { DB.songs.forEach(s => Object.assign(s, F.full.songs[s.id])); DB.options.forEach(o => { if (F.full.live[o.id]) { o.preview_path = null; o.data.live = F.full.live[o.id]; } }); }
   try { localStorage.setItem("sb-demo-auth-token", JSON.stringify({ user: { id: ME } })); if (!F.session) localStorage.removeItem("sb-demo-auth-token"); } catch (e) {}
   window.supabase = { createClient: () => ({
     auth: { getSession: async () => ({ data: { session: F.session ? { user: { id: ME } } : null } }) }, from: Q,

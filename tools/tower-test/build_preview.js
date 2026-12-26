@@ -23,7 +23,7 @@ function leave(u) {
 document.addEventListener("click", e => { const a = e.target.closest('a[href^="../"]'); if (a) { e.preventDefault(); leave(a.getAttribute("href")); } }, true);`;
 // Play offline, acted out: a pretend Dropbox holds all songs but one, and copying only moves the bar; nothing is stored
 const offline = `{
-  const FULL = [57, 64, 49, 71, 53, 60]; DEMO.DB.songs.forEach((s, i) => { s.size = FULL[i % 6] * 1e6; });
+  const sbDemo = supabase.createClient(), FULL = [57, 64, 49, 71, 53, 60]; DEMO.DB.songs.forEach((s, i) => { s.size = FULL[i % 6] * 1e6; }); DEMO.DB.options.forEach(o => { o.data.live = { def: {} }; });
   const M = TCMusic, K = TCKeep, gone = DEMO.DB.songs[4], far = f => !gone || f !== (gone.file || gone.artist + " - " + gone.title + ".wav");
   M.S.dropbox.status = "on"; M.S.dropbox.folder = "MUSIC"; M.find = (name, near, size) => name && !near && far(name) ? { kind: "dropbox", name, size, folder: "MUSIC", blob: async () => new Blob([]) } : null;
   let tell = () => {}; const on = K.on; K.on = f => { tell = f; on(f); }; K.start = async () => {}; K.mix = () => null; K.wants = async f => { f(K.want); }; K.prune = async () => { const w = new Set([...Object.values(K.want.sets).flat(), ...(K.want.research || [])]); [...K.have.keys()].forEach(k => w.has(k) || K.have.delete(k)); tell(); };
@@ -32,9 +32,13 @@ const offline = `{
     for (const j of jobs) { for (let k = 1; k < 4 && !stop; k++) { R.now = j.size * k / 4; tell(); await new Promise(r => setTimeout(r, 160)); } if (stop) break; K.have.set(j.key, { key: j.key, kind: j.kind, name: j.name, size: j.size }); R.i++; R.done += j.size; R.now = 0; }
     K.run = null; tell();
   };
+  // the full set, acted out: a made-up beat, every song 12 seconds and every mix 6
+  TCSet.can = () => true; TCSet.clean = () => {};
+  TCSet.run = ({ items, joins, from, changed }) => { const R = { from, marks: [], heard: 0, end: 0, made: 1e9, kept: () => 0, stop() { R.dead = true; } }; items.forEach((x, i) => { if (i < from) return; R.marks.push({ at: R.end, i }); R.end += 12; if (joins[i]) { R.marks.push({ at: R.end, i, to: i + 1, beat: .47 }); R.end += 6; } });
+    R.ready = new Promise(ok => setTimeout(async () => { window.__BEAT = R.end + 5; R.url = (await sbDemo.storage.from("x").createSignedUrls(["set"])).data[0].signedUrl; window.__BEAT = 0; ok(); }, 600)); return R; };
 }`;
 const css = (process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : '') + rd('tower/app.css') + `
 .note{position:fixed;inset:0;z-index:50;background:#000b;display:grid;place-items:center;padding:20px}.note .ph{height:auto;background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:18px;display:grid;gap:12px;max-width:420px}.note p{margin:0;color:var(--mut)}.ph .note{display:grid}`;
 const out = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tower Control phone app preview</title><meta name="claude:search" content="Clickable preview of the Tower Control phone app for DJs: home with Arrivals, Flight Plan and Flight, sets, song order, new set, review and settings. All songs and sets are made up and nothing is saved."><style>${css}</style></head><body><div id="app"></div>
-${[shim, js('tools/tower-test/demo.js'), js('arrivals/data.js'), js('player/mixdef.js'), js('player/player.js'), js('tower/mixfile.js'), js('tower/keep.js'), js('tower/nowplaying.js'), js('tower/music.js'), offline, js('tower/types.js'), js('tower/store.js'), js('tower/app.js').replace(/\n  boot\(\);/, '\n  S.shell = true; boot();')].map(s => `<script>${s}</script>`).join('\n')}</body></html>`;
+${[shim, js('tools/tower-test/demo.js'), js('arrivals/data.js'), js('player/mixdef.js'), js('player/player.js'), js('tower/mixfile.js'), js('tower/keep.js'), js('tower/nowplaying.js'), js('tower/music.js'), js('tower/setplay.js'), offline, js('tower/types.js'), js('tower/store.js'), js('tower/app.js').replace(/\n  boot\(\);/, '\n  S.shell = true; boot();')].map(s => `<script>${s}</script>`).join('\n')}</body></html>`;
 fs.writeFileSync(process.argv[2], out); console.log(Math.round(out.length / 1024) + ' KB');

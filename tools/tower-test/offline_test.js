@@ -23,7 +23,7 @@ async function world(live) {                  // one server, one phone
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: SHOTS ? 2 : 1 });
-  await ctx.addInitScript(f => { window.__FLAGS = f; }, Object.assign({ delay: 100 }, live ? { live: live.flag } : {}));
+  await ctx.addInitScript(f => { window.__FLAGS = f; }, Object.assign({ delay: 100 }, live ? { live: live.flag, full: live.full } : {}));
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
   const W = { st, p, ctx, base, browser,
     tap: a => p.click(`[data-a="${a}"]`, { timeout: 5000 }), txt: s => p.textContent(s, { timeout: 5000 }), see: (re, s = '#app', t = 15000) => p.waitForFunction(([r, q]) => new RegExp(r).test((document.querySelector(q) || {}).textContent || ''), [re, s], { timeout: t }),
@@ -49,7 +49,7 @@ const parts = {
     await p.waitForTimeout(1200); await W.offline(true); st.asked.length = 0; const t0 = Date.now(); await W.go(); ok(/Rooftop/.test(await W.txt('.home')), `opens with no signal, in ${((Date.now() - t0) / 1000).toFixed(1)} s`); await W.shot('5-home-no-signal');
     await p.click('a.acard.edx, a.acard[href*="research"]'); await W.see('needs a signal'); ok(/\/tower\//.test(p.url()), 'Research says it needs a signal instead of a broken page');
     await W.go('#set=' + A); await W.tap(`stage:${A}:perform`); ok(/Ready to play with no signal/.test(await W.txt('.ofp')), 'still ready');
-    await W.go('#sets'); await W.tap('listen:' + A); await W.see('Copper Skyline into Night Ferry', '.lsf'); await p.waitForFunction(() => /0:0[1-9]/.test(document.getElementById('lpt').textContent)); ok(true, 'its mixes play with no signal'); await W.shot('6-mixes-no-signal');
+    await W.go('#sets'); await W.tap('listen:' + A); await W.tap(`lm:1:${A}`); await W.see('Copper Skyline into Night Ferry', '.lsf'); await p.waitForFunction(() => /0:0[1-9]/.test(document.getElementById('lpt').textContent)); ok(true, 'its mixes play with no signal'); await W.shot('6-mixes-no-signal');
     await W.tap(`lm:2:${A}`); await W.see('^Copper Skyline', '.lp b'); await W.tap('step:1'); await W.see('^Night Ferry', '.lp b'); await p.waitForFunction(() => /0:0[1-9]/.test(document.getElementById('lpt').textContent)); await W.see('^Paper Lanterns', '.lp b'); ok(true, 'whole songs play with no signal, one after another; Next works'); await W.shot('7-songs-no-signal');
     // an edit made with no signal is kept and sent later
     await p.evaluate(id => TC.ops(id, [{ op: 'remove_item', occ: 'o8' }]), A); await W.go('#set=' + A); ok(await p.evaluate(id => TC.show(id).items.length, A) === 7 && await p.evaluate(() => TC.pending()) === 1, 'a change made with no signal is still there after closing the app');
@@ -95,7 +95,30 @@ const parts = {
       const ctx = new OfflineAudioContext(2, x.length, sr), q = await TcPlayer.create(ctx, '../player/'); for (const [i, t] of [[0, 1], [1, 2]]) { const y = TC.D.ref.get('t:' + t); await q.track(i, await dec(await TCKeep.song(y.file, y.size).blob())); }
       const info = await q.mix(d); await q.seek(info.start); await q.play(); const w = (await ctx.startRendering()).getChannelData(0); let e = 0, s = 0; for (let i = 2000; i < x.length - 2000; i++) { e += (x[i] - w[i]) ** 2; s += w[i] ** 2; } return { db: 10 * Math.log10(e / s), secs: x.length / sr, level: Math.sqrt(s / x.length), len: info.end - info.start }; });
     ok(r.db < -60 && r.level > .01 && Math.abs(r.secs - r.len) < 1, `a mix with an echo, made on the phone: the same as the player with the whole songs (${r.db.toFixed(0)} dB apart, ${r.secs.toFixed(1)} s)`);
-    await p.waitForTimeout(1200); await W.offline(true); await W.go('#sets'); await W.tap('listen:' + C); await W.tap(`jump:${C}:2`); await W.see('Copper Skyline into Night Ferry', '.lp b'); await p.waitForFunction(() => /0:0[1-9]/.test(document.getElementById('lpt').textContent)); ok(true, 'and it plays with no signal'); await W.done();
+    await p.waitForTimeout(1200); await W.offline(true); await W.go('#sets'); await W.tap('listen:' + C); await W.tap(`lm:1:${C}`); await W.tap(`jump:${C}:2`); await W.see('Copper Skyline into Night Ferry', '.lp b'); await p.waitForFunction(() => /0:0[1-9]/.test(document.getElementById('lpt').textContent)); ok(true, 'and it plays with no signal'); await W.done();
+  },
+  async full() {                              // the whole set: full songs with their mixes between them, as one piece
+    if (!dir) return console.log('skipped: the whole set (give the folder made by live_songs.py)');
+    const L = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'))), J = L.set, bytes = {}, songs = {};
+    for (const [id, k] of [[6, 'b'], [8, 'a'], [9, 'b'], [10, 'a']]) { const b = fs.readFileSync(path.join(dir, 'songs', L.options.echo.files[k])), file = `Song ${id}.wav`; bytes[file] = b; songs[id] = { file, size: b.length, duration: L.duration[k] }; }
+    const W = await world({ bytes, flag: undefined, full: { songs, live: { '8-9-1': { def: J[0], fp: 'x1' }, '9-10-1': { def: J[1], fp: 'x2' } } } }), { p } = W;
+    await p.addInitScript(() => { window.__H = {}; const o = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession); navigator.mediaSession.setActionHandler = (a, f) => { __H[a] = f; o(a, f); }; window.__A = []; const A = window.Audio; window.Audio = function (...x) { const a = new A(...x); __A.push(a); return a; }; });
+    const T = ['Undertow', 'Velvet Static', 'Low Orbit', 'Afterglow Drive'], title = t => p.waitForFunction(x => navigator.mediaSession.metadata && navigator.mediaSession.metadata.title === x, t, { timeout: 30000 }), at = () => p.evaluate(() => __A.find(a => /set\.wav/.test(a.src)).currentTime), runs = () => p.waitForFunction(t => { const a = __A.find(a => /set\.wav/.test(a.src)); return a && !a.paused && a.currentTime > t; }, 0, { timeout: 30000 });
+    await W.go('#set=' + D); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap(`stage:${D}:perform`); await W.tap('offgo:' + D); await p.waitForFunction(() => !TCKeep.run && TCKeep.have.size >= 6, null, { timeout: 60000 }); await p.waitForTimeout(1200);
+    await W.offline(true); await W.go('#sets'); await W.tap('listen:' + D); await W.see('^Undertow', '.lp b'); await runs();
+    ok(await p.getAttribute(`[data-a="lm:3:${D}"]`, 'aria-pressed') === 'true', 'no signal: Listen plays the full set by itself'); ok(/At 1 place without an approved mix/.test(await W.txt('.lsn')), 'and says where a song just follows'); await W.shot('11-full-set');
+    await title(T[0]); await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await p.waitForFunction(() => document.getElementById('lpd').textContent); await p.waitForTimeout(6000);
+    await p.evaluate(() => __H.nexttrack()); await title(T[1]); ok(true, 'next from the lock screen: no mix there, so the next song');
+    const t1 = await at(); await p.evaluate(() => __H.nexttrack()); await p.waitForTimeout(400); const t2 = await at(); ok(((t2 - t1 - .4) / (4 * J[0].tempo.a_beat_s)) % 1 < .25 || ((t2 - t1 - .4) / (4 * J[0].tempo.a_beat_s)) % 1 > .75, `next goes whole bars ahead, to right before the mix (${(t2 - t1).toFixed(1)} s)`);
+    await title(`${T[1]} into ${T[2]}`); ok(true, 'and the mix plays, named on the lock screen'); await W.shot('12-full-set-mix');
+    await p.evaluate(() => __H.nexttrack()); await title(T[2]); await p.evaluate(() => __H.pause()); await p.waitForTimeout(200); const a = await at(); await p.waitForTimeout(700); ok(await at() === a, 'pause'); await p.evaluate(() => __H.play()); await runs(); await p.waitForFunction(t => __A.find(a => /set\.wav/.test(a.src)).currentTime > t + .3, a); ok(true, 'and play goes on from there');
+    await p.evaluate(() => __H.previoustrack()); await title(T[1]); ok(true, 'back to the song before');
+    await W.tap(`jump:${D}:3`); await title(T[3]); await runs(); await p.waitForFunction(() => document.getElementById('lpd').textContent); ok(true, 'a tap on a song starts the set there');
+    await p.evaluate(() => { const a = __A.find(a => /set\.wav/.test(a.src)); __H.seekto({ seekTime: 90 }); }); await p.waitForSelector('.lsf [aria-label="Play"]', { timeout: 15000 }); ok(true, 'and it stops after the last song');
+    // one song can't be read: the set goes on without it
+    await W.offline(false); await p.evaluate(() => { const f = TC.fileOf; const y = TC.show('set_dddddddddddd').items[1]; TCKeep.have.forEach(x => { if (x.name === 'Song 8.wav') x.bad = 'x'; }); TC.fileOf = z => { const r = f(z); return r && z.occ === y.occ ? Object.assign({}, r, { blob: async () => new Blob(['no']) }) : r; }; });
+    await W.tap(`jump:${D}:0`); await title(T[0]); await p.waitForFunction(() => document.getElementById('lpd').textContent); await p.waitForTimeout(8000); await p.evaluate(() => __H.nexttrack()); await title(T[2]); ok(true, 'a song that can\'t be read is left out and the set goes on'); await W.done();
   },
 };
 const only = process.argv.slice(3);

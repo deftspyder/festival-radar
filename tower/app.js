@@ -150,9 +150,9 @@ ${E.map((x, k) => { const L = p.lock[x.key], m = mark.includes(x.key); return `<
 ${outs.length ? `<h3 class="h">Taken out, goes to Standby</h3>${outs.map(x => songRow(x, key("rm:" + x.key, "Put back"))).join("")}` : ""}</div><div class="foot wrap"><div class="st ${bad ? "" : "ok"}">${ic(bad ? "bad" : "ok")}${bad ? `${pl(bad, "mix point")} to approve after this` : "Every mix approved"}</div>${key("back", "Back")}${key("useplan", "Use this plan", "pri", E.length ? "" : "disabled")}</div>`; },
 
     listen(v) {
-      const s = TC.show(v.s); if (!s) return V.set(v); const F = inFull(s), M = queue(s), on = PL.set === s.id, now = on && PL.now, n = M.filter(Boolean).length;
-      return top(sn(s), `<b class="rv">Review</b>${pl(s.items.length, "song")} · ${mmss(s.duration_s)}`, key("edit:" + s.id, ic("edit"), "sq", `aria-label="Edit ${nm(s)}"`)) + `<div class="body lsn">${offPanel(s, 1)}<div class="seg lm">${[[1, "Mixes"], [2, "Whole songs"]].map(o => `<button class="opt ${F === (o[0] === 2) ? "on" : ""}" data-a="lm:${o[0]}:${s.id}" aria-pressed="${F === (o[0] === 2)}">${o[1]}</button>`).join("")}</div><p class="cap gap0">${F ? "Plays every song in full, one after another, without mixing." : "Plays your approved mixes one after another."}</p>${strip(s, 1)}${rows(s, 1)}</div>
-<div class="foot lsf"><button class="op" data-a="playset:${s.id}" aria-label="${on && PL.on ? "Pause" : "Play"}" ${n ? "" : "disabled"}>${ic(on && PL.on ? "pause" : "play")}</button><div class="lp"><b>${now ? esc(now.title) : F ? n < M.length ? `${n} of ${pl(M.length, "song")} within reach` : pl(n, "song") : pl(n, "mix") + " to hear"}</b><div class="bar" data-seek><i id="lpb"></i></div><p><span id="lpt">${now && PL.busy ? "Getting it ready" : now ? mmss(audio.currentTime) : "0:00"}</span><span id="lpd"></span></p></div>${key("step:-1", ic("back"), "sq", `aria-label="Previous" ${on ? "" : "disabled"}`)}${key("step:1", ic("next"), "sq", `aria-label="Next" ${on ? "" : "disabled"}`)}</div>`; },
+      const s = TC.show(v.s); if (!s) return V.set(v); const m = mode(s), F = m > 1, M = queue(s), J = m === 3 ? joinsOf(s).filter(x => !x).length : 0, on = PL.set === s.id, now = on && PL.now, n = M.filter(Boolean).length;
+      return top(sn(s), `<b class="rv">Review</b>${pl(s.items.length, "song")} · ${mmss(s.duration_s)}`, key("edit:" + s.id, ic("edit"), "sq", `aria-label="Edit ${nm(s)}"`)) + `<div class="body lsn">${offPanel(s, 1)}<div class="seg lm">${[canSet(s) && [3, "Full set"], [1, "Mixes"], [2, "Whole songs"]].filter(Boolean).map(o => `<button class="opt ${m === o[0] ? "on" : ""}" data-a="lm:${o[0]}:${s.id}" aria-pressed="${m === o[0]}">${o[1]}</button>`).join("")}</div><p class="cap gap0">${m === 3 ? "Plays the set from start to end, with your approved mixes between the songs." + (J ? ` ${J === s.joins.length ? "No mixes are approved yet, so each song follows when the one before it ends." : `At ${pl(J, "place")} without an approved mix, the next song follows when the one before it ends.`}` : "") : F ? "Plays every song in full, one after another, without mixing." : "Plays your approved mixes one after another."}</p>${strip(s, 1)}${rows(s, 1)}</div>
+<div class="foot lsf"><button class="op" data-a="playset:${s.id}" aria-label="${on && PL.on ? "Pause" : "Play"}" ${n ? "" : "disabled"}>${ic(on && PL.on ? "pause" : "play")}</button><div class="lp"><b>${now ? esc(now.title) : F ? n < M.length ? `${n} of ${pl(M.length, "song")} within reach` : pl(n, "song") : pl(n, "mix") + " to hear"}</b><div class="bar" data-seek><i id="lpb" style="width:${now && place()[1] ? Math.min(100, place()[0] / place()[1] * 100) : 0}%"></i></div><p><span id="lpt">${now && PL.busy ? "Getting it ready" : now ? mmss(place()[0]) : "0:00"}</span><span id="lpd"></span></p></div>${key("step:-1", ic("back"), "sq", `aria-label="Previous" ${on ? "" : "disabled"}`)}${key("step:1", ic("next"), "sq", `aria-label="Next" ${on ? "" : "disabled"}`)}</div>`; },
 
     new() {
       const n = S.nw, L = TC.list().filter(s => s.items.length), src = n.k === "dup" && TC.show(n.from), R = src ? reps() : {}, N = src ? newFor(src) : [], T = TC.types();
@@ -237,7 +237,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   const audio = new Audio(); audio.preload = "auto";
   const PL = { set: null, i: -1, on: false, busy: false, one: null, n: 0, nx: null, now: null };
   const NEAR = { kept: 1, phone: 1, usb: 1 };
-  function stop() { audio.pause(); TCNow.hold(false); if (PL.on || PL.now) { TCNow.show(); TCNow.state(false); } Object.assign(PL, { on: false, busy: false, set: null, i: -1, one: null, now: null, nx: null, n: PL.n + 1 }); }
+  function stop() { audio.pause(); if (PL.run) { PL.run.stop(); PL.run = null; TCSet.clean(); } TCNow.hold(false); if (PL.on || PL.now) { TCNow.show(); TCNow.state(false); } Object.assign(PL, { on: false, busy: false, set: null, i: -1, one: null, now: null, nx: null, n: PL.n + 1 }); }
   /* where a mix's two songs come from: a file near by, else the part your PC sent, else the cloud */
   function songSrc(o, k) {
     const lv = (o.data || {}).live || {}, y = D.ref.get("t:" + o[k]), f = y ? MU.find(y.file, false, y.size) : MU.find((lv.files || {})[k]), part = (lv.parts || {})[k];
@@ -257,13 +257,37 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   /* what plays: { key, title, sub, url() }. In a set: its approved mixes, or its songs in full; null where there is nothing to play */
   const asMix = o => ({ key: "m" + o.id, title: `${(D.songs[o.a] || {}).title || "Song"} into ${(D.songs[o.b] || {}).title || "song"}`, sub: styleOf(o) || "Mix", url: () => mixUrl(o) });
   const asSong = (x, f) => ({ key: "s" + (x.ref || x.track), title: x.title, sub: x.artist || "", aiff: /\.aiff?$/i.test(f.name), url: () => MU.src(f) });
-  const inFull = s => S.lm ? S.lm === 2 : !mixesOf(s).some(Boolean) && s.items.some(TC.fileOf);
-  const queue = s => inFull(s) ? s.items.map(x => { const f = TC.fileOf(x); return f && asSong(x, f); }) : mixesOf(s).map(o => o && asMix(o));
+  /* how a set plays. 3: the whole set, full songs with its approved mixes between them (setplay.js). 1: only its mixes. 2: only its songs */
+  const canSet = s => TCSet.can() && s.items.some(TC.fileOf);
+  const mode = s => { const m = S.lm === 3 && !canSet(s) ? 0 : S.lm; return m || (canSet(s) ? 3 : mixesOf(s).some(Boolean) || !s.items.some(TC.fileOf) ? 1 : 2); };
+  const inFull = s => mode(s) > 1;           // its rows are songs
+  const joinsOf = s => { const by = {}; D.five.forEach(l => l.forEach(o => { by[o.id] = o; })); return s.joins.map(j => { const o = !TC.isOpen(j) && by[j.mix_id]; return o && ((o.data || {}).live || {}).def || null; }); };
+  const queue = s => mode(s) === 3 ? s.items.map((x, i) => { const f = TC.fileOf(x); return f && { key: `r${s.id}:${i}`, title: x.title, sub: x.artist || "", aiff: /\.aiff?$/i.test(f.name), url: () => setUrl(s, i) }; }) : inFull(s) ? s.items.map(x => { const f = TC.fileOf(x); return f && asSong(x, f); }) : mixesOf(s).map(o => o && asMix(o));
   const here = (s, i) => PL.set === s.id && (i === PL.i || (!inFull(s) && i === PL.i + 1));
   let lent = "";                             // the address of the file that plays, given back when the next one starts
+  /* a run of the set from song i on. One that already holds the song is moved to it; else a new one starts there */
+  async function setUrl(s, i) {
+    if (!TCSet.can()) throw new Error("not ready"); if (PL.run) PL.run.stop();
+    const R = PL.run = Object.assign(TCSet.run({ from: i, joins: joinsOf(s), changed: () => { if (PL.run === R) tick(); },
+      problem: (x, e, mix) => { say(mix ? `The mix into ${x.title} couldn't be made here, so ${x.title} follows without it.` : `${x.title} couldn't be played, so the set goes on without it.`); },
+      items: s.items.map(x => { const f = TC.fileOf(x); return { title: x.title, sub: x.artist || "", seconds: (D.songs[x.track] || {}).duration || 0, blob: async () => { if (!f) throw new Error("not in reach"); return f.blob(); } }; }) }), { set: s.id, items: s.items.map(x => [x.title, x.artist || "", x.occ]) });
+    TCSet.clean(R.token); await R.ready; return R.url;
+  }
+  const inSet = () => PL.run && PL.set === PL.run.set && !PL.run.dead ? PL.run : null;
+  // where the set is: the song or the mix that is heard, and its stretch of the run
+  const spot = (R, at = audio.currentTime) => { let k = R.marks.length - 1; while (k > 0 && R.marks[k].at > at + .02) k--; const m = R.marks[k]; return m && { k, m, next: R.marks[k + 1], to: R.marks[k + 1] ? R.marks[k + 1].at : R.end }; };
+  function tick() {
+    const R = inSet(); if (!R || PL.busy) return; R.heard = audio.currentTime; if (R.error && audio.currentTime > R.made / 48000 - 1) { say(/quota/i.test(R.error.name) ? "There isn't enough free space on this phone to go on." : "The set couldn't go on."); stop(); return draw(); }
+    if (R.end !== null && audio.currentTime >= R.end - .15) { stop(); return draw(); }
+    const w = spot(R); if (!w) return; const key = w.m.i + ":" + (w.m.to ?? ""), len = w.to ? w.to - w.m.at : 0;
+    if (R.at !== key || R.len !== len) {
+      const it = R.items[w.m.i], to = R.items[w.m.to], was = R.at; R.at = key; R.len = len; const s = TC.show(R.set), i = s ? s.items.findIndex(x => x.occ === (to || it)[2]) : -1; if (i >= 0) PL.i = i;
+      PL.now = { key: `r${R.set}:${PL.i}`, title: to ? `${it[0]} into ${to[0]}` : it[0], sub: to ? "Mix" : it[1] }; TCNow.show(PL.now.title, PL.now.sub, s ? s.name : ""); TCNow.state(PL.on, audio.currentTime - w.m.at, len); if (was !== key) draw();
+    }
+  }
   const load = (e, again) => { const w = PL.nx; if (!again && w && w.key === e.key) { PL.nx = null; return w.p; } return e.url(); };
   function ahead() {                         // the next one is got ready while this one plays: with the screen off there must be no gap
-    const s = PL.set && TC.show(PL.set); if (!s) return; const Q = queue(s); let i = PL.i + 1; while (i < Q.length && !Q[i]) i++; if (i >= Q.length || (PL.nx && PL.nx.key === Q[i].key)) return;
+    const s = PL.set && TC.show(PL.set); if (!s || PL.run) return; const Q = queue(s); let i = PL.i + 1; while (i < Q.length && !Q[i]) i++; if (i >= Q.length || (PL.nx && PL.nx.key === Q[i].key)) return;
     const p = Q[i].url(); p.catch(() => {}); PL.nx = { key: Q[i].key, p };
   }
   async function start(e, bad = 0) {
@@ -273,7 +297,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
         const u = await load(e, again); if (n !== PL.n) return;
         if (lent) URL.revokeObjectURL(lent); lent = u.startsWith("blob:") ? u : ""; audio.src = u; await audio.play(); break;
       } catch (x) { if (n !== PL.n) return; if (again || /NotAllowed|Abort/.test((x || {}).name)) throw x; }
-      if (n !== PL.n) return; PL.busy = false; TCNow.hold(false); draw(); ahead();
+      if (n !== PL.n) return; PL.busy = false; TCNow.hold(false); tick(); draw(); ahead();
     } catch (x) {
       if (n !== PL.n) return; PL.busy = false; const why = (x || {}).name === "NotAllowedError";
       if (PL.set && !why && bad < 30) { say(`${e.title} couldn't be played, so the next one plays.`); return playFrom(PL.set, PL.i + 1, bad + 1); }
@@ -281,20 +305,35 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     }
   }
   function playFrom(id, i, bad) { const s = TC.show(id), Q = s ? queue(s) : []; while (i < Q.length && !Q[i]) i++; if (i >= Q.length) { stop(); return draw(); } Object.assign(PL, { set: id, i, one: null }); start(Q[i], bad); draw(); }
-  const pause = () => { PL.on = false; if (PL.busy) { PL.n++; PL.busy = false; PL.redo = 1; } audio.pause(); TCNow.hold(false); TCNow.state(false, audio.currentTime, audio.duration); };
+  // what the lock screen and the page show of where we are: in a set, the song or mix that is heard
+  const place = () => { const R = inSet(), w = R && !PL.busy && spot(R); return w ? [Math.max(0, audio.currentTime - w.m.at), w.to ? w.to - w.m.at : 0] : R || PL.busy ? [0, 0] : [audio.currentTime, audio.duration || 0]; };
+  const told = () => { const [a, d] = place(); TCNow.state(PL.on, a, d); };
+  const pause = () => { PL.on = false; if (PL.busy) { PL.n++; PL.busy = false; PL.redo = 1; } audio.pause(); TCNow.hold(false); told(); };
   const resume = () => { if (!PL.now) return; if (PL.redo || !audio.src) { if (PL.set) return playFrom(PL.set, PL.i); return start(PL.now); } PL.on = true; audio.play().catch(() => { PL.on = false; draw(); }); };
+  /* next: right before the coming mix, whole bars ahead so the beat goes on; in a mix, or without one, the next song.
+     previous: the start of this song, or of the one before it */
+  function stepSet(R, d) {
+    const at = audio.currentTime, w = spot(R, at), go = t => { audio.currentTime = t; if (!PL.on) resume(); tick(); }; if (!w) return;
+    if (d > 0) {
+      const n = w.next; if (!n) { if (R.end !== null) return; return playFrom(PL.set, PL.i + 1); }
+      if (w.m.to === undefined && n.to !== undefined) { const bar = 4 * n.beat, k = Math.floor((n.at - at) / bar); return go(k > 0 ? at + k * bar : n.at); }
+      return go(n.at);
+    }
+    let k = w.k; if (at - w.m.at < 4) k--; while (k >= 0 && R.marks[k].to !== undefined) k--;
+    if (k >= 0 && R.marks[k].at >= R.kept()) return go(R.marks[k].at); playFrom(PL.set, Math.max(0, k >= 0 ? R.marks[k].i : PL.i - (at - w.m.at < 4 ? 1 : 0)));
+  }
   function step(d) {
-    if (!PL.set) return; if (d < 0 && audio.currentTime > 4) { audio.currentTime = 0; return; }
+    if (!PL.set) return; const R = !PL.busy && inSet(); if (R) return stepSet(R, d); if (d < 0 && audio.currentTime > 4) { audio.currentTime = 0; return; }
     const Q = queue(TC.show(PL.set)); let i = PL.i + d; while (Q[i] === null || Q[i] === undefined && i >= 0 && i < Q.length) i += d; if (Q[i]) playFrom(PL.set, i); else if (d < 0) audio.currentTime = 0;
   }
-  TCNow.on({ play() { resume(); draw(); }, pause() { pause(); draw(); }, next: () => step(1), prev: () => step(-1), seek(t) { audio.currentTime = t; } });
+  TCNow.on({ play() { resume(); draw(); }, pause() { pause(); draw(); }, next: () => step(1), prev: () => step(-1), seek(t) { const R = inSet(), w = R && spot(R); audio.currentTime = w ? w.m.at + t : t; } });
   audio.addEventListener("ended", () => { if (PL.set) playFrom(PL.set, PL.i + 1); else { PL.on = false; TCNow.state(false); draw(); } });
   // the phone paused it or started it again (a call, headphones pulled out, another app): the buttons follow
-  audio.addEventListener("pause", () => { if (PL.on && !PL.busy && !audio.ended && audio.paused) { PL.on = false; TCNow.state(false, audio.currentTime, audio.duration); draw(); } });
-  audio.addEventListener("play", () => { TCNow.state(true, audio.currentTime, audio.duration); if (!PL.on && PL.now) { PL.on = true; draw(); } });
+  audio.addEventListener("pause", () => { if (PL.on && !PL.busy && !audio.ended && audio.paused) { PL.on = false; told(); draw(); } });
+  audio.addEventListener("play", () => { told(); if (!PL.on && PL.now) { PL.on = true; draw(); } });
   audio.addEventListener("error", () => { if (PL.set && PL.on && !PL.busy) { say("The connection was lost, so the next one plays."); playFrom(PL.set, PL.i + 1, 1); } });
-  for (const n of ["loadedmetadata", "seeked"]) audio.addEventListener(n, () => TCNow.state(PL.on, audio.currentTime, audio.duration));
-  audio.addEventListener("timeupdate", () => { const b = document.getElementById("lpb"), d = audio.duration || 0; if (!b || !PL.set) return; b.style.width = (d ? audio.currentTime / d * 100 : 0) + "%"; document.getElementById("lpt").textContent = mmss(audio.currentTime); document.getElementById("lpd").textContent = d ? mmss(d) : ""; });
+  for (const n of ["loadedmetadata", "seeked"]) audio.addEventListener(n, () => told());
+  audio.addEventListener("timeupdate", () => { tick(); const b = document.getElementById("lpb"), [a, d] = place(); if (!b || !PL.set) return; b.style.width = (d ? Math.min(1, a / d) * 100 : 0) + "%"; document.getElementById("lpt").textContent = mmss(a); document.getElementById("lpd").textContent = d ? mmss(d) : ""; });
 
   /* ---------- play offline: a set's exact songs, and its mixes made from them, copied to this phone (keep.js) ---------- */
   const size = b => b >= 995e6 ? (b / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB", MIX_SIZE = 14e6;
@@ -371,7 +410,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     edit(id) { const s = TC.show(id), v = { n: "set", s: id, st: s.items.length ? "arrange" : "discover" }; if (S.view.n === "listen" && (S.stack.at(-1) || {}).n === "set") return A.back(); nav(v); },
     stage(id, st) { setStage(id, st); const v = { n: "set", s: id, st }; if (S.view.n === "set") swap(v); else nav(v); },
     listen(id) { nav({ n: "listen", s: id }); playFrom(id, 0); }, jump(id, i) { const s = TC.show(id); if (!queue(s).slice(+i).some(Boolean)) return say(inFull(s) ? "That song isn't in the music this phone can reach." : "No approved mixes after this song yet."); playFrom(id, +i); },
-    playset(id) { if (PL.set !== id) return playFrom(id, 0); if (PL.on) pause(); else if (audio.ended || !audio.src) playFrom(id, PL.i); else resume(); }, step(d) { step(+d); },
+    playset(id) { if (PL.set !== id) return playFrom(id, 0); if (PL.on) pause(); else if (audio.ended || !audio.src || (PL.run && PL.run.dead)) playFrom(id, PL.i); else resume(); }, step(d) { step(+d); },
     lm(m, id) { const go = PL.on && PL.set === id, i = PL.i; S.lm = +m; ls.set("tc-lm", S.lm); stop(); if (go) playFrom(id, Math.max(0, i)); },
     hear(o) { if (PL.one === o && PL.on) return pause(); Object.assign(PL, { set: null, one: o }); start(asMix([...D.five.values()].flat().find(x => x.id === o))); },
     song(...r) { const ref = r.join(":"); if (PL.one === ref) { if (PL.on) pause(); else resume(); return; } const x = TC.songOf(ref); Object.assign(PL, { set: null, one: ref }); start(asSong(Object.assign({}, x, { ref }), TC.fileOf({ ref }))); },
@@ -458,7 +497,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   }
   TY.grab(app, { ed: () => S.view.n === "type" && !S.sheet && S.ed, live: line, done: draw });
   addEventListener("resize", () => { if (S.view.n === "type") line(); });
-  app.addEventListener("click", e => { const out = e.target.closest('a[href^="../"]'); if (out && noSignal()) { e.preventDefault(); return needsNet(); } const bar = e.target.closest("[data-seek]"); if (bar && audio.duration && PL.set) { const q = bar.getBoundingClientRect(); audio.currentTime = (e.clientX - q.left) / q.width * audio.duration; return; } const b = e.target.closest("[data-a]"); if (!b || b.disabled) return; const [f, ...a] = b.dataset.a.split(":"); A[f](...a); draw(); });
+  app.addEventListener("click", e => { const out = e.target.closest('a[href^="../"]'); if (out && noSignal()) { e.preventDefault(); return needsNet(); } const bar = e.target.closest("[data-seek]"); if (bar && audio.duration && PL.set) { const q = bar.getBoundingClientRect(); const R = inSet(), w = R && spot(R), f = (e.clientX - q.left) / q.width; if (w) { if (w.to) audio.currentTime = w.m.at + f * (w.to - w.m.at); } else audio.currentTime = f * audio.duration; return; } const b = e.target.closest("[data-a]"); if (!b || b.disabled) return; const [f, ...a] = b.dataset.a.split(":"); A[f](...a); draw(); });
   app.addEventListener("input", e => { const i = e.target.dataset.i; if (i === "q" || i === "lq" || i === "fq") { S[i] = e.target.value; draw(); } if (i === "tname") S.ed.name = e.target.value; if (i === "name") { S.nw.name = e.target.value; app.querySelector("[data-nm]").textContent = e.target.value.trim() || "Set"; app.querySelector('[data-a="nameok"]').hidden = !e.target.value.trim(); } });
   app.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.i === "name") { e.preventDefault(); A.nameok(); } if (e.key === "Enter" && e.target.dataset.i === "tname") { e.preventDefault(); A.tnew(); draw(); } });      // the keyboard closes, the rest of the form is in view
 

@@ -41,11 +41,16 @@
       const f = await from(k), buf = await ctx.decodeAudioData(f.part || await f.file.arrayBuffer());
       S.push(f.part ? part(buf, f.from_s) : cut(buf, span(def, k), lengths[k], (c, n, r) => new AudioBuffer({ numberOfChannels: c, length: n, sampleRate: r })));
     }
-    const p = await TcPlayer.create(ctx, base);
-    await p.track(0, S[0].buf); await p.track(1, S[1].buf);
-    const info = await p.mix(def, [S[0].from, S[1].from]);
-    await p.seek(info.start); await p.play();
-    return wav(await ctx.startRendering());
+    return wav((await render(def, S, base, ctx)).buf);
   }
-  window.TCMixFile = { span, cut, part, make };
+  /* The sound of a mix, from 4 bars before the second song comes in to 4 bars after the first is out. S: both stretches. Without ctx
+     it is for a set (setplay.js): as loud as recorded, and with what the player says about it. */
+  async function render(def, S, base = "../player/", ctx = null) {
+    const c = ctx || new OfflineAudioContext(2, Math.ceil(secs(def) * RATE), RATE), p = await TcPlayer.create(c, base);
+    await p.track(0, S[0].buf); await p.track(1, S[1].buf);
+    const info = await p.mix(def, [S[0].from, S[1].from]); if (!ctx) await p.gain(1);
+    await p.seek(info.start); await p.play();
+    return { buf: await c.startRendering(), info };
+  }
+  window.TCMixFile = { span, cut, part, make, render };
 })();
