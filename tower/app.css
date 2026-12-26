@@ -515,3 +515,9 @@ body{background:var(--bg);overflow:hidden}
 .rng b{font-size:calc(19px*var(--t));font-variant-numeric:tabular-nums}
 .sheet input[type=text]{width:100%;margin-top:10px}
 .terr{min-height:20px;margin-top:6px}
+/* play offline, and what plays (26 Dec 2026) */
+.ofp{border:1px solid var(--line2);border-radius:10px;background:var(--panel);padding:12px 14px;margin:12px 0;display:grid;gap:8px}.ofp.ok{border-color:var(--st-ok)}.ofp h3{display:flex;align-items:center;gap:8px}.ofp p{color:var(--mut);font-size:calc(13px*var(--t))}
+.ofp ul{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:calc(13px*var(--t))}.ofp li small{display:block;color:var(--mut);font-size:calc(12px*var(--t))}
+.ofp .bar{height:6px;border-radius:9px;background:var(--raised);overflow:hidden}.ofp .bar i{display:block;height:100%;background:var(--acc)}
+.lsn .ofp{margin-top:0}.lm{margin-bottom:10px}.ofl{white-space:nowrap;color:var(--st-ok)}.ph .ofl svg.i{width:14px;height:14px;vertical-align:-2px;margin-right:2px}.lsf .bar[data-seek]{cursor:pointer}.ph .lsf{gap:10px}
+p.ofl{margin:0 0 10px;font-weight:600}
