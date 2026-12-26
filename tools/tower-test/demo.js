@@ -38,6 +38,9 @@
     const len = L => L.reduce((t, x) => t + x.duration_s, 0) - Math.max(0, L.length - 1) * 31; v.duration_s = len(v.items); v.duration_confirmed = true;
     v.places = {}; v.standby.forEach(x => { v.places[x.occ] = Array.from({ length: v.items.length + 1 }, (_, i) => { const a = v.items[i - 1], b = v.items[i], d = Math.min(...[a, b].filter(Boolean).map(y => Math.abs(y.bpm - x.bpm) * 6 + Math.abs(parseInt(y.cam) - parseInt(x.cam)) * 5), 60);
       return { index: i, after: a ? a.occ : null, fit: Math.max(20, 96 - d - (i ? 0 : 6)), duration_s: v.duration_s + x.duration_s - 31, to_approve: (a && !best(db, a.track, x.track) ? 1 : 0) + (b && !best(db, x.track, b.track) ? 1 : 0) }; }).sort((p, q) => q.fit - p.fit).slice(0, 3); });
+    // best fit first, much simpler than the real one: how far the BPM is from the set's own line or songs
+    const T = db.shared.templates.find(t => t.id === v.template), ask = v.items.map(x => x.bpm).concat(T ? T.points.map(p => p[1]) : []), off = x => Math.min(...ask.map(b => Math.abs(b - x.bpm)));
+    v.fits = ask.length ? db.songs.filter(x => !v.items.concat(v.standby).some(y => y.track === x.id)).sort((a, b) => off(a) - off(b) || a.title.localeCompare(b.title)).map(x => x.id) : [];
     v.at = now();
   }
   let DB; try { DB = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {} DB = DB || seed();
