@@ -78,7 +78,7 @@ const parts = {
   },
   async screen() {                            // the lock screen: what the phone is told, and a call that interrupts
     const W = await world(), { p } = W; await p.addInitScript(() => { window.__H = {}; const o = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession); navigator.mediaSession.setActionHandler = (a, f) => { __H[a] = f; o(a, f); }; });
-    await W.go('#sets'); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap('listen:' + C); await W.tap(`lm:2:${C}`); await W.see('^Salt and Chrome', '.lp b');
+    await W.go('#sets'); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap('listen:' + C); await W.tap(`lm:2:${C}`); await W.tap(`jump:${C}:0`); await W.see('^Salt and Chrome', '.lp b');   // songs here last 6 seconds: start from the first
     const m = () => p.evaluate(() => [navigator.mediaSession.metadata && navigator.mediaSession.metadata.title, navigator.mediaSession.playbackState].join(' '));
     await p.waitForFunction(() => /0:0[1-9]/.test(document.getElementById('lpt').textContent)); ok(await m() === 'Salt and Chrome playing', 'the lock screen shows the song: ' + await m());
     await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
