@@ -549,3 +549,4 @@ p.ofl{margin:0 0 10px;font-weight:600}
 .ph .li .wrn{display:flex;gap:8px;margin:9px 0 7px;align-items:flex-start}.ph .li .wrn p{color:var(--ink);font-weight:600}.ph .wrn svg.i{width:19px;height:19px;color:var(--new)}.spc b{color:var(--ink);font-weight:600}
 .body>.key.big+.key.big{margin-top:9px}
 .ph .gap1{margin-top:12px}
+.spb{display:grid;gap:3px;margin:-2px 0 12px;color:var(--mut);font-size:calc(14px*var(--t))}
