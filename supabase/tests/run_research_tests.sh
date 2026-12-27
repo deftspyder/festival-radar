@@ -54,7 +54,7 @@ parts "$sets_up"
 run "$here/phone_sets_test.sql"
 echo "  ok  the phone sets migration applies again after the rollback, which can be run twice"
 # song scans in one place
-scans_up=migrations/20261227220000_song_scans.sql
+scans_up=migrations/20261227224129_song_scans.sql
 parts "$scans_up"
 if parts "$scans_up" >/dev/null 2>&1; then echo "FAILED: the song scans migration applied a second time"; exit 1; fi
 run "$here/song_scans_test.sql"

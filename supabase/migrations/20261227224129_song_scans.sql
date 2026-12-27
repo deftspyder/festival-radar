@@ -1,5 +1,5 @@
 -- One place for every song scan (Bill, 27 Dec 2026: "There should be one unified place where all songs scans are sent").
--- NOT APPLIED LIVE YET. Contract: docs/contracts/song-scans.md in the tower-control repo.
+-- Applied live 27 Dec 2026. Contract: docs/contracts/song-scans.md in the tower-control repo.
 --
 -- One new table, nothing else changes. tc_scans holds one row per account, song and maker of the scan:
 --   made_by 'pc'     sent by the account's PC (secret key). Trusted.
