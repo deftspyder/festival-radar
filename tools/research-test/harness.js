@@ -82,6 +82,7 @@ function handle(db, uid, op) {
     tc_options: db.options, tc_ratings: db.ratings, tc_sets: db.sets, tc_set_edits: db.edits }[op.table];   // sets, edits: only when a test adds them
   if (!rows) return { data: null, error: { message: 'no such table ' + op.table } };
   for (const [f, col, v] of op.filters) rows = rows.filter(r => f === 'eq' ? String(r[col]) === String(v) : r[col] > v);
+  if (/:value->/.test(op.cols || '')) rows = rows.map(r => Object.fromEntries(op.cols.split(',').map(c => { const [as, at] = c.split(':'); return [as, at.split('->').reduce((v, k) => v == null ? null : v[k] ?? null, r)]; })));   // parts of a JSON column
   if (op.range) rows = rows.slice(op.range[0], op.range[1] + 1);
   if (op.single || op.maybe) return rows.length ? { data: rows[0], error: null } : op.maybe ? { data: null, error: null } : { data: null, error: { code: 'PGRST116', message: 'no rows' } };
   return { data: rows, error: null };

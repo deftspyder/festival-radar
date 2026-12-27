@@ -104,7 +104,7 @@
   }
   async function loadSets() {
     try {
-      const rows = await all(() => sb.from("tc_sets").select("id,value").neq("id", "_library").order("id"));
+      const rows = await all(() => sb.from("tc_sets").select("id,value").neq("id", "_library").neq("id", "_model").order("id"));
       D.noTable = false; D.sets = new Map(); D.shared = null;
       for (const r of rows) if (r.id === "_shared") D.shared = r.value; else D.sets.set(r.id, r.value);
       loadLib((D.shared || {}).library); snap();
