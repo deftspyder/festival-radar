@@ -28,12 +28,13 @@
   const PREF_KEYS = new Set(SCHEMA.filter(i => !i.device).map(i => i.key));
 
   // Wanted progress your linked Tower Control PC reports (ar_reviews.pc_status): the PC's own words for each step
-  const PC_STATUS = { waiting: "Waiting", submitted: "Submitted", verification: "Verification required", downloading: "Downloading",
+  const PC_STATUS = { waiting: "Waiting", held: "Waiting", submitted: "Submitted", verification: "Verification required", downloading: "Downloading",
     checking: "Checking", filing: "Filing", completed: "Completed", failed: "Failed", review: "Needs you", paused: "Paused",
     cancelled: "Cancelled" };
 
   const st = { me: null, gate: null, charts: [], subs: [], subAt: new Map(), entries: [], tracks: new Map(), reviews: new Map(), prefs: {}, pc: null };
 
+  const REVIEW_COLS = "track_id,verdict,chart,decided_at,acquired_at,pc_status,pc_status_at,sent";
   async function all(q) {          // a select, paged past PostgREST's 1,000-row cap
     const out = [];
     for (let from = 0; ; from += 1000) {
@@ -70,7 +71,7 @@
     const [charts, subs, reviews, prefs] = await Promise.all([
       all(() => sb.from("ar_charts").select("*").order("sort")),
       all(() => sb.from("ar_subs").select("chart,created_at")),
-      all(() => sb.from("ar_reviews").select("track_id,verdict,chart,decided_at,acquired_at,pc_status,pc_status_at")),
+      all(() => sb.from("ar_reviews").select(REVIEW_COLS)),
       sb.from("ar_prefs").select("prefs").maybeSingle(),
     ]);
     st.charts = charts; st.subs = subs.map(s => s.chart);
@@ -139,6 +140,7 @@
         row.acquired_at = r.acquired_at || (r.pc_status === "completed" ? (r.pc_status_at || r.decided_at) : null);
         row.pc_status = r.pc_status || null;
         row.pc_label = PC_STATUS[r.pc_status] || "";
+        Object.assign(row, { decided_at: r.decided_at, pc_status_at: r.pc_status_at || null, sent: r.sent || null });   // Reviewed music
         return row;
       }).filter(Boolean);
   }
@@ -149,6 +151,20 @@
     const { error } = await sb.from("ar_reviews").update({ acquired_at }).eq("track_id", id);
     if (error) throw new Error(error.message);
     r.acquired_at = acquired_at;
+  }
+  // Reviewed music: remember where these saved songs were sent (mornye, csv, text). A linked PC sends those marked mornye.
+  async function markSent(ids, way) {
+    const at = new Date().toISOString(), sets = new Map();
+    for (const id of ids) {
+      const r = st.reviews.get(id); if (!r || r.verdict !== "want") continue;
+      const k = JSON.stringify(Object.assign({}, r.sent, { [way]: at }));
+      sets.set(k, (sets.get(k) || []).concat(id));
+    }
+    for (const [k, l] of sets) for (let i = 0; i < l.length; i += 150) {
+      const part = l.slice(i, i + 150), { error } = await sb.from("ar_reviews").update({ sent: JSON.parse(k) }).in("track_id", part);
+      if (error) throw new Error("Couldn't send. Check your connection.");
+      part.forEach(id => { const r = st.reviews.get(id); if (r) r.sent = JSON.parse(k); });
+    }
   }
   function chart(slug) {
     // the chart as it is now, then tracks that dropped off it and aren't rated yet
@@ -162,9 +178,10 @@
     if (verdict) {
       const row = { user_id: st.me.user.id, track_id: id, verdict, chart: chartSlug || null, decided_at: new Date().toISOString() };
       if (verdict !== "want") row.acquired_at = null;          // only a Want can be acquired
+      if ((st.reviews.get(id) || {}).verdict !== "want") row.sent = null;     // a new pick: not sent anywhere yet
       const { error } = await sb.from("ar_reviews").upsert(row);
       if (error) throw new Error(error.message);
-      st.reviews.set(id, Object.assign(row, { acquired_at: verdict === "want" ? ((st.reviews.get(id) || {}).acquired_at || null) : null }));
+      st.reviews.set(id, Object.assign({}, st.reviews.get(id), row, { acquired_at: verdict === "want" ? ((st.reviews.get(id) || {}).acquired_at || null) : null }));
     } else {
       const { error } = await sb.from("ar_reviews").delete().eq("track_id", id);
       if (error) throw new Error(error.message);
@@ -281,10 +298,12 @@
   function csv(rows, name) {
     const cell = v => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const lines = [CSV_COLS.join(",")].concat(rows.map(r => CSV_COLS.map(c => cell(c === "status" ? (r.acquired_at ? "acquired" : (r.review || "")) : r[c])).join(",")));
-    const blob = new Blob(["﻿" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+    save("﻿" + lines.join("\r\n") + "\r\n", "text/csv", `arrivals-${name}-${new Date().toISOString().slice(0, 10)}.csv`);
+  }
+  function save(text, type, name) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `arrivals-${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.href = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
+    a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
@@ -292,9 +311,9 @@
   // Your own picks as your linked Tower Control PC updates them (Wanted progress, completed, picks made on the PC),
   // within seconds (Bill, 8 Dec 2026). Supabase Realtime says when one of your rows changed; while it isn't connected,
   // the page looks every 5 s while it is open and on screen. onChange runs only when something actually changed.
-  const mineKey = m => JSON.stringify([...m.values()].map(r => [r.track_id, r.verdict, r.chart, r.acquired_at, r.pc_status]).sort());
+  const mineKey = m => JSON.stringify([...m.values()].map(r => [r.track_id, r.verdict, r.chart, r.acquired_at, r.pc_status, r.pc_status_at, r.sent]).sort());
   async function refreshMine() {
-    const rows = await all(() => sb.from("ar_reviews").select("track_id,verdict,chart,decided_at,acquired_at,pc_status,pc_status_at"));
+    const rows = await all(() => sb.from("ar_reviews").select(REVIEW_COLS));
     const next = new Map(rows.filter(r => r.verdict === "want" || r.verdict === "pass").map(r => [r.track_id, r]));
     if (mineKey(next) === mineKey(st.reviews)) return false;
     await loadTracks([...next.keys()]);
@@ -303,7 +322,7 @@
   }
   // Your linked PC's Retry / Auto / countdown (ar_pc, Bill 9 Dec 2026): the PC writes its mode, next retry and how many
   // tracks wait; this page writes only its requests. No row (or no table yet) = nothing from a PC: st.pc stays null.
-  const PC_COLS = "auto,mode,next_retry_at,waiting,pc_at,want_auto,want_auto_at,retry_req_at,owned";
+  const PC_COLS = "auto,mode,next_retry_at,waiting,pc_at,want_auto,want_auto_at,retry_req_at,owned,used";
   async function loadPc() {
     const { data, error } = await sb.from("ar_pc").select(PC_COLS).maybeSingle();
     const next = error ? null : data || null, changed = JSON.stringify(next) !== JSON.stringify(st.pc);
@@ -317,6 +336,8 @@
     if (error) throw new Error("Couldn't reach your PC's settings. Check your connection.");
     st.pc = Object.assign({}, st.pc, row);
   }
+  // Auto as last set here until the PC has caught up, then as the PC says
+  const autoOn = () => { const P = st.pc || {}, pend = P.want_auto_at && (!P.pc_at || new Date(P.want_auto_at) > new Date(P.pc_at)); return pend ? !!P.want_auto : !!P.auto; };
   function watchMine(onChange) {
     if (!sb || !st.me) return;
     let live = false, busy = false, again = false;
@@ -339,5 +360,5 @@
   // True once a Tower Control PC linked to this account has reported on any of its Wants (ar_reviews.pc_status):
   // that PC fetches Wanted tracks itself, so there's nothing to send from here (Bill, 8 Dec 2026)
   const pcLinked = () => [...st.reviews.values()].some(r => r.pc_status_at || r.pc_status);
-  window.AR = { pcLinked, pcAsk, watchMine, watchNew, unread, waiting, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, SCHEMA };
+  window.AR = { pcLinked, pcAsk, watchMine, watchNew, unread, waiting, sb, st, boot, load, api, queue, wanted, chart, chartName, setReview, setAcquired, follow, setPrefs, pref, csv, save, markSent, autoOn, SCHEMA };
 })();
