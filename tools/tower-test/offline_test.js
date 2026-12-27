@@ -74,7 +74,7 @@ const parts = {
     await p.evaluate(id => TC.ops(id, [{ op: 'remove_item', occ: 'o8' }]), A); await W.go('#set=' + A); ok(await p.evaluate(id => TC.show(id).items.length, A) === 7 && await p.evaluate(() => TC.pending()) === 1, 'a change made with no signal is still there after closing the app');
     await W.offline(false); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await p.waitForFunction(() => TC.pending() === 0 && !TC.D.old, null, { timeout: 15000 }); ok(true, 'and goes to the PC when the signal is back');
     await p.waitForFunction(id => TCKeep.want.sets[id].filter(k => (TCKeep.have.get(k) || {}).kind === 'song').length === 7, A, { timeout: 15000 }); await p.waitForTimeout(500); ok(await p.evaluate(() => [...TCKeep.have.values()].filter(x => x.kind === 'song').length) === 8, 'a song no longer in the set stays on the phone: the app never deletes a song by itself');
-    await W.tap(`stage:${A}:perform`); await W.tap('sheet:offrm:' + A); await W.tap('offrm:' + A); await p.waitForFunction(() => TCKeep.have.size === 1); ok(true, 'Take off this phone clears the copies of that set, and nothing else'); await W.done();
+    await W.tap(`stage:${A}:perform`); await W.see('Ready to play with no signal'); ok(!/[Tt]ake off|[Dd]elete|[Rr]emove/.test(await W.txt('.ofp')), 'and no button takes songs off the phone'); await W.done();
   },
   async broken() {
     const W = await world(), { p, st } = W, body = x => W.see(x, '.body', 25000), perform = async () => { await W.go('#set=' + D); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap(`stage:${D}:perform`); };
@@ -82,7 +82,11 @@ const parts = {
     st.cut = 0; const n = st.asked.length; await W.tap('alwgo'); await p.waitForFunction(() => !TCKeep.run && TC.list().every(s => (TCKeep.want.sets[s.id] || []).every(k => TCKeep.have.has(k))), null, { timeout: 25000 }); const songs = await p.evaluate(() => [...TCKeep.have.values()].filter(x => x.kind === 'song').length); ok(st.asked.length === n + songs - 2, 'Copy now only gets the rest');
     await perform(); ok(/Ready to play with no signal/.test(await W.txt('.ofp')), 'then the set is ready');
     // another file under the same name, the same size: it can't be opened, so it is never called ready
-    await W.go(); await W.tap('go:settings'); await W.tap('alw'); await p.waitForFunction(() => !TCKeep.want.always && !TCKeep.run); await p.evaluate(() => TCKeep.prune([...TCKeep.have.keys()])); await p.waitForFunction(() => !TCKeep.have.size); st.size = Buffer.alloc(SONG.length, 7); await W.sync(); await p.waitForFunction(() => !TCKeep.run && TCKeep.have.size, null, { timeout: 25000 }); await perform(); await W.see("This phone can't open this file", '.ofp'); ok(/aren't on this phone yet/.test(await W.txt('.ofp')), 'files the phone cannot open are named, and the set is not ready');
+    await W.done();
+  },
+  async unreadable() {
+    const W = await world(), { p, st } = W, perform = async () => { await W.go('#set=' + D); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap(`stage:${D}:perform`); };
+    st.size = Buffer.alloc(SONG.length, 7); await W.sync(); await p.waitForFunction(() => !TCKeep.run && TCKeep.have.size, null, { timeout: 25000 }); await perform(); await W.see("This phone can't open this file", '.ofp'); ok(/aren't on this phone yet/.test(await W.txt('.ofp')), 'files the phone cannot open are named, and the set is not ready');
     st.size = SONG; await W.done();
     const X = await world(); await X.ctx.addInitScript(() => { if (navigator.storage) navigator.storage.estimate = async () => ({ quota: 1e6, usage: 9e5 }); }); await X.sync(); await X.see("isn't enough free space", '.body'); ok(!X.st.asked.length, 'a full phone: said before anything is downloaded'); await X.done();
   },
@@ -94,7 +98,7 @@ const parts = {
   },
   async research() {
     const W = await world(), { p, st } = W; await W.go(); await p.waitForFunction(() => TC.D.lib.length); await W.tap('go:settings'); await W.dropbox(); await W.tap('res'); await W.see('songs? to copy', '.sheet'); const t = await W.txt('.sheet'); ok(/17 songs to copy, 1 MB/.test(t), 'every Research song: how many and how big, first ' + t.slice(0, 200)); await W.shot('9-research-songs');
-    await W.tap('resgo'); await W.see('17 of 17 here'); ok(st.asked.length === 17, 'copied, and Settings says so'); await W.shot('10-settings'); await W.tap('sheet:resrm'); await W.tap('resrm'); await p.waitForFunction(() => TCKeep.have.size === 0); ok(true, 'and taken off'); await W.done();
+    await W.tap('resgo'); await W.see('17 of 17 here'); ok(st.asked.length === 17, 'copied, and Settings says so'); await W.shot('10-settings'); ok(!/Take off/.test(await W.txt('.body')), 'with no button that deletes them'); await W.done();
   },
   async screen() {                            // the lock screen: what the phone is told, and a call that interrupts
     const W = await world(), { p } = W; await p.addInitScript(() => { window.__H = {}; const o = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession); navigator.mediaSession.setActionHandler = (a, f) => { __H[a] = f; o(a, f); }; });

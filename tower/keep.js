@@ -91,10 +91,10 @@
   }
   /* ---------- what is wanted, and clearing out what nobody wants ---------- */
   async function wants(f) { f(K.want); await put("want", K.want).catch(() => {}); }
-  // songs are never cleared by themselves: a copy may be the only one left (Bill, 27 Dec 2026: "We can never delete files"). Only the ones named by
-  // "Take off this phone" go, and mixes nobody needs, which the app made and can make again
-  async function prune(named) {
-    const keep = new Set([...Object.values(K.want.sets).flat(), ...(K.want.research || [])]), out = [...K.have].filter(([k, x]) => !keep.has(k) && (named ? named.includes(k) : x.kind !== "song")).map(([k]) => k); if (!out.length) return;
+  // songs are never cleared by themselves: a copy may be the only one left (Bill, 27 Dec 2026: "We can never delete files"), and
+  // nothing in the app offers it. Only mixes nobody needs go, which the app made and can make again
+  async function prune() {
+    const keep = new Set([...Object.values(K.want.sets).flat(), ...(K.want.research || [])]), out = [...K.have].filter(([k, x]) => !keep.has(k) && x.kind !== "song").map(([k]) => k); if (!out.length) return;
     await tx(["info", "blob"], "readwrite", t => { for (const k of out) { t.objectStore("info").delete(k); t.objectStore("blob").delete(k); } });
     out.forEach(k => K.have.delete(k)); index(); change();
   }
