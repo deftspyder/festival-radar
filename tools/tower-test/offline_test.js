@@ -23,7 +23,7 @@ async function world(live) {                  // one server, one phone
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: SHOTS ? 2 : 1 });
-  await ctx.addInitScript(f => { window.__FLAGS = f; }, Object.assign({ delay: 100 }, live ? { live: live.flag, full: live.full } : {}));
+  await ctx.addInitScript(f => { window.__FLAGS = f; try { localStorage.setItem('tc-music-asked', '1'); } catch (e) {} }, Object.assign({ delay: 100 }, live ? { live: live.flag, full: live.full } : {}));
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
   const W = { st, p, ctx, base, browser,
     tap: a => p.click(`[data-a="${a}"]`, { timeout: 5000 }), txt: s => p.textContent(s, { timeout: 5000 }), see: (re, s = '#app', t = 15000) => p.waitForFunction(([r, q]) => new RegExp(r).test((document.querySelector(q) || {}).textContent || ''), [re, s], { timeout: t }),
@@ -36,6 +36,18 @@ async function world(live) {                  // one server, one phone
   return W;
 }
 const parts = {
+  async always() {                            // Always sync sets locally (Bill, 27 Dec 2026)
+    const W = await world(), { p, st } = W, net = t => p.evaluate(t => { navigator.connection.t = t; navigator.connection.dispatchEvent(new Event('change')); }, t), kept = () => p.evaluate(() => TCKeep.have.size), idle = () => p.waitForFunction(() => TCKeep.have.size && !TCKeep.run, null, { timeout: 20000 });
+    await W.ctx.addInitScript(() => { const c = new EventTarget(); c.t = 'cellular'; Object.defineProperty(c, 'type', { get: () => c.t }); Object.defineProperty(navigator, 'connection', { value: c }); });
+    await W.go(); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap('go:settings'); ok(/Always sync sets locally.*Copies on Wi-Fi only.*Be aware of your storage.*Your sets need/.test(await W.txt('.alw')), 'Settings: the switch, its warning, and the space the sets need');
+    ok(await p.getAttribute('.alw', 'aria-checked') === 'false', 'off at first'); await W.tap('alw'); await p.waitForTimeout(1500); ok(await p.getAttribute('.alw', 'aria-checked') === 'true' && !st.asked.length && /Waiting for Wi-Fi/.test(await W.txt('.body')), 'on mobile data nothing is copied, and it says why');
+    await net('unknown'); await p.waitForTimeout(1200); ok(!st.asked.length && /doesn't say if it's on Wi-Fi/.test(await W.txt('.body')), 'nor when the phone does not say what it is on');
+    await net('wifi'); await p.waitForFunction(() => TCKeep.run && TCKeep.run.i > 0, null, { timeout: 9000 }); await net('cellular'); await p.waitForFunction(() => !TCKeep.run); const half = await kept(), asked = st.asked.length; await p.waitForTimeout(1200); ok(half > 0 && st.asked.length === asked && await kept() === half, 'Wi-Fi lost half way: it stops and keeps what it has'); 
+    await net('wifi'); await p.waitForFunction(() => TC.list().every(s => (TCKeep.want.sets[s.id] || []).length), null, { timeout: 9000 }); await p.waitForFunction(() => { const w = new Set(Object.values(TCKeep.want.sets).flat().filter(k => k[0] === 's')); return !TCKeep.run && [...w].every(k => TCKeep.have.has(k)); }, null, { timeout: 25000 }); ok(true, 'back on Wi-Fi: every song of every set is on the phone');
+    await W.tap('back'); await W.tap('open:' + A); await W.tap(`stage:${A}:perform`); await W.see('Ready to play with no signal'); ok(!(await p.$('[data-a^="sheet:offrm"]')), 'a set is ready with no tap, and is not taken off one by one meanwhile');
+    await W.tap(`stage:${A}:discover`); await W.tap(`library:${A}`); await p.fill('[data-i="lq"]', 'tidewater'); const n = st.asked.length; await W.tap(`add:${A}:t:17`); await p.waitForFunction(() => [...TCKeep.have.keys()].some(k => /tidewater/.test(k)), null, { timeout: 15000 }); ok(st.asked.length === n + 1, 'a song you add to a set follows by itself');
+    await W.go(); await W.tap('go:settings'); ok(await p.getAttribute('.alw', 'aria-checked') === 'true', 'remembered on the next visit'); await W.tap('alw'); ok(/come off this phone/.test(await W.txt('.sheet')), 'turning it off says the copies go'); await W.tap('alwoff'); await p.waitForFunction(() => !TCKeep.have.size, null, { timeout: 6000 }); await p.waitForTimeout(1000); ok(!(await kept()) && await p.getAttribute('.alw', 'aria-checked') === 'false', 'off: the copies are gone and stay gone'); await W.done();
+  },
   async set() {
     const W = await world(), { p, st } = W; await W.go('#set=' + A); await p.waitForFunction(() => TC.D.lib.length);
     await W.tap(`stage:${A}:perform`); ok(/Play offline/.test(await W.txt('.ofp')) && /8 songs can't be copied yet/.test(await W.txt('.ofp')) && /Connect your music/.test(await W.txt('.ofp')), 'no music connected: says so, and leads to Settings');

@@ -18,7 +18,7 @@ const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch(), ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript(() => { window.__FLAGS = { delay: 50 }; window.__loaded = Date.now(); });
+  await ctx.addInitScript(() => { window.__FLAGS = { delay: 50 }; try { localStorage.setItem('tc-music-asked', '1'); } catch (e) {} window.__loaded = Date.now(); });
   const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
   const open = async () => { await p.goto(base + '/tower/'); await p.waitForSelector('.home'); };
   const front = () => p.evaluate(() => { Date.now = (t => () => t() + 120000)(Date.now.bind(Date)); document.dispatchEvent(new Event('visibilitychange')); });   // back to the front, two minutes later
