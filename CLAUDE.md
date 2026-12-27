@@ -17,6 +17,7 @@ Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here 
   `tools/research-test/live_test.js`). A new file the phone app loads must be added to the list in `tower/sw.js`, or it won't open offline. Clickable preview with made-up data: `tools/tower-test/build_preview.js`.
 - Scanning songs on the phone (`tower/scanner.js`, `tower/scan/`): the steps are `player/scan.js` and `player/tags.js`, copies from Tower Control. Test:
   `node tools/tower-test/scan_test.js <onnxruntime-web 1.31.1 dist folder>`.
+  Every scan goes to one place, `tc_scans` (`share` in `tower/scanner.js`; `docs/contracts/song-scans.md` there): the PC's scan first, a phone's second.
 - Inside the Tower Control Android app the same pages run in a WebView. `tower/app-shell.js` is the only file that talks to
   the app (`window.TowerApp`; contract `docs/contracts/android-app.md` there) and does nothing in a browser.
   `tower/app-signin.html` hands a new session to the app. Test: `node tools/tower-test/app_shell_test.js`.

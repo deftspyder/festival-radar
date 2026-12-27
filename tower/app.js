@@ -85,6 +85,7 @@
   /* music came in: a folder, a drive or Dropbox was connected. Asked once for each, not again after Skip, and never over something else */
   function askNew() {
     if (SC.off || SC.run || S.first || S.sheet || S.picking || document.hidden || !D.ready || playing() || !["home", "settings", "source", "sets"].includes(S.view.n)) return;
+    if (!D.old && !SC.checked) { if (!SC.asked) SC.share(TC.sb, D.me); return; }      // first which songs the cloud knows already
     const K = MU.kinds(), was = ls.get("tc-asked", {}), nu = K.filter(k => MU.S[k].status === "on" && MU.S[k].n && was[k] !== MU.S[k].folder); if (!nu.length || K.some(k => MU.S[k].status === "reading")) return;
     nu.forEach(k => { was[k] = MU.S[k].folder; }); ls.set("tc-asked", was); if (toScan().left.length) { S.sheet = ["ask"]; draw(); }
   }
@@ -726,12 +727,12 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
     if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); }
     if (S.first) history.pushState({ d: S.stack.length, first: true }, "", url(S.view));      // so Back closes a panel here instead of leaving
-    if (!D.old) returned(); getFree(); draw(); shell(); if (S.at) { const e = [...app.querySelectorAll("[data-a]")].find(x => x.dataset.a === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll();
+    if (!D.old) returned(); getFree(); draw(); shell(); if (S.at) { const e = [...app.querySelectorAll("[data-a]")].find(x => x.dataset.a === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll(); if (!D.old) SC.share(TC.sb, D.me);
     if (went || await music) { if (!S.first) nav({ n: "settings" }); if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir("dropbox"); draw(); }
   }
   addEventListener("pageshow", e => { if (e.persisted) location.reload(); });      // back from another page: show what changed there
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && D.ready) { if (KP.net) KP.error = ""; TC.poll(true); loadArrivals(); tend(); } });
-  addEventListener("online", () => { if (KP.net) KP.error = ""; TC.poll(); tend(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && D.ready) { if (KP.net) KP.error = ""; TC.poll(true); SC.share(TC.sb, D.me); loadArrivals(); tend(); } });
+  addEventListener("online", () => { if (KP.net) KP.error = ""; TC.poll(); SC.share(TC.sb, D.me); tend(); });
   // the app's own files, kept on the phone by sw.js; asked to look for newer ones each time it opens with a signal
   async function shell() {
     try {
