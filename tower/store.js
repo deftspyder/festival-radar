@@ -165,6 +165,7 @@
       if (!okd) { drop(e); onRefused(r.error || "Your PC couldn't make that change. Nothing was changed."); continue; }
       e.done = 1; saveOut();                 // applied: shown on top until the published set includes it
     }
+    for (const e of mine().filter(x => x.done && isDel(x) && !D.sets.has(x.set))) mine().filter(x => x.set === e.set).forEach(drop);      // a deleted set: nothing of it is left to show
     for (const e of mine().filter(x => x.done)) { const v = e.set === "_shared" ? D.shared : D.sets.get(e.set); if (v && (v.seen || 0) >= e.id) drop(e); }
   }
   let polling = 0;
@@ -243,8 +244,9 @@
     (p.songs || []).forEach((ref, i) => d.standby.push(Object.assign(songOf(ref), { occ: "o" + (i + 1) })));
     return Object.assign(d, { created_at: now, saved_at: now, updated_at: now, dirty: false, seen: 0, places: {}, making: true });
   }
+  const isDel = e => e.kind === "edit" && e.payload.ops.some(o => o.op === "delete_set");
   function show(id) {
-    const v = D.sets.get(id), es = mine().filter(e => e.set === id && e.kind !== "plan");
+    const v = D.sets.get(id), es = mine().filter(e => e.set === id && e.kind !== "plan"); if (es.some(isDel)) return null;
     let d = v ? Object.assign(clone(v), { id }) : null, n = 0;
     if (d && d.unreadable) return Object.assign(d, { items: [], standby: [], joins: [] });
     for (const e of es) {
@@ -283,7 +285,7 @@
     usePlan: (id, songs, ord) => edit(id, "use_plan", { songs, order: ord }),
     canUndo: d => !!((HIST[d.id] || []).length || d.can_undo),
     undo(id) { const snap = (HIST[id] || []).pop(); return add(id, "undo", {}, snap); },
-    save: id => add(id, "save", {}), types,
+    save: id => add(id, "save", {}), remove: id => add(id, "edit", { ops: [{ op: "delete_set" }] }), types,
     saveType(id, name, points) { id ||= "own_" + hex(8); add("_shared", "edit", { ops: [{ op: "save_type", id, name, points: points.map(p => [+p[0].toFixed(4), +p[1].toFixed(2)]) }] }); return id; },
     dropType: id => add("_shared", "edit", { ops: [{ op: "delete_type", id }] }),
     create(p) { const id = "set_" + hex(12); add(id, "create", p); return id; },
