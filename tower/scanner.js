@@ -7,7 +7,7 @@
   const VERSION = 1, LOW = .3, wait = ms => new Promise(r => setTimeout(r, ms));
   const S = { have: new Map(), run: null, error: "" };
   // have: key -> { key, name, size, at, v, title, artist, cam, bpm, unsure, ... } or { ..., error }
-  // run: { n, i, song, part: 0 to 1, state: "start" | "scan" | "paused" | "low", how, left: seconds or null }
+  // run: { n, i, song, part: 0 to 1, state: "start" | "scan" | "paused" | "low", how, secs: a song on average, left: seconds or null }
   let change = () => {}, dbp;
   const open = () => dbp ||= new Promise((ok, no) => { const r = indexedDB.open("tc-scan", 1); r.onupgradeneeded = () => ["info", "rec"].forEach(s => r.result.createObjectStore(s)); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const tx = async (stores, mode, f) => { const d = await open(); return new Promise((ok, no) => { const t = d.transaction(stores, mode), q = f(t); t.oncomplete = () => ok(q && q.result); t.onabort = t.onerror = () => no(t.error || new Error("not saved")); }); };
@@ -67,7 +67,7 @@
         try {
           const a = await one(f, R); if (R.stop) break;
           await tx(["info", "rec"], "readwrite", t => { t.objectStore("info").put(a.info, a.info.key); if (a.rec) t.objectStore("rec").put(a.rec, a.info.key); });
-          S.have.set(a.info.key, a.info); failed = 0; j++; R.i++; if (a.rec) { took = [...took.slice(-9), Date.now() - t]; } R.left = took.length ? took.reduce((x, y) => x + y, 0) / took.length / 1000 * (L.length - j) : null; if (R.state === "scan") R.part = 0; change();
+          S.have.set(a.info.key, a.info); failed = 0; j++; R.i++; if (a.rec) { took = [...took.slice(-9), Date.now() - t]; R.secs = took.reduce((x, y) => x + y, 0) / took.length / 1000; } R.left = R.secs ? R.secs * (L.length - j) : null; if (R.state === "scan") R.part = 0; change();
         } catch (e) {
           if (R.stop) break; if (R.state === "paused") continue;
           drop(); if (/quota/i.test(`${e.name} ${e.message}`)) throw Object.assign(e, { full: 1 });
