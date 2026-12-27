@@ -13,7 +13,11 @@ Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here 
 
 - Phone app (`tower/`): how it talks to the PC is `docs/contracts/phone-sets.md` there. Set logic stays on the PC. `player/` is a
   copy of Tower Control's `engine/web` (`tools/research-test/player_copy_test.js` checks it): change it there. Tests:
-  `node tools/tower-test/app_test.js`; clickable preview with made-up data: `tools/tower-test/build_preview.js`.
+  `node tools/tower-test/app_test.js`; playing with no signal, with the screen off, and a whole set (`tower/setplay.js`, same rules as the set player on the PC): `node tools/tower-test/offline_test.js <dir>` (same folder as
+  `tools/research-test/live_test.js`). A new file the phone app loads must be added to the list in `tower/sw.js`, or it won't open offline. Clickable preview with made-up data: `tools/tower-test/build_preview.js`.
+- Inside the Tower Control Android app the same pages run in a WebView. `tower/app-shell.js` is the only file that talks to
+  the app (`window.TowerApp`; contract `docs/contracts/android-app.md` there) and does nothing in a browser.
+  `tower/app-signin.html` hands a new session to the app. Test: `node tools/tower-test/app_shell_test.js`.
 
 ## Rules for this repo
 - This repo is **public**: never commit keys, tokens, account IDs, email addresses or other private data. The PC's

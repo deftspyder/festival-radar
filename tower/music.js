@@ -25,6 +25,7 @@
   const every = m => [...m.values()].flatMap(f => [f, ...(f.also || [])]), count = m => every(m).length;
 
   /* ---------- a folder on the phone or a drive ---------- */
+  const mine = d => window.TCAppDir ? TCAppDir(d) : d;      // inside the Android app (app-shell.js) the folder is the app's
   const turn = {};
   async function read(kind, dir) {
     const s = S[kind], me = turn[kind] = (turn[kind] || 0) + 1, files = new Map(); let t = 0;
@@ -57,7 +58,7 @@
     i.addEventListener("change", () => { if (i.files.length) fromInput(kind, i.files); }); i.click();
   }
   async function open(kind) {                            // from a tap: a folder this browser remembers
-    const dir = await get("dir-" + kind); if (!dir) return pick(kind);
+    const dir = mine(await get("dir-" + kind)); if (!dir) return pick(kind);
     let p = "granted"; try { p = await dir.requestPermission({ mode: "read" }); } catch (e) { p = "denied"; }
     if (p === "granted") read(kind, dir); else { S[kind].status = "ask"; change(); }
   }
@@ -205,15 +206,16 @@
   const connect = kind => kind === "drive" ? connectDrive() : signIn();
   async function start() {
     let went = false;
-    for (const kind of ["phone", "usb"]) { const dir = await get("dir-" + kind); if (!dir) continue; S[kind].folder = dir.name; let p = "prompt"; try { p = await dir.queryPermission({ mode: "read" }); } catch (e) {} if (p === "granted") read(kind, dir); else S[kind].status = "ask"; }
+    for (const kind of ["phone", "usb"]) { const dir = mine(await get("dir-" + kind)); if (!dir) continue; S[kind].folder = dir.name; let p = "prompt"; try { p = await dir.queryPermission({ mode: "read" }); } catch (e) {} if (p === "granted") read(kind, dir); else S[kind].status = "ask"; }
     if (DROPBOX_KEY) { went = await signedIn(); if (tok()) { const f = await chosen(); if (f.length) readDropbox(); else S.dropbox.status = "on"; } }
     if (DRIVE_CLIENT && (await get("drv"))) { const f = await driveChosen(); google().catch(() => {}); if (f.length) await readDrive(); else S.drive.status = live() ? "on" : "ask"; }
     change(); return went;
   }
   // the file of a song, from the nearest place: a drive or the phone first, then Dropbox, then Google Drive
   // size: what the PC says; it picks between files with one name
+  // a copy kept for playing offline (keep.js) comes before all of them: it is that exact file, and needs no signal, drive or tap
   function find(name, near, size) {
-    if (!name) return null; const k = fold(name);
+    if (!name) return null; const k = fold(name), kept = window.TCKeep && TCKeep.song(name, size); if (kept) return kept;
     for (const kind of near ? ["usb", "phone"] : ["usb", "phone", "dropbox", "drive"]) {
       const f = S[kind].files.get(k); if (!f) continue; const L = [f, ...(f.also || [])], hit = size && L.find(x => x.size === size);
       if (hit || L.length === 1 || !size || L.every(x => x.size)) return Object.assign({ kind }, hit || f);
