@@ -32,6 +32,11 @@ const offline = `{
     for (const j of jobs) { for (let k = 1; k < 4 && !stop; k++) { R.now = j.size * k / 4; tell(); await new Promise(r => setTimeout(r, 160)); } if (stop) break; K.have.set(j.key, { key: j.key, kind: j.kind, name: j.name, size: j.size }); R.i++; R.done += j.size; R.now = 0; }
     K.run = null; tell();
   };
+  // scanning, acted out: a song every two seconds
+  const N = TCScan; let hold = null, tl = () => {}; N.on = f => { tl = f; }; N.start = async () => {}; N.off = false;
+  N.go = async (files, own) => { const L = N.left(files), R = N.run = { n: files.length, i: files.length - L.length, part: 0, state: "scan", left: null, secs: 14, own };
+    for (const f of L) { R.song = f; for (let k = 0; k < 8 && !R.stop; k++) { if (R.state === "paused") await new Promise(r => { hold = r; }); if (R.stop) break; R.part = k / 8; R.left = (R.n - R.i) * 14; tl(); await new Promise(r => setTimeout(r, 250)); } if (R.stop) break; N.have.set(N.key(f), {}); R.i++; } N.run = null; tl(); };
+  N.pause = () => { N.run.state = "paused"; tl(); }; N.resume = () => { N.run.state = "scan"; if (hold) hold(); hold = null; tl(); }; N.stop = () => { if (!N.run) return; N.run.stop = 1; if (hold) hold(); hold = null; };
   // the full set, acted out: a made-up beat, every song 12 seconds and every mix 6
   TCSet.can = () => true; TCSet.clean = () => {};
   TCSet.run = ({ items, joins, from, changed }) => { const R = { from, marks: [], heard: 0, end: 0, made: 1e9, kept: () => 0, stop() { R.dead = true; } }; items.forEach((x, i) => { if (i < from) return; R.marks.push({ at: R.end, i }); R.end += 12; if (joins[i]) { R.marks.push({ at: R.end, i, to: i + 1, beat: .47 }); R.end += 6; } });
@@ -40,5 +45,5 @@ const offline = `{
 const css = (process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : '') + rd('tower/app.css') + `
 .note{position:fixed;inset:0;z-index:50;background:#000b;display:grid;place-items:center;padding:20px}.note .ph{height:auto;background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:18px;display:grid;gap:12px;max-width:420px}.note p{margin:0;color:var(--mut)}.ph .note{display:grid}`;
 const out = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tower Control phone app preview</title><meta name="claude:search" content="Clickable preview of the Tower Control phone app for DJs: home with Arrivals, Flight Plan and Flight, sets, song order, new set, review and settings. All songs and sets are made up and nothing is saved."><style>${css}</style></head><body><div id="app"></div>
-${[shim, js('tools/tower-test/demo.js'), js('arrivals/data.js'), js('player/mixdef.js'), js('player/player.js'), js('tower/mixfile.js'), js('tower/keep.js'), js('tower/nowplaying.js'), js('tower/music.js'), js('tower/setplay.js'), offline, js('tower/types.js'), js('tower/store.js'), js('tower/app.js').replace(/\n  boot\(\);/, '\n  S.shell = true; boot();')].map(s => `<script>${s}</script>`).join('\n')}</body></html>`;
+${[shim, js('tools/tower-test/demo.js'), js('arrivals/data.js'), js('player/mixdef.js'), js('player/player.js'), js('tower/mixfile.js'), js('tower/keep.js'), js('player/tags.js'), js('tower/scanner.js'), js('tower/nowplaying.js'), js('tower/music.js'), js('tower/setplay.js'), offline, js('tower/types.js'), js('tower/store.js'), js('tower/app.js').replace(/\n  boot\(\);/, '\n  S.shell = true; boot();')].map(s => `<script>${s}</script>`).join('\n')}</body></html>`;
 fs.writeFileSync(process.argv[2], out); console.log(Math.round(out.length / 1024) + ' KB');

@@ -561,6 +561,12 @@ p.ofl{margin:0 0 10px;font-weight:600}
 .alw .tog{pointer-events:none;flex:none}.ph .alw{align-items:flex-start}.ph .alw p{white-space:normal}
 .ph .li .wrn{display:flex;gap:8px;margin:9px 0 7px;align-items:flex-start}.ph .li .wrn p{color:var(--ink);font-weight:600}.ph .wrn svg.i{width:19px;height:19px;color:var(--new)}.spc b{color:var(--ink);font-weight:600}
 .body>.key.big+.key.big{margin-top:9px}
+/* scanning songs: where, in Settings, and its own page while it runs (Bill, 27 Dec 2026) */
+.anr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}.anl{margin:0;color:var(--mut);font-size:calc(14.5px*var(--t))}.ph .anr .key{flex:none;padding:0 18px;border-radius:10px}.sheet .stp p{margin:0}.sheet .stp p+p{margin-top:6px}
+.sheet .wrn{display:flex;gap:9px;align-items:flex-start;margin:12px 0}.sheet .wrn p{margin:0;font-weight:600}.sheet .wrn svg.i{flex:none;width:21px;height:21px;color:var(--new)}
+.ph .scn{padding-top:16px}.scn .stp{padding:14px}.scn .stp h1{font:700 calc(24px*var(--t))/1.2 var(--f);color:#fff;margin:12px 0 4px;overflow-wrap:anywhere}.scn .stp p{margin:8px 0 0;color:var(--mut);font-size:calc(14.5px*var(--t))}.scn .stp h1+p{margin:0}.scn .sth>svg.i{width:22px;height:22px;color:var(--new)}
+.scn .bar{height:14px;margin-top:12px;border-radius:9px;background:var(--line2);overflow:hidden}.scn .bar i{display:block;height:100%;background:var(--acc);border-radius:9px}
+.sheet .stp{margin:12px 0 4px}.sgn{padding:0 0 8px}.sgn b{display:block;color:#fff;font-size:calc(16px*var(--t))}.sgn span{color:var(--mut);font-size:calc(14px*var(--t))}.sheet .stp .wrn{margin:4px 0 0}
 .ph .gap1{margin-top:12px}
 .spb{display:grid;gap:3px;margin:-2px 0 12px;color:var(--mut);font-size:calc(14px*var(--t))}
 /* Settings: one bordered tile per section, its rows flat inside it (Bill, 27 Dec 2026) */
