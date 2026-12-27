@@ -13,7 +13,7 @@ window.TcMixes = R => {
   const on = () => R.admin() && R.CAN_TC && !!SHARED && Array.isArray(SHARED.mixes);      // an older PC doesn't know own mixes: everything stays as it was
 
   /* ---------- changes: kept on this phone, sent before the ratings that lean on them (the same outbox as tower/store.js) ---------- */
-  const OB = "tc-set-outbox"; let SHARED = null, busy = false, next = 0, tries = 0;
+  const OB = "tc-set-outbox"; let SHARED = null, GAPS = [], busy = false, next = 0, tries = 0;
   const box = () => { const a = read(OB, []); return Array.isArray(a) ? a.filter(e => e && e.cid && e.set) : []; };
   const mine = () => box().filter(e => e.uid === R.me() && e.set === "_shared" && e.kind === "edit" && e.payload && Array.isArray(e.payload.ops));
   const patch = (cid, f) => write(OB, box().map(e => e.cid === cid ? f(e) : e).filter(Boolean));
@@ -47,6 +47,11 @@ window.TcMixes = R => {
     const { data, error } = await R.sb.from("tc_sets").select("id,value").eq("id", "_shared").maybeSingle();
     if (error) return;                                       // no such table yet, or offline: as before
     if (data) SHARED = data.value;
+    if (R.link.act === "complete" && R.link.set) {           // the set the app opened: its joins without a mix, also those your PC has nothing for yet
+      const { data: d } = await R.sb.from("tc_sets").select("id,value").eq("id", R.link.set).maybeSingle(), v = (d || {}).value;
+      if (v && v.items) { const at = Object.fromEntries(v.items.map(x => [x.occ, x.track])); GAPS = v.joins.filter(j => j.status === "missing" && at[j.from] && at[j.to]).map(j => [at[j.from], at[j.to]]); }
+    }
+    await readSongs();
     for (const e of mine().filter(x => x.id && !x.done)) {   // what your PC said about each change, in order
       const { data: d, error: bad } = await R.sb.from("tc_set_edits").select("id,synced_at,result").eq("id", e.id).maybeSingle();
       if (bad) break;
@@ -104,26 +109,62 @@ window.TcMixes = R => {
 
   /* ---------- another out and in: drag the outlined blocks on the two song strips ----------
      A new spot is only on this phone until you rate it: then your PC gets it, with the rating, and keeps it as one more way. */
-  const WK = "tcr-ways", drafts = () => { const a = read(WK, []); return Array.isArray(a) ? a : []; }, idOf = w => `${w.a}-${w.b}-${w.sa}-${w.sb}`;
+  const WK = "tcr-ways", own = o => !!o.data.mine && !o.data.found, drafts = () => { const a = read(WK, []); return Array.isArray(a) ? a : []; }, idOf = w => `${w.a}-${w.b}-${w.sa}-${w.sb}`;
   const sec = (t, i) => (R.song(t).sections || []).find(s => s.i === i);
   const live = o => ((o || {}).data || {}).live || {};
   function make(w) {
-    const L = Object.values(R.opts()).filter(o => o.a === w.a && o.b === w.b && !o.data.mine && live(o).def && live(o).def.recipe.mode === w.mode && live(o).def.recipe.shift === w.shift), base = L.find(o => o.id === w.from) || L[0];
+    if (w.found) { const c = findWays(w.a, w.b).find(x => x.id === idOf(w)); return c ? foundWay(c, true) : null; }
+    const L = Object.values(R.opts()).filter(o => o.a === w.a && o.b === w.b && !own(o) && live(o).def && live(o).def.recipe.mode === w.mode && live(o).def.recipe.shift === w.shift), base = L.find(o => o.id === w.from) || L[0];
     const A = sec(w.a, w.sa), B = sec(w.b, w.sb); if (!base || !A || !B || !A.loop || !B.loop) return null;
     const id = idOf(w), def = M.place(live(base).def, A, B, id), o = { id, pair_code: base.pair_code, opt_code: base.pair_code + " yours", a: w.a, b: w.b, score: 0, rating: null, status: "todo", preview_path: null, updated_at: "",
       data: { mine: true, from: w.from, sent: !!w.sent, name: `Yours · ${A.label} (bar ${A.bar}) → ${B.label} (bar ${B.bar})`, kind: "section", a_sec: A.i, b_sec: B.i, sa: { label: A.label, bar: A.bar }, sb: { label: B.label, bar: B.bar }, why: {}, raw: 0, fam: id, vn: 1,
         variant: null, custom: true, out: "Not rated yet", pv: { style: "blend", fx: [], mix: null }, live: { def, fp: "mine-" + id, files: live(base).files || {}, parts: {} } } };
+    return borrow(o);
+  }
+  function borrow(o) {
     // a stretch your PC already sent for another mix of the same song will do when it covers this one
     for (const k of ["a", "b"]) { const [s0, s1] = TC.span(o, k), len = R.song(o[k]).duration || 1e9;
       const p = Object.values(R.opts()).find(x => !x.data.mine && x[k] === o[k] && live(x).def && ((live(x).parts || {})[k] || {}).path && TC.span(x, k)[0] <= s0 + .5 && Math.min(len, TC.span(x, k)[1]) >= Math.min(len, s1) - .5);
       if (p) o.data.live.parts[k] = live(p).parts[k]; }
     return o;
   }
+  /* ---------- the ways TCM finds right here, for two songs your PC has analyzed but sent no such mix of (player/mixfind.js) ----------
+     The same ways, scores and definitions as your PC's own; it takes one over once you rate it or ask for it. */
+  let MODEL = null; const FOUND = new Map();
+  const wantPairs = () => { const L = GAPS.slice(), [a, b] = R.link.pair ? R.link.pair.split("2").map(R.byCode) : []; if (a && b) L.push([a, b]); for (const w of drafts()) if (w.found) L.push([w.a, w.b]); return L; };
+  async function readSongs() {                               // only the songs these pairs need: the row has all of them
+    const key = (SHARED || {}).model; if (!key || !window.TcMixfind) return;
+    if (!MODEL || MODEL.key !== key) { MODEL = { key, songs: {} }; FOUND.clear(); }
+    const M1 = MODEL, need = [...new Set(wantPairs().flat())].filter(t => !(("t" + t) in M1.songs)); if (!need.length) return;
+    for (let i = 0; i < need.length; i += 40) {
+      const part = need.slice(i, i + 40), { data, error } = await R.sb.from("tc_sets").select(["weights", "chunk_w", "min_score", "per_pair", "sound"].map(k => `${k}:value->${k}`).concat(part.map(t => `t${t}:value->songs->t${t}`)).join(",")).eq("id", "_model").maybeSingle();
+      if (error || !data) return;                            // offline: tried again on the next look
+      const { weights, chunk_w, min_score, per_pair, sound } = data; Object.assign(M1, { weights, chunk_w, min_score, per_pair, sound });
+      for (const t of part) M1.songs["t" + t] = data["t" + t] || null;
+    }
+    FOUND.clear();
+  }
+  function findWays(a, b) {
+    const k = a + "-" + b; if (!MODEL || !MODEL.weights) return [];
+    if (!FOUND.has(k)) try { FOUND.set(k, window.TcMixfind.find(MODEL, a, b)); } catch (e) { FOUND.set(k, []); }
+    return FOUND.get(k);
+  }
+  function foundWay(c, sent) {
+    const A = R.song(c.a), B = R.song(c.b), sa = sec(c.a, c.a_sec), sb = sec(c.b, c.b_sec), m = MODEL.songs, def = clone(c.def), pc = A.code + "2" + B.code, r = def.recipe; if (!sa || !sb) return null;
+    return borrow({ id: c.id, pair_code: pc, opt_code: pc, a: c.a, b: c.b, score: c.score, rating: null, status: "todo", preview_path: null, updated_at: "",
+      data: { mine: true, found: true, sent, name: `${{ section: "Section", end: "End to start", layer: "Vocal over" }[c.kind]} · ${sa.label} (bar ${sa.bar}) → ${sb.label} (bar ${sb.bar})`, kind: c.kind, a_sec: c.a_sec, b_sec: c.b_sec, sa: { label: sa.label, bar: sa.bar }, sb: { label: sb.label, bar: sb.bar }, why: c.why, raw: c.score, fam: c.id, vn: 1,
+        variant: null, custom: false, out: "Not rated yet", pv: { style: r.style, fx: [], mix: r.mix }, live: { def, fp: ["found", c.id, def.a.grid.analysis_fp, def.b.grid.analysis_fp].join("-"), files: { a: m["t" + c.a].file, b: m["t" + c.b].file }, parts: {} } } });
+  }
+  // the pairs of the open set your PC has nothing to hear for, and that were found here: they go behind its own list
+  const none = key => { const [a, b] = key.split("2").map(R.byCode), S = (MODEL || {}).songs || {}; return !!(S["t" + a] && S["t" + b]) && !findWays(a, b).length; };      // both analyzed, and nothing worth suggesting
+  const gaps = () => [...new Set(GAPS.filter(([a, b]) => findWays(a, b).length && !Object.values(R.opts()).some(o => o.a === a && o.b === b && o.rating === 5)).map(([a, b]) => R.song(a).code + "2" + R.song(b).code))];
+
   function inject() {                                        // after your PC's list came in: its own version of a spot replaces this phone's
     const O = R.opts(); for (const k of Object.keys(O)) if (O[k].data.mine) delete O[k];
     if (!on()) return;
     const keep = drafts().filter(w => !O[idOf(w)]); if (keep.length !== drafts().length) write(WK, keep);
-    for (const w of keep) { const o = make(w); if (o) O[o.id] = o; }
+    for (const [a, b] of wantPairs()) for (const c of findWays(a, b)) if (!O[c.id]) { const o = foundWay(c, keep.some(w => w.found && idOf(w) === c.id)); if (o) O[c.id] = o; }
+    for (const w of keep) if (!w.found) { const o = make(w); if (o) O[o.id] = o; }
   }
   const mineOK = o => !!(o && o.data.mine && live(o).def);
   const canDrag = o => on() && !o.data.variant && !!live(o).def && R.liveOK(o) && !!(sec(o.a, o.data.a_sec) || {}).loop && !!(sec(o.b, o.data.b_sec) || {}).loop;
@@ -140,14 +181,14 @@ window.TcMixes = R => {
     const o = R.opts()[ui.sel]; if (!o || !canDrag(o)) return false;
     const S = R.song(o[d]).sections || [], s = S.find(x => x.i === i), was = d === "a" ? o.data.a_sec : o.data.b_sec;
     if (!s || !s.loop || i === was || (d === "a" && s === S[0])) return false;
-    const r = live(o).def.recipe, again = o.data.mine && !o.data.sent && R.rating(o.id) == null;      // still being placed: it moves. Anything else stays, and yours goes beside it
+    const r = live(o).def.recipe, again = own(o) && !o.data.sent && R.rating(o.id) == null;      // still being placed: it moves. Anything else stays, and yours goes beside it
     const w = { a: o.a, b: o.b, sa: d === "a" ? i : o.data.a_sec, sb: d === "b" ? i : o.data.b_sec, mode: r.mode, shift: r.shift, from: again ? o.data.from : o.id, at: Date.now() }, id = idOf(w);
     if (!PL.paused) { G && (G.play = true); PL.stop(); }
     PL.paused = true; PL.pos = 0; if (ui.cmp) ui.cmp.run = false; if (ui.pend) R.undo();
     if (!R.opts()[id]) {
       const dr = make(w); if (!dr) return false;
       write(WK, drafts().filter(x => x.sent || !(x.a === w.a && x.b === w.b)).concat(w));             // one that isn't rated yet per two songs
-      for (const [k, x] of Object.entries(R.opts())) if (x.data.mine && !x.data.sent && x.a === w.a && x.b === w.b) delete R.opts()[k];
+      for (const [k, x] of Object.entries(R.opts())) if (own(x) && !x.data.sent && x.a === w.a && x.b === w.b) delete R.opts()[k];
       R.opts()[id] = dr;
     } else if (!R.ways().some(x => x.id === id)) {                                                    // your PC has it, but it can't play here
       if (G && G.told !== id) { G.told = id; R.toast("TCM has this one, but it isn't on your phone yet. Tap All ways to ask for it."); }
@@ -174,8 +215,9 @@ window.TcMixes = R => {
   // your PC has to know the spot before it gets the rating of it
   function tellWay(o) {
     if (!o || !o.data.mine || o.data.sent) return;
-    const r = live(o).def.recipe; o.data.sent = true; write(WK, drafts().map(w => idOf(w) === o.id ? Object.assign(w, { sent: 1 }) : w));
-    add([{ op: "add_way", a: o.a, b: o.b, a_sec: o.data.a_sec, b_sec: o.data.b_sec, keylock: r.mode === "keylock", shift: r.shift }]);
+    const r = live(o).def.recipe, found = o.data.found ? { found: true } : null; o.data.sent = true;
+    write(WK, found ? drafts().concat({ a: o.a, b: o.b, sa: o.data.a_sec, sb: o.data.b_sec, found: 1, sent: 1, at: Date.now() }) : drafts().map(w => idOf(w) === o.id ? Object.assign(w, { sent: 1 }) : w));
+    add([{ op: "add_way", a: o.a, b: o.b, a_sec: o.data.a_sec, b_sec: o.data.b_sec, keylock: r.mode === "keylock", shift: r.shift, ...found }]);
   }
 
   /* ---------- the editor: the picture nearly as wide as the screen, one line at a time ---------- */
@@ -365,5 +407,5 @@ window.TcMixes = R => {
   }
 
   return { on, load, send, waiting: () => mine().filter(e => !e.id).length, inject, get, recipe, levelOf, nameOf, tile, said, panelIds: () => on() ? state().panel : R.STYLES, all: () => on() ? state().all : R.STYLES, window9, roll,
-    canDrag, card, bindRow, mineOK, tellWay, draftOf, open, controls, panel, count: () => { const s = state(); return [s.panel.length, s.all.length]; }, moveTo, editing: () => E, dragging: () => !!G };
+    canDrag, card, bindRow, mineOK, own, gaps, none, tellWay, draftOf, open, controls, panel, count: () => { const s = state(); return [s.panel.length, s.all.length]; }, moveTo, editing: () => E, dragging: () => !!G };
 };

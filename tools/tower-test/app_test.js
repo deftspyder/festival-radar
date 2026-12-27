@@ -41,7 +41,9 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       ok(/9/.test(await p.txt('.acard.all')) && (await p.$$('.tile:first-of-type a.chip')).length === 3, 'Arrivals: the count to hear and each chart');
       ok(await p.getAttribute('.acard.all', 'href') === '../arrivals/audition.html?from=tower', 'All Charts opens Audition');
       ok(/2\s*complete/.test(await p.txt('.tile:nth-of-type(2)')) && /3\s*Research/.test(await p.txt('.tile:nth-of-type(2)')), 'Arrange: sets complete and not yet, mixes to approve');
-      await p.tap('go:settings'); await p.tap('cs:2'); await p.tap('txt:1.25'); await p.go(); ok(await p.has('.hs.s2') && /1\.25/.test(await p.getAttribute('.ph', 'style')), 'Settings are remembered'); await p.done();
+      await p.tap('go:settings'); await p.tap('cs:2'); await p.tap('txt:1.25'); await p.go(); ok(await p.has('.hs.s2') && /1\.25/.test(await p.getAttribute('.ph', 'style')), 'Settings are remembered');
+      for (const x of ['0.8', '0.9']) { await p.tap('go:settings'); const px = () => p.$eval('.body h3.h', e => parseFloat(getComputedStyle(e).fontSize)); await p.tap('txt:1'); const n = await px(); await p.tap('txt:' + x); ok(Math.abs(await px() - n * x) < .1 && await p.getAttribute(`[data-a="txt:${x}"]`, 'aria-pressed') === 'true', `Text size ${x} makes the text smaller`); await p.go(); ok(new RegExp(x).test(await p.getAttribute('.ph', 'style')), `Text size ${x} is remembered`); }
+      await p.done();
     },
     async moving() {
       const p = await phone(); await p.tap('go:sets'); await p.fill('[data-i="q"]', 'ware'); ok((await p.$$('.cards .sc')).length === 1 && await p.inputValue('[data-i="q"]') === 'ware', 'search finds a set and keeps what was typed');
