@@ -44,7 +44,7 @@
   const stbar = (b, on) => { const u = Math.max(0, S.total - S.free - on), w = n => Math.min(100, n / S.total * 100).toFixed(2); return `<div class="stb" role="img" aria-label="${size(u)} used, your sets ${size(b)}, ${size(S.free)} free, of ${size(S.total)}"><i class="u" style="width:${w(u)}%"></i><i class="s" style="width:${w(b)}%"></i></div><p class="spc">${spv("Used", u, "u")}</p>`; };
   const freeRow = () => S.free ? spv("Free on this phone", S.free, "f") : "";
   const alwRow = up => { if (KP.off) return ""; const on = !!KP.want.always, wf = net().type !== undefined;
-    return `<button class="li alw" data-a="alw" role="switch" aria-checked="${on}"><div><h3>Always sync sets locally</h3><p>Saves a copy so your sets play without internet. ${wf ? "Copies on Wi-Fi only." : "This browser can't tell Wi-Fi from mobile data."}</p><div class="wrn">${ic("alert")}<p>This syncs all files in your sets. Be aware of storage.</p></div>${up ? "" : alwSize()}</div><span class="tog ${on ? "on" : ""}"><i></i></span></button>`; };
+    return `<button class="li alw" data-a="alw" role="switch" aria-checked="${on}"><div><h3>Always sync sets locally</h3><p>Saves a copy so your sets play without internet. ${wf ? "Copies on Wi-Fi only." : "This browser can't tell Wi-Fi from mobile data."}</p><div class="wrn">${ic("alert")}<p>This syncs all files in your sets and never deletes any. Be aware of storage.</p></div>${up ? "" : alwSize()}</div><span class="tog ${on ? "on" : ""}"><i></i></span></button>`; };
   // how much room the sets take, from the real files, so only once music is connected (Bill, 27 Dec 2026: an MP3 is a tenth of a lossless file)
   const alwSize = () => { const p = t => `<p class="spc">${t}</p>`, fr = freeRow() ? p(freeRow()) : "", M = MU.kinds().map(k => MU.S[k]); if (!M.some(m => m.status === "reading" || m.n > 0) && !KP.have.size) return p("Connect your music to see how much space your sets will take.") + fr; if (M.some(m => m.status === "reading")) return p("Adding up the songs in your sets") + fr; if (!D.lib.length) return fr;
     const L = everySet(), here = L.filter(q => q.st !== "none"), b = here.reduce((t, q) => t + (q.st === "have" ? KP.have.get(q.job.key).size : q.job.size), 0);
@@ -249,7 +249,6 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   /* ---------- sheets ---------- */
   const H = {
     offrm: id => `<h2>Take this set off the phone?</h2><p class="cap">It then needs a signal to play. Songs another set or Research keeps here stay. Your music itself isn't touched.</p>${key("offrm:" + id, "Take it off", "big pri")}${key("close", "Keep it", "big")}`,
-    alwoff: () => `<h2>Stop syncing your sets?</h2><p class="cap">The copies it made come off this phone, so those sets need a signal to play. Sets you copied yourself stay. Your music itself isn't touched.</p>${key("alwoff", "Stop and take them off", "big pri")}${key("close", "Keep syncing", "big")}`,
     resrm: () => `<h2>Take the Research songs off the phone?</h2><p class="cap">Songs your offline sets need stay. Your music itself isn't touched.</p>${key("resrm", "Take them off", "big pri")}${key("close", "Keep them", "big")}`,
     res() { const R = S.res, hd = "<h2>Keep every Research song here</h2>"; if (!R) return hd + '<p class="wait"><span class="spin"></span>Counting the songs</p>'; if (R === "no") return hd + `<p class="cap">Couldn't reach the list of mixes. Try again with a signal.</p>${key("close", "Close", "big")}`;
       const st = R.map(y => [y, songState(y)[0]]), can = st.filter(x => x[1] === "can" || x[1] === "fail"), none = st.filter(x => x[1] === "none").length, need = can.reduce((t, x) => t + (x[0].size || 0), 0);
@@ -474,8 +473,8 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   const A = {
     back() { if (S.stack.length) history.back(); else home(); }, home, close() { S.sheet = null; if (PL.one) stop(); }, reload() { location.reload(); },
     firstok(x) { S.first = false; ls.set("tc-music-asked", 1); if ((history.state || {}).first) { S.unpop = 1; history.back(); } if (x === "skip") say("You can connect music later in Settings."); },
-    alw() { if (KP.want.always) { if (KP.have.size && Object.keys(KP.want.auto || {}).length) S.sheet = ["alwoff"]; else A.alwoff(); return; } KP.error = ""; KP.wants(w => { w.always = true; w.paused = false; }); getFree(); tend(); },
-    alwoff() { S.sheet = null; if (KP.run) KP.run.stop(); KP.wants(w => { w.always = false; Object.keys(w.auto || {}).forEach(id => { delete w.sets[id]; }); w.auto = {}; }).then(KP.prune); },
+    alw() { if (KP.want.always) { A.alwoff(); return; } KP.error = ""; KP.wants(w => { w.always = true; w.paused = false; }); getFree(); tend(); },
+    alwoff() { if (KP.have.size) say("Syncing is off. What was copied stays on this phone."); if (KP.run) KP.run.stop(); KP.wants(w => { w.always = false; Object.keys(w.auto || {}).forEach(id => { delete w.sets[id]; }); w.auto = {}; }); },
     alwgo() { const L = canCopy().map(q => q.job); KP.error = ""; KP.wants(w => { w.paused = false; }); byHand = true; KP.go(L, true); },
     go(n) { nav({ n }); if (n === "settings") getFree(); }, sets(p) { nav({ n: "sets", p }); }, filter(x) { S.filter = x; },
     open(id) { const s = TC.show(id); nav({ n: "set", s: id, st: stages[id] || (s && s.items.length ? "arrange" : "discover") }); },
@@ -492,11 +491,11 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     hsong(...r) { const ref = r.join(":"); if (PL.one === ref && PL.on) return stop(); const x = Object.assign({}, TC.songOf(ref), { ref }), f = TC.fileOf(x); if (!f) return say(wired() ? "This song isn't in the music your phone can reach." : "Connect your music in Settings to listen."); Object.assign(PL, { set: null, one: ref }); start(asSong(x, f)); },
     song(...r) { const ref = r.join(":"); if (PL.one === ref) { if (PL.on) pause(); else resume(); return; } const x = TC.songOf(ref); Object.assign(PL, { set: null, one: ref }); start(asSong(Object.assign({}, x, { ref }), TC.fileOf({ ref }))); },
     offstop() { KP.wants(w => { w.paused = true; }); if (KP.run) KP.run.stop(); },
-    offrm(id) { S.sheet = null; if (KP.run) KP.run.stop(); KP.wants(w => { delete w.sets[id]; }).then(KP.prune); say("Taken off this phone"); },
+    offrm(id) { S.sheet = null; if (KP.run) KP.run.stop(); const k = KP.want.sets[id] || []; KP.wants(w => { delete w.sets[id]; }).then(() => KP.prune(k)); say("Taken off this phone"); },
     async res() { S.res = null; S.sheet = ["res"]; try { S.res = await TC.researchSongs(); } catch (e) { S.res = "no"; } draw(); },
     resgo() { const R = S.res; S.sheet = null; KP.error = ""; KP.wants(w => { w.research = R.map(y => KP.songKey(y.file, y.size)); w.refs = R.map(y => y.ref); w.paused = false; }); byHand = true; KP.go(R.filter(y => songState(y)[0] !== "have" && songState(y)[0] !== "none").map(songJob), true); },
     resmore() { KP.error = ""; KP.wants(w => { w.paused = false; }); byHand = true; KP.go(resRows().filter(y => songState(y)[0] !== "have" && songState(y)[0] !== "none").map(songJob), true); },
-    resrm() { S.sheet = null; if (KP.run) KP.run.stop(); KP.wants(w => { w.research = null; w.refs = null; }).then(KP.prune); say("Taken off this phone"); },
+    resrm() { S.sheet = null; if (KP.run) KP.run.stop(); const k = KP.want.research || []; KP.wants(w => { w.research = null; w.refs = null; }).then(() => KP.prune(k)); say("Taken off this phone"); },
     install() { const e = S.inst; S.inst = null; if (e) e.prompt(); },
     source(id, k) { S.fq = ""; S.fits = null; nav({ n: "source", s: id, k }); },
     srcpick(k) { S.sheet = null; MU.pick(k); }, srcopen(k) { S.sheet = null; MU.open(k); }, srcoff(k) { stop(); S.sheet = null; MU.forget(k).then(draw); say(MU.NAMES[k] + " disconnected"); },
