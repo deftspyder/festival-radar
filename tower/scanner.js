@@ -72,10 +72,10 @@
           if (R.stop) break; if (R.state === "paused") continue;
           drop(); if (/quota/i.test(`${e.name} ${e.message}`)) throw Object.assign(e, { full: 1 });
           if (++failed < 3) { if (R.how === "chip") noChip = true; await wait(1500 * failed); continue; }          // the chip gave up on it: one core from now on
-          if (e.net) throw e; const info = { key: key(f), name: f.name, size: f.size || 0, at: Date.now(), v: VERSION, error: "The scan failed on this song" }; S.have.set(info.key, info); failed = 0; j++; R.i++;      // not saved: tried again next time
+          if (e.net) throw e; const info = { key: key(f), name: f.name, size: f.size || 0, at: Date.now(), v: VERSION, error: "This song couldn't be analyzed" }; S.have.set(info.key, info); failed = 0; j++; R.i++;      // not saved: tried again next time
         }
       }
-    } catch (e) { S.error = e.full ? "There isn't enough free space on this phone." : "The connection was lost. Songs already scanned are kept."; }
+    } catch (e) { S.error = e.full ? "There isn't enough free space on this phone." : "The connection was lost. Songs already analyzed are kept."; }
     finally { drop(); awake(false); S.run = null; change(); }
   }
   function pause() { const R = S.run; if (!R || R.state === "paused" || R.state === "low") return; R.state = "paused"; R.part = 0; if (cut) cut(); drop(); change(); }
