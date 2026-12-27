@@ -42,6 +42,12 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       ok(await p.getAttribute('.acard.all', 'href') === '../arrivals/audition.html?from=tower', 'All Charts opens Audition');
       ok(/2\s*complete/.test(await p.txt('.tile:nth-of-type(2)')) && /3\s*Research/.test(await p.txt('.tile:nth-of-type(2)')), 'Arrange: sets complete and not yet, mixes to approve');
       await p.tap('go:settings'); await p.tap('cs:2'); await p.tap('txt:1.25'); await p.go(); ok(await p.has('.hs.s2') && /1\.25/.test(await p.getAttribute('.ph', 'style')), 'Settings are remembered');
+      for (const x of ['0.8', '1.25']) { await p.tap('go:settings'); await p.tap('txt:' + x); const z = await p.$$eval('[data-a^="txt:"]', L => L.map(e => ({ s: parseFloat(getComputedStyle(e).fontSize), fits: e.scrollWidth <= e.clientWidth })));
+        ok(z.every((b, i) => b.fits && Math.abs(b.s - 14 * [.8, .9, 1, 1.125, 1.25][i]) < .1), `Text size ${x}: each button shows its own size`); await p.go(); }
+      await p.tap('go:settings'); await p.waitForFunction(() => window.TC && TC.D.shared); await p.tap('txt:1'); const pc = () => p.evaluate(() => [...document.querySelectorAll('.body h3.h')].find(h => h.textContent === 'Your PC').nextElementSibling.textContent), quiet = s => p.evaluate(s => { TC.D.synced = TC.D.shared.at = Date.now() / 1000 - s; document.querySelector('[data-a="txt:1"]').click(); }, s);
+      await quiet(240); let y = await pc(); ok(/^Connected\s*Last heard from (\w+ \d+, )?\d+:\d\d\s[AP]M\s*Nothing waiting/.test(y), 'Your PC: Connected, and the time under it: ' + y);
+      await quiet(660); y = await pc(); ok(/^Not connected\s*Last heard from/.test(y), 'three check-ins missed: Not connected: ' + y);
+      await quiet(3 * 86400); y = await pc(); ok(/^Not connected\s*Last heard from [A-Z][a-z]+ \d+, \d+:\d\d\s[AP]M/.test(y), 'not today: with the date: ' + y); await p.go();
       for (const x of ['0.8', '0.9']) { await p.tap('go:settings'); const px = () => p.$eval('.body h3.h', e => parseFloat(getComputedStyle(e).fontSize)); await p.tap('txt:1'); const n = await px(); await p.tap('txt:' + x); ok(Math.abs(await px() - n * x) < .1 && await p.getAttribute(`[data-a="txt:${x}"]`, 'aria-pressed') === 'true', `Text size ${x} makes the text smaller`); await p.go(); ok(new RegExp(x).test(await p.getAttribute('.ph', 'style')), `Text size ${x} is remembered`); }
       await p.done();
     },
