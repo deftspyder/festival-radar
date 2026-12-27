@@ -280,7 +280,7 @@
     D, ls, sb, boot, recall, rowOf, researchSongs, partUrl, load, poll, show, list, approved, isOpen, songOf, songOfFile, songsOfFile, fileOf, order, rejoin, autoSelect,
     on(change, refused) { onChange = change; onRefused = refused; },
     pending: () => mine().length,
-    away: () => !D.synced || Date.now() / 1000 - Math.max(D.synced, (D.shared || {}).at || 0) > 900,
+    away: () => !D.synced || Date.now() / 1000 - Math.max(D.synced, (D.shared || {}).at || 0) > 600,      // the PC reports every 3 minutes: three missed in a row
     ops: (id, ops) => edit(id, "edit", { ops }), move: (id, ops) => edit(id, "edit", reorder(ops)),
     usePlan: (id, songs, ord) => edit(id, "use_plan", { songs, order: ord }),
     canUndo: d => !!((HIST[d.id] || []).length || d.can_undo),

@@ -30,6 +30,8 @@ async function world(live) {                  // one server, one phone
     go: async (at = '') => { await p.goto('about:blank'); await p.goto(`${base}/tower/${at}`); await p.waitForSelector('.home, .stage, .cards, .done'); },
     shot: n => SHOTS && p.screenshot({ path: path.join(SHOTS, n + '.png') }),
     // Dropbox, connected: every song of the PC's list except those named
+    keep: id => p.evaluate(async id => { await TCKeep.wants(w => { w.sets[id] = []; }); window.dispatchEvent(new Event('online')); }, id),      // a set copied on its own, from before the switch
+    sync: async () => { await W.go(); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap('go:settings'); await W.tap('alw'); },
     dropbox: (without = []) => p.evaluate(no => { const m = new Map(); TC.D.lib.forEach(y => { if (no.includes(y.title)) return; m.set(TCMusic.fold(y.file), { name: y.file, size: y.size, folder: 'MUSIC', url: async () => '/__song/' + encodeURIComponent(y.file), blob: async () => (await fetch('/__song/' + encodeURIComponent(y.file))).blob() }); }); Object.assign(TCMusic.S.dropbox, { status: 'on', folder: 'MUSIC', files: m, n: m.size }); }, without),
     offline: async on => { st.down = on; await ctx.setOffline(on); },
     done: async () => { await browser.close(); srv.close(); } };
@@ -41,6 +43,7 @@ const parts = {
     await W.ctx.addInitScript(() => { const c = new EventTarget(); c.t = 'cellular'; Object.defineProperty(c, 'type', { get: () => c.t }); Object.defineProperty(navigator, 'connection', { value: c }); });
     await W.go(); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap('go:settings'); ok(/Always sync sets locally.*Copies on Wi-Fi only.*Be aware of your storage.*Your sets will take about \d+ MB/.test(await W.txt('.alw')) && !/40 MB|not counted/.test(await W.txt('.alw')), 'Settings: the switch, its warning, and the space the sets take ' + (await W.txt('.alw')).slice(-60));
     ok(/Turn on Always sync sets locally/.test(await W.txt('.body')) && !/then Perform/.test(await W.txt('.body')), 'nothing copied yet: points to the switch, not to Perform, which is too late');
+    ok(/Connected music.*Local file sync/.test(await W.txt('.body')), 'the names in Settings');
     ok(await p.getAttribute('.alw', 'aria-checked') === 'false', 'off at first'); await W.tap('alw'); await p.waitForTimeout(1500); ok(await p.getAttribute('.alw', 'aria-checked') === 'true' && !st.asked.length && /Waiting for Wi-Fi/.test(await W.txt('.body')), 'on mobile data nothing is copied, and it says why');
     await net('unknown'); await p.waitForTimeout(1200); ok(!st.asked.length && /doesn't say if it's on Wi-Fi/.test(await W.txt('.body')), 'nor when the phone does not say what it is on');
     await net('wifi'); await p.waitForFunction(() => TCKeep.run && TCKeep.run.i > 0, null, { timeout: 9000 }); await net('cellular'); await p.waitForFunction(() => !TCKeep.run); const half = await kept(), asked = st.asked.length; await p.waitForTimeout(1200); ok(half > 0 && st.asked.length === asked && await kept() === half, 'Wi-Fi lost half way: it stops and keeps what it has'); 
@@ -51,10 +54,10 @@ const parts = {
   },
   async set() {
     const W = await world(), { p, st } = W; await W.go('#set=' + A); await p.waitForFunction(() => TC.D.lib.length);
-    await W.tap(`stage:${A}:perform`); ok(/Play offline/.test(await W.txt('.ofp')) && /8 songs can't be copied yet/.test(await W.txt('.ofp')) && /Connect your music/.test(await W.txt('.ofp')), 'no music connected: says so, and leads to Settings');
+    await W.tap(`stage:${A}:perform`); ok(/Your music isn't connected/.test(await W.txt('.ofp')) && /Open Settings/.test(await W.txt('.ofp')), 'no music connected: says so, and leads to Settings');
     await W.dropbox(['Undertow']); await p.evaluate(() => { TC.D.lib.find(y => y.title === 'Undertow').size = 48044; }); await W.tap(`stage:${A}:perform`);
-    const t = await W.txt('.ofp'); ok(/7 songs and 7 mixes to this phone, about 98 MB/.test(t) && /1 song can't be copied yet:.*Undertow/.test(t), 'the size before anything is downloaded, and the song that is missing ' + t.slice(0, 160)); ok(!st.asked.length, 'nothing downloaded yet'); await W.shot('1-play-offline');
-    await W.tap('offgo:' + A); await W.see('Not ready to play offline yet'); ok(/7 of 8 songs and 7 of 7 mixes/.test(await W.txt('.ofp')) && /Undertow/.test(await W.txt('.ofp')), 'one song missing: not ready, and says which'); await W.shot('2-not-ready');
+    const t = await W.txt('.ofp'); ok(/These songs aren't on this phone.*7 songs will stream.*turn on Always sync sets locally.*1 song can't be played:.*Undertow/.test(t) && !(await p.$('[data-a^="offgo"]')), 'Perform warns that the songs are not on the phone, and does not copy ' + t.slice(0, 160)); ok(!st.asked.length, 'nothing downloaded'); await W.shot('1-not-here');
+    await W.keep(A); await W.see('1 of 8 songs isn.t on this phone', '.ofp'); await p.waitForFunction(() => !TCKeep.run && TCKeep.have.size === 14); ok(/Undertow/.test(await W.txt('.ofp')), 'one song missing: says which'); await W.shot('2-not-ready');
     await W.dropbox(); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await W.see('Ready to play with no signal', '.ofp'); ok(st.asked.length === 8, 'the missing one follows by itself once it can be reached; nothing twice'); await W.shot('3-ready');
     ok(await p.evaluate(async () => { const f = TC.fileOf(TC.show('set_aaaaaaaaaaaa').items[0]), b = await f.blob(), r = await (await fetch('/__song/x')).arrayBuffer(), a = await b.arrayBuffer(); return f.kind === 'kept' && a.byteLength === r.byteLength && new Uint8Array(a).every((x, i) => x === new Uint8Array(r)[i]); }), 'the copy is the exact file, and it is what plays');
     await W.go('#sets'); await W.see('Offline'); await W.shot('4-sets'); ok((await p.$$('.ofl')).length === 1, 'the list of sets marks the one that is ready');
@@ -71,13 +74,14 @@ const parts = {
     await W.tap(`stage:${A}:perform`); await W.tap('sheet:offrm:' + A); await W.tap('offrm:' + A); await p.waitForFunction(() => TCKeep.have.size === 0); ok(true, 'Take off this phone clears the copies'); await W.done();
   },
   async broken() {
-    const W = await world(), { p, st } = W; await W.go('#set=' + D); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap(`stage:${D}:perform`);
-    st.cut = 2; await W.tap('offgo:' + D); await W.see('The connection was lost', '.ofp', 25000); ok(/2 of 4 songs/.test(await W.txt('.ofp')), 'the connection dies half way: what came is kept, half a song is not'); await W.shot('8-connection-lost');
-    st.cut = 0; const n = st.asked.length; await W.tap('offgo:' + D); await W.see('Ready to play', '.ofp'); ok(st.asked.length === n + 2, 'Continue only gets the rest');
+    const W = await world(), { p, st } = W, body = x => W.see(x, '.body', 25000), perform = async () => { await W.go('#set=' + D); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap(`stage:${D}:perform`); };
+    st.cut = 2; await W.sync(); await body('The connection was lost'); ok(await p.evaluate(() => [...TCKeep.have.values()].filter(x => x.kind === 'song').length) === 2, 'the connection dies half way: what came is kept, half a song is not'); await W.shot('8-connection-lost');
+    st.cut = 0; const n = st.asked.length; await W.tap('alwgo'); await p.waitForFunction(() => !TCKeep.run && TC.list().every(s => (TCKeep.want.sets[s.id] || []).every(k => TCKeep.have.has(k))), null, { timeout: 25000 }); const songs = await p.evaluate(() => [...TCKeep.have.values()].filter(x => x.kind === 'song').length); ok(st.asked.length === n + songs - 2, 'Copy now only gets the rest');
+    await perform(); ok(/Ready to play with no signal/.test(await W.txt('.ofp')), 'then the set is ready');
     // another file under the same name, the same size: it can't be opened, so it is never called ready
-    await W.tap('sheet:offrm:' + D); await W.tap('offrm:' + D); st.size = Buffer.alloc(SONG.length, 7); await W.tap('offgo:' + D); await W.see("This phone can't open this file", '.ofp'); ok(/Not ready/.test(await W.txt('.ofp')), 'files the phone cannot open are named, and the set is not ready');
-    st.size = SONG; await W.tap('offgo:' + D).catch(() => {}); await W.done();
-    const X = await world(); await X.go('#set=' + D); await X.p.waitForFunction(() => TC.D.lib.length); await X.dropbox(); await X.p.evaluate(() => { navigator.storage.estimate = async () => ({ quota: 1e6, usage: 9e5 }); }); await X.tap(`stage:${D}:perform`); await X.tap('offgo:' + D); await X.see("isn't enough free space", '.ofp'); ok(!X.st.asked.length, 'a full phone: said before anything is downloaded'); await X.done();
+    await W.go(); await W.tap('go:settings'); await W.tap('alw'); await W.tap('alwoff'); await p.waitForFunction(() => !TCKeep.have.size); st.size = Buffer.alloc(SONG.length, 7); await W.sync(); await p.waitForFunction(() => !TCKeep.run && TCKeep.have.size, null, { timeout: 25000 }); await perform(); await W.see("This phone can't open this file", '.ofp'); ok(/aren't on this phone yet/.test(await W.txt('.ofp')), 'files the phone cannot open are named, and the set is not ready');
+    st.size = SONG; await W.done();
+    const X = await world(); await X.ctx.addInitScript(() => { if (navigator.storage) navigator.storage.estimate = async () => ({ quota: 1e6, usage: 9e5 }); }); await X.sync(); await X.see("isn't enough free space", '.body'); ok(!X.st.asked.length, 'a full phone: said before anything is downloaded'); await X.done();
   },
   async weak() {                              // connected, but nothing answers
     const W = await world(), { p } = W; await W.go(); await p.waitForFunction(() => TCKeep && caches.has('tc-shell-1')); await p.waitForTimeout(1500);
@@ -103,7 +107,7 @@ const parts = {
     if (!dir) return console.log('skipped: the mix made on the phone (give the folder made by live_songs.py)');
     const L = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'))), o = JSON.parse(JSON.stringify(L.options.echo)), bytes = {}, size = {}; o.parts = null; for (const k of 'ab') { const b = fs.readFileSync(path.join(dir, 'songs', o.files[k])); bytes[o.files[k]] = b; size[k] = b.length; }
     const W = await world({ bytes, flag: { live: o, files: o.files, size, duration: L.duration } }), { p } = W;
-    await W.go('#set=' + C); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap(`stage:${C}:perform`); await W.tap('offgo:' + C); await W.see('Ready to play', '.ofp', 60000);
+    await W.go('#set=' + C); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap(`stage:${C}:perform`); await W.keep(C); await W.see('Ready to play', '.ofp', 60000);
     const r = await p.evaluate(async () => { const o = [...TC.D.five.values()].flat().find(x => x.id === '1-2-1'), b = await TCKeep.mix(o)(), d = o.data.live.def, sr = 48000, dec = async b => new OfflineAudioContext(2, 1, sr).decodeAudioData(await b.arrayBuffer()), x = (await dec(b)).getChannelData(0);
       const ctx = new OfflineAudioContext(2, x.length, sr), q = await TcPlayer.create(ctx, '../player/'); for (const [i, t] of [[0, 1], [1, 2]]) { const y = TC.D.ref.get('t:' + t); await q.track(i, await dec(await TCKeep.song(y.file, y.size).blob())); }
       const info = await q.mix(d); await q.seek(info.start); await q.play(); const w = (await ctx.startRendering()).getChannelData(0); let e = 0, s = 0; for (let i = 2000; i < x.length - 2000; i++) { e += (x[i] - w[i]) ** 2; s += w[i] ** 2; } return { db: 10 * Math.log10(e / s), secs: x.length / sr, level: Math.sqrt(s / x.length), len: info.end - info.start }; });
@@ -117,7 +121,7 @@ const parts = {
     const W = await world({ bytes, flag: undefined, full: { songs, live: { '8-9-1': { def: J[0], fp: 'x1' }, '9-10-1': { def: J[1], fp: 'x2' } } } }), { p } = W;
     await p.addInitScript(() => { window.__H = {}; const o = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession); navigator.mediaSession.setActionHandler = (a, f) => { __H[a] = f; o(a, f); }; window.__A = []; const A = window.Audio; window.Audio = function (...x) { const a = new A(...x); __A.push(a); return a; }; });
     const T = ['Undertow', 'Velvet Static', 'Low Orbit', 'Afterglow Drive'], title = t => p.waitForFunction(x => navigator.mediaSession.metadata && navigator.mediaSession.metadata.title === x, t, { timeout: 30000 }), at = () => p.evaluate(() => __A.find(a => /set\.wav/.test(a.src)).currentTime), runs = () => p.waitForFunction(t => { const a = __A.find(a => /set\.wav/.test(a.src)); return a && !a.paused && a.currentTime > t; }, 0, { timeout: 30000 });
-    await W.go('#set=' + D); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap(`stage:${D}:perform`); await W.tap('offgo:' + D); await p.waitForFunction(() => !TCKeep.run && TCKeep.have.size >= 6, null, { timeout: 60000 }); await p.waitForTimeout(1200);
+    await W.go('#set=' + D); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap(`stage:${D}:perform`); await W.keep(D); await p.waitForFunction(() => !TCKeep.run && TCKeep.have.size >= 6, null, { timeout: 60000 }); await p.waitForTimeout(1200);
     await W.offline(true); await W.go('#sets'); await W.tap('listen:' + D); await W.see('^Undertow', '.lp b'); await runs();
     ok(await p.getAttribute(`[data-a="lm:3:${D}"]`, 'aria-pressed') === 'true', 'no signal: Listen plays the full set by itself'); ok(/At 1 place without an approved mix/.test(await W.txt('.lsn')), 'and says where a song just follows'); await W.shot('11-full-set');
     await title(T[0]); await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
