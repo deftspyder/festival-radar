@@ -82,5 +82,7 @@
     else if (what === "play") { stopped.forEach(x => { const p = x.play(); if (p && p.catch) p.catch(() => {}); }); stopped = []; }
     setTimeout(tell, 50);
   };
-  window.TCApp = { version: A.version(), app: A.appVersion ? String(A.appVersion()) : "", signIn: () => A.signIn() };      // app: the installed app's version number, shown beside the logo
+  let lit = false;
+  window.TCApp = { version: A.version(), app: A.appVersion ? String(A.appVersion()) : "", signIn: () => A.signIn(),
+    awake: on => { on = !!on; if (A.awake && on !== lit) A.awake(lit = on); } };      // awake: the screen stays on while Perform is open (app 1.8 on; an older app sleeps as before)      // app: the installed app's version number, shown beside the logo
 })();
