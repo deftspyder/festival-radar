@@ -16,7 +16,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: demo }));
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: 'text/css', body: '' }));
     await ctx.route(/research-next\.html|\/arrivals\/(\?|audition)/, r => r.fulfill({ contentType: 'text/html', body: 'OTHER PAGE' }));
-    await ctx.addInitScript(f => { if (location.protocol !== 'http:') return; window.__FLAGS = Object.assign(f, JSON.parse(sessionStorage.getItem('flags') || '{}')); window.__BEAT = 1; if (!f.ask) localStorage.setItem('tc-music-asked', '1'); }, Object.assign({ delay: 100 }, flags));
+    await ctx.addInitScript(f => { if (location.protocol !== 'http:') return; window.__FLAGS = Object.assign(f, JSON.parse(sessionStorage.getItem('flags') || '{}')); window.__BEAT = 1; if (!f.ask) localStorage.setItem('tc-music-asked', '1'); if (!f.auto && !localStorage.getItem('tc-scan-auto')) localStorage.setItem('tc-scan-auto', 'false'); }, Object.assign({ delay: 100 }, flags));
     if (setup) await setup(ctx);
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
     p.tap = (a, o) => p.click(`[data-a="${a}"]`, Object.assign({ timeout: 4000 }, o));
@@ -32,6 +32,11 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     p.done = () => ctx.close();
     await p.go(at); return p;
   }
+  // a pretend scanner: a song is done when the test calls next()
+  const SCANNER = c => c.addInitScript(() => { let v; Object.defineProperty(window, 'TCScan', { get: () => v, set(x) { v = x; const on = x.on; x.on = f => { window.tick = f; on(f); };
+        x.go = async (L, own) => { const T = x.left(L), R = x.run = { n: L.length, i: L.length - T.length, part: 0, state: 'scan', left: null, own }; for (const f of T) { R.song = f; tick(); await new Promise(r => { window.next = r; }); if (R.stop) break; x.have.set(x.key(f), {}); R.i++; } x.run = null; tick(); };
+        x.stop = () => { if (x.run) { x.run.stop = 1; next(); } }; x.pause = () => { x.run.state = 'paused'; tick(); }; x.resume = () => { x.run.state = 'scan'; tick(); }; } }); });
+  const FILES = p => p.evaluate(() => { const m = new Map(); ['Quill Moreau - Unmixed.wav', 'Only Here 1.mp3', 'Only Here 2.mp3'].forEach(n => m.set(TCMusic.fold(n), { name: n, size: 48044, folder: 'M', blob: async () => new Blob([n]) })); Object.assign(TCMusic.S.phone, { status: 'on', files: m, n: 3 }); });
   const parts = {
     async home() {
       for (const [w, h] of [[360, 640], [360, 560], [390, 844], [412, 915]]) { const p = await phone({ w, h }); await p.waitForSelector('.chip b');
@@ -150,12 +155,20 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       p = await phone({ flags: { down: true }, wait: false }); await p.waitForSelector('.done'); ok(/Couldn't connect/.test(await p.txt('.done')), 'no connection at the start'); await p.done();
     },
     // scanning on the phone (Bill, 27 Dec 2026): the screens, with a pretend scanner; the real one is tested in scan_test.js
+    async scanauto() {
+      const p = await phone({ flags: { auto: 1 }, at: '#settings', wait: false, setup: SCANNER }), run = () => p.evaluate(() => TCScan.run && { state: TCScan.run.state, own: TCScan.run.own, i: TCScan.run.i }), is = s => p.waitForFunction(s => (TCScan.run ? TCScan.run.state : 'none') === s, s);
+      await p.waitForFunction(() => window.TC && TC.D.lib.length); await p.waitForSelector('[data-a="scanauto"]'); ok(await p.getAttribute('[data-a="scanauto"]', 'aria-checked') === 'true', 'Automatic is on from the start'); await FILES(p); await p.evaluate(() => TC.poll(true)); await is('scan');
+      ok(!(await run()).own && /3 songs left to scan.*Scanning now/s.test(await p.txt('.body')), 'Automatic: it scans by itself, and Settings says so');
+      await p.evaluate(() => { TCKeep.run = { n: 1, i: 0, done: 0, now: 0, total: 1, stop() {} }; }); await is('paused'); ok(true, 'it gives way while sets are copied'); await p.evaluate(() => { TCKeep.run = null; }); await is('scan'); ok(true, 'and goes on by itself');
+      await p.tap('scansee'); ok(/You can leave this page/.test(await p.txt('.scn')), 'See progress opens its page'); await p.tap('scanpause'); await p.waitForTimeout(2600); ok((await run()).state === 'paused', 'Pause stays paused'); await p.tap('scanpause'); await p.tap('back'); ok((await run()).state === 'scan', 'leaving the page does not stop it');
+      await p.tap('back'); await p.tap('go:sets'); await p.tap('listen:' + D); await is('paused'); ok(true, 'it stops while music plays'); await p.tap('back'); await is('scan'); ok(true, 'and goes on after it');
+      await p.evaluate(() => next()); await p.waitForFunction(() => TCScan.run.i === 1); while (!(await p.has('[data-a="go:settings"]'))) await p.tap('back'); await p.tap('go:settings');
+      await p.tap('scanauto'); await is('none'); await p.waitForTimeout(2600); ok(!(await run()) && /Continue scanning/.test(await p.txt('.body')), 'unchecked: it stops, and you start it yourself'); await p.tap('scanat:pc'); ok(!(await p.has('[data-a="scanauto"]')), 'On my PC: nothing to switch'); await p.tap('scanat:both'); await p.tap('scanauto'); await is('scan'); ok((await run()).i === 1, 'checked again: it goes on where it was'); await p.done();
+    },
     async scan() {
-      const p = await phone({ at: '#settings', wait: false, setup: c => c.addInitScript(() => { let v; Object.defineProperty(window, 'TCScan', { get: () => v, set(x) { v = x; const on = x.on; x.on = f => { window.tick = f; on(f); };
-        x.go = async L => { const T = x.left(L), R = x.run = { n: L.length, i: L.length - T.length, part: 0, state: 'scan', left: null }; for (const f of T) { R.song = f; tick(); await new Promise(r => { window.next = r; }); if (R.stop) break; x.have.set(x.key(f), {}); R.i++; } x.run = null; tick(); };
-        x.stop = () => { if (x.run) { x.run.stop = 1; next(); } }; x.pause = () => { x.run.state = 'paused'; tick(); }; x.resume = () => { x.run.state = 'scan'; tick(); }; } }); }) });
+      const p = await phone({ at: '#settings', wait: false, setup: SCANNER });
       await p.waitForFunction(() => window.TC && TC.D.lib.length); await p.waitForSelector('[data-a="scanat:both"]'); const on = k => p.getAttribute(`[data-a="scanat:${k}"]`, 'aria-checked'), song = () => p.waitForFunction(() => window.next);
-      await p.evaluate(() => { const m = new Map(); ['Quill Moreau - Unmixed.wav', 'Only Here 1.mp3', 'Only Here 2.mp3'].forEach(n => m.set(TCMusic.fold(n), { name: n, size: 48044, folder: 'M', blob: async () => new Blob([n]) })); Object.assign(TCMusic.S.phone, { status: 'on', files: m, n: 3 }); });
+      await FILES(p);
       ok(await on('both') === 'true' && /Off.*won't work until songs are scanned/.test(await p.txt('[data-a="scanat:off"]')), 'Both is the default; Off has its warning');
       await p.tap('scanat:phone'); ok(/3 songs left to scan/.test(await p.txt('.body')), 'on the phone: also the song the PC has not scanned'); await p.tap('scanat:pc'); ok(/2 songs aren't on your PC/.test(await p.txt('.body')) && !(await p.has('[data-a="scango"]')), 'on the PC: says what stays unscanned');
       await p.tap('scanat:off'); ok(!(await p.has('[data-a="scango"]')) && !/left to scan/.test(await p.txt('.body')), 'off: nothing to start'); await p.tap('scanat:both'); ok(/3 songs left to scan/.test(await p.txt('.body')) && !/waiting for your PC|on this phone\?/.test(await p.txt('.body')), 'both: one number, whoever scans them');

@@ -34,7 +34,7 @@ const offline = `{
   };
   // scanning, acted out: a song every two seconds
   const N = TCScan; let hold = null, tl = () => {}; N.on = f => { tl = f; }; N.start = async () => {}; N.off = false;
-  N.go = async files => { const L = N.left(files), R = N.run = { n: files.length, i: files.length - L.length, part: 0, state: "scan", left: null, secs: 14 };
+  N.go = async (files, own) => { const L = N.left(files), R = N.run = { n: files.length, i: files.length - L.length, part: 0, state: "scan", left: null, secs: 14, own };
     for (const f of L) { R.song = f; for (let k = 0; k < 8 && !R.stop; k++) { if (R.state === "paused") await new Promise(r => { hold = r; }); if (R.stop) break; R.part = k / 8; R.left = (R.n - R.i) * 14; tl(); await new Promise(r => setTimeout(r, 250)); } if (R.stop) break; N.have.set(N.key(f), {}); R.i++; } N.run = null; tl(); };
   N.pause = () => { N.run.state = "paused"; tl(); }; N.resume = () => { N.run.state = "scan"; if (hold) hold(); hold = null; tl(); }; N.stop = () => { if (!N.run) return; N.run.stop = 1; if (hold) hold(); hold = null; };
   // the full set, acted out: a made-up beat, every song 12 seconds and every mix 6

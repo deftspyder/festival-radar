@@ -51,13 +51,13 @@
 
   /* ---------- many songs ---------- */
   let bat = null; const battery = async () => { try { bat ||= await navigator.getBattery(); return bat; } catch (e) { return null; } };
-  let lock = null; const awake = async on => { try { if (!on) { if (lock) await lock.release(); lock = null; } else if (!document.hidden && navigator.wakeLock) lock = await navigator.wakeLock.request("screen"); } catch (e) {} };
+  let lock = null; const awake = async on => { try { if (!on || S.run && S.run.quiet) { if (lock) await lock.release(); lock = null; } else if (!document.hidden && navigator.wakeLock) lock = await navigator.wakeLock.request("screen"); } catch (e) {} };
   document.addEventListener("visibilitychange", () => { if (S.run && !document.hidden && S.run.state !== "paused") awake(true); });
   let wake = null; const held = R => new Promise(r => { wake = r; }).then(() => { wake = null; });
   /* files: [{ name, size, title, blob() }], as music.js hands them out. Songs already scanned are passed over, so it goes on
-     where it stopped. Resolves when it is done or stopped. */
-  async function go(files) {
-    await start(); if (S.run || S.off) return; const L = left(files), R = S.run = { n: files.length, i: files.length - L.length, song: null, part: 0, state: "start", how: "", left: null }; S.error = ""; change(); awake(true);
+     where it stopped. own: the person started it, so the screen stays on. Resolves when it is done or stopped. */
+  async function go(files, own) {
+    await start(); if (S.run || S.off) return; const L = left(files), R = S.run = { n: files.length, i: files.length - L.length, song: null, part: 0, state: "start", how: "", left: null, own: !!own, quiet: !own }; S.error = ""; change(); awake(true);
     let took = [], failed = 0, ownWill = false;
     try {
       for (let j = 0; j < L.length && !R.stop;) {
@@ -80,6 +80,7 @@
   }
   function pause() { const R = S.run; if (!R || R.state === "paused" || R.state === "low") return; R.state = "paused"; R.part = 0; if (cut) cut(); drop(); change(); }
   function resume() { const R = S.run; if (!R || !wake && R.state !== "paused") return; R.state = "start"; if (wake) wake(); change(); }
+  function quiet(on) { const R = S.run; if (R) { R.quiet = on; awake(!on && R.state !== "paused" && R.state !== "low"); } }
   function stop() { const R = S.run; if (!R) return; R.stop = true; if (cut) cut(); drop(); if (wake) wake(); }
-  window.TCScan = Object.assign(S, { start, go, pause, resume, stop, left, key, record, on(f) { change = f; } });
+  window.TCScan = Object.assign(S, { start, go, pause, resume, stop, quiet, left, key, record, on(f) { change = f; } });
 })();
