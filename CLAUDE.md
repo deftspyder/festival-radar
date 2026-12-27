@@ -26,7 +26,7 @@ Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here 
 - General external access stays off (`ar_config.sharing_on = false`) until Beatport gives written permission.
   Per-account Arrivals and Arrivals Live Testing switches live in Research's People list, enforced in the database.
 - The PC only sends data out; the only inbound paths are the owner's own picks, the owner's Retry / Auto (`ar_pc`,
-  Bill 9 Dec 2026), the owner's own chart follows (`ar_subs`, his account only, Bill 17 Dec 2026) and the owner's own
+  Bill 9 Dec 2026), the owner's own Send in Reviewed music (`ar_reviews.sent.mornye`, Bill 26 Dec 2026), the owner's own chart follows (`ar_subs`, his account only, Bill 17 Dec 2026) and the owner's own
   set changes from the phone app (`tc_set_edits`, his account only, enforced in the database, Bill 24 Dec 2026). Never route other members' picks or requests to the PC.
 - Supabase migrations: apply live first (with a rollback script saved), then merge the PR that needs them; keep the
   file name's version equal to the applied version. Tests: `supabase/tests/run_arrivals_tests.sh`.
