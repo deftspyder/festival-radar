@@ -267,6 +267,8 @@ h1,h2,h3,p{margin:0}
 .top{min-height:56px;padding:8px 14px;gap:10px;background:var(--bg);border-bottom:1px solid var(--line)}
 .top h2{font:700 calc(22px*var(--t))/1.1 var(--d);letter-spacing:.04em;text-transform:uppercase}
 .top.hm h2{flex:1}
+.top.hm h2{display:flex;align-items:baseline;gap:7px}.top.hm h2 span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.top.hm h2 .ver{flex:0 1000 auto;font:500 calc(12px*var(--t))/1.3 var(--f);letter-spacing:0;text-transform:none;color:var(--mut)}
 .top.hm img{width:26px;height:26px;border-radius:6px}
 .ph .top .key{border-radius:10px;background:var(--raised);border-color:var(--line)}
 .ph .top .key.pri{background:var(--new);border-color:var(--new)}
