@@ -577,7 +577,12 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   async function shell() {
     try {
       const has = async () => { S.shell = !!(await caches.match(new URL("./", location.href.split(/[?#]/)[0]).href)); draw(); };
-      if (navigator.serviceWorker) { const had = navigator.serviceWorker.controller; await navigator.serviceWorker.register("sw.js"); const r = await navigator.serviceWorker.ready; await has(); if (had && !D.old) r.active.postMessage("fresh"); }
+      if (navigator.serviceWorker) { const had = navigator.serviceWorker.controller; await navigator.serviceWorker.register("sw.js"); const r = await navigator.serviceWorker.ready; await has(); if (had && !D.old) r.active.postMessage("fresh");
+        // left open, the app would show old pages for days: each time it comes back to the front it looks again, and loads the newer pages when no music plays
+        let newer = false, asked = Date.now();
+        const again = () => { if (!newer || document.hidden || (navigator.mediaSession || {}).playbackState === "playing" || Date.now() - (+sessionStorage.getItem("tc-again") || 0) < 60000) return; sessionStorage.setItem("tc-again", Date.now()); location.reload(); };
+        navigator.serviceWorker.addEventListener("message", e => { if (e.data === "newer") { newer = true; again(); } });
+        document.addEventListener("visibilitychange", () => { if (document.hidden || D.old) return; again(); if (Date.now() - asked > 60000 && navigator.serviceWorker.controller) { asked = Date.now(); navigator.serviceWorker.controller.postMessage("fresh"); } }); }
     } catch (e) {}
   }
   boot();
