@@ -22,8 +22,8 @@ tests.push({ name: 'database', file: 'supabase/tests/run_all.sh', dir: 'supabase
 const PAGES = { 'tools/arrivals-test': ['arrivals/', 'research.html'], 'tools/research-test': ['research.html', 'research-next.html', 'player/'], 'tools/tower-test': ['tower/'], supabase: [] };
 function uses(dir) {
   const all = ['arrivals', 'player', 'tower'].flatMap(walk), out = new Set(), todo = PAGES[dir].flatMap(p => p.endsWith('/') ? walk(p.slice(0, -1)) : [p]);
-  while (todo.length) { const f = todo.pop(); if (out.has(f)) continue; out.add(f); if (!/\.(js|html)$/.test(f)) continue;
-    for (const m of read(f).matchAll(/([\w./-]*[\w-]+\.(?:js|css|wasm))\b/g)) { const at = path.posix.join(path.posix.dirname(f), m[1]); todo.push(...all.filter(x => x === at || x.endsWith('/' + m[1].replace(/^[./]+/, '')))); } }
+  while (todo.length) { const f = todo.pop(); if (out.has(f)) continue; out.add(f); if (!/\.(js|html)$/.test(f) || f.endsWith('/sw.js')) continue;      // sw.js lists files to keep, it doesn't use them
+    for (const m of read(f).replace(/(^|\s)\/\/ .*/gm, '').matchAll(/([\w./-]*[\w-]+\.(?:js|css|wasm))\b/g)) { const name = '/' + m[1].replace(/^[./]+/, ''); todo.push(...all.filter(x => ('/' + x).endsWith(name))); } }
   return out;
 }
 function affected() {
