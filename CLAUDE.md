@@ -24,6 +24,11 @@ Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here 
 - A phone app left open must not keep old pages: `tower/sw.js` always checks its files with the site, and `tower/app.js` loads the page
   again when they changed, never while music plays (Bill, 27 Dec 2026). Test: `node tools/tower-test/fresh_test.js`.
 
+## Running the tests
+While working run only the affected tests: `node tools/run_tests.js changed`. Run everything once right before a change goes live:
+`node tools/run_tests.js` (side by side, about 4.5 minutes, database tests included; what it needs is at the top of the file). Never go
+live on the affected tests alone.
+
 ## Rules for this repo
 - This repo is **public**: never commit keys, tokens, account IDs, email addresses or other private data. The PC's
   Supabase secret stays on the PC.
