@@ -538,3 +538,4 @@ p.ofl{margin:0 0 10px;font-weight:600}
 .sheet input[type=search]{margin:10px 0}
 .hn{display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:10px;border:1px solid var(--line2);border-radius:12px}.hn p{flex:1;margin:0;font-size:calc(14px*var(--t))}
 .list.tall{min-height:72vh}
+.ph .key.del{color:var(--st-bad)}.ph .key.pri.del{background:var(--st-bad);border-color:var(--st-bad);color:#0b0b0c}.ph .sheet .key.apart{margin-top:22px}

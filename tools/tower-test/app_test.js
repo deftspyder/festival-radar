@@ -68,6 +68,17 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       await p.fill('[data-i="name"]', ''); await p.tap('named'); ok(await p.title() === day, 'an empty name becomes the date'); await p.tap('create'); const id = /set=(\w+)/.exec(p.url())[1]; await p.synced(id); ok((await p.show(id)).name === day && await p.title() === day, 'saved and shown as the date');
       await p.back(); await p.tap('new:blank'); ok(await p.inputValue('[data-i="name"]') === day + ' v2', 'the next one that day gets v2 filled in'); await p.tap('named'); await p.tap('create'); ok(await p.title() === day + ' v2', 'and shows it with its date'); await p.done();
     },
+    async remove() {
+      let p = await phone({ at: '#set=' + A }); await p.tap('rename:' + A); await p.tap('sheet:sdel:' + A); ok(/Delete the set “Rooftop”\?/.test(await p.txt('.sheet h2')) && /ratings stay/.test(await p.txt('.sheet')), 'delete asks first, with the name');
+      await p.tap('close'); ok(await p.title() === 'Rooftop' && !(await p.edits()).length, 'Keep it changes nothing');
+      await p.flag({ refuse: 'No.' }); await p.tap('rename:' + A); await p.tap('sheet:sdel:' + A); await p.tap('sdelete:' + A); ok(await p.title() === 'Tower Control' && await p.show(A) === null && !(await p.has(`[data-a="open:${A}"]`)), 'gone at once, and back home');
+      await p.synced(A); ok((await p.show(A)).name === '2026-12-20 Rooftop', 'if the PC refuses, the set comes back'); 
+      await p.tap('go:sets'); await p.tap('open:' + A); await p.tap('rename:' + A); await p.tap('sheet:sdel:' + A); await p.tap('sdelete:' + A); ok(await p.title() === 'Sets', 'back to the list it was opened from');
+      await p.waitForFunction(() => TC.pending() === 0, null, { timeout: 15000 }); ok(await p.pcset(A) === undefined || !(await p.pcset(A)), 'gone on the PC, nothing left to send'); await p.done();
+      p = await phone(); await p.tap('new:blank'); await p.tap('named'); await p.flag({ pcOff: true }); await p.tap('create'); const id = /set=(\w+)/.exec(p.url())[1]; await p.tap('rename:' + id); await p.tap('sheet:sdel:' + id); await p.tap('sdelete:' + id); await p.flag({ pcOff: false });
+      await p.waitForFunction(() => TC.pending() === 0, null, { timeout: 15000 }); ok(await p.show(id) === null, 'a set deleted before the PC ever saw it stays gone'); await p.done();
+      p = await phone({ flags: { oldPc: true }, at: '#set=' + A }); await p.tap('rename:' + A); ok(!(await p.has('.del')), 'an older PC: no delete offered'); await p.done();
+    },
     async edits() {
       const p = await phone({ at: '#set=' + A }); const s0 = await p.show(A);
       await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); let s = await p.show(A);
