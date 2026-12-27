@@ -81,7 +81,7 @@
     return { L: A.map(o => o.e), n };
   }
   /* songs go to their best place in the set (your PC finds it); one it hasn't analyzed yet, or an older PC: to Standby.
-     measured: Syndicate doesn't know the song, so your PC knows its BPM and energy but no mixes */
+     measured: Syndicate doesn't know the song, so your PC knows its BPM and energy; its mixes are made next to another song in a set */
   function addTo(id, L) {
     const ops = L.map(x => ({ op: "add_standby", ref: x.ref, key: TC.key() })), occs = (D.shared || {}).place_added ? ops.filter((o, i) => L[i].analysed || L[i].measured).map(o => o.key) : [], n = occs.length, w = L.length - n;
     TC.ops(id, n ? ops.concat({ op: "place_added", occs }) : ops);
@@ -105,7 +105,7 @@
   function research(s, j, opt) {
     if (noSignal()) return needsNet();
     const [a, b] = ends(s, j), A = D.songs[(a || {}).track], B = D.songs[(b || {}).track];
-    const no = [a, b].find(x => x && x.measured); if (no) return say(`No mixes for ${no.title} yet. Add it to Syndicate on your PC to get them.`);
+    const no = [a, b].find(x => x && x.measured); if (no) return say(`No mixes for ${no.title} yet. ${(D.shared || {}).set_pairs ? "Your PC makes them in a moment, when it is on and nothing is playing." : "Add it to Syndicate on your PC to get them."}`);
     if (!A || !B || !A.code || !B.code) return say("Your PC is still getting these songs ready. Try again in a moment.");
     away(s.id, j.key); location.href = `${RES}&pair=${encodeURIComponent(A.code + "2" + B.code)}${opt ? "&opt=" + encodeURIComponent(opt) : ""}&set=${encodeURIComponent(s.id)}`;
   }
