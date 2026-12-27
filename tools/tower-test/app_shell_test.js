@@ -36,6 +36,9 @@ function wav(secs) { const n = 8000 * secs, b = Buffer.alloc(44 + n, 128); b.wri
   await p.goto(base + '/__page');
   const on = k => p.waitForFunction(k => TCMusic.S[k].status === 'on', k), S = k => p.evaluate(k => ({ status: TCMusic.S[k].status, n: TCMusic.S[k].n, folder: TCMusic.S[k].folder }), k);
 
+  // the screen stays on only while asked, the app is told once per change, and an older app without the call is left alone
+  assert.strictEqual(await p.evaluate(() => { TCApp.awake(true); TCApp.awake(false); return calls.some(c => c[0] === 'awake'); }), false);
+  assert.deepStrictEqual(await p.evaluate(() => { TowerApp.awake = on => calls.push(['awake', on]); TCApp.awake(true); TCApp.awake(true); TCApp.awake(0); TCApp.awake(false); return calls.filter(c => c[0] === 'awake').map(c => c[1]); }), [true, false]);
   // the space free on the phone; an older app refuses the question
   assert.strictEqual(await p.evaluate(() => TCFree().catch(() => 'no')), 'no'); assert.strictEqual(await p.evaluate(() => { window.roomy = true; return TCFree(); }), 48200000000);
   // a folder is chosen once
