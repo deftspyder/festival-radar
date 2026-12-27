@@ -59,7 +59,8 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       await p.tap('rename:' + A); await p.fill('[data-i="rname"]', ' '); await p.tap('renamed:' + A); ok(/name first/.test(await p.txt('.terr')), 'no empty name');
       await p.fill('[data-i="rname"]', 'Sunset <b>'); await p.keyboard.press('Enter'); ok(await p.title() === 'Sunset <b>' && !(await p.show(A)).dirty, 'the new name shows at once, with nothing left to save');
       await p.synced(A); const q = await p.pcset(A); ok(q.name === (/^\d{4}-\d\d-\d\d /.exec(was) || [''])[0] + 'Sunset <b>' && !q.dirty, 'the PC has it, the date in front stays: ' + q.name);
-      const e = (await p.edits()).slice(-2); ok(e[0].p.ops[0].op === 'rename' && e[1].kind === 'save', 'sent as a rename and a save'); await p.click('.toast button'); ok((await p.show(A)).name === was, 'Undo brings the old name back'); await p.done();
+      const e = (await p.edits()).slice(-2); ok(e[0].p.ops[0].op === 'rename' && e[1].kind === 'save', 'sent as a rename and a save'); await p.click('.toast button'); ok((await p.show(A)).name === was, 'Undo brings the old name back'); await p.synced(A);
+      await p.tap('rename:' + A); await p.fill('[data-i="rname"]', 'Set'); await p.tap('renamed:' + A); ok(await p.title() === '2026-12-20 Set', 'a set without a real name always shows its date'); await p.done();
     },
     async edits() {
       const p = await phone({ at: '#set=' + A }); const s0 = await p.show(A);

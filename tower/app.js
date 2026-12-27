@@ -42,9 +42,10 @@
   const playable = s => mixesOf(s).some(Boolean) || s.items.some(TC.fileOf);
   const goal = s => (s.target || {}).duration_s || 0;
   const nm = s => esc(s.name);
-  /* where there is little room the date in front of the name is left out, unless two sets would then look the same */
+  /* where there is little room the date in front of the name is left out, unless two sets would then look the same or it was never named
+     (Bill lost sight of "2026-12-27 Set" when another one was renamed, 27 Dec 2026) */
   const bare = s => s.name.replace(/^\d{4}-\d\d-\d\d\s+(?=\S)/, "");
-  const sn = s => { const b = bare(s); return esc(TC.list().some(x => x.id !== s.id && bare(x) === b) ? s.name : b); };
+  const sn = s => { const b = bare(s); return esc(/^set( v\d+)?$/i.test(b) || TC.list().some(x => x.id !== s.id && bare(x) === b) ? s.name : b); };
   const card = (s, p) => `<div class="srow sc ${isOk(s) ? "ok" : ""}"><button class="hit" data-a="${p ? "stage:" + s.id + ":perform" : "open:" + s.id}" aria-label="Open ${nm(s)}"></button><div class="wt"><h3>${nm(s)}</h3><p class="cap">${pl(s.items.length, "song")} · ${mmss(s.duration_s)}${ready(s) ? ` · <span class="ofl">${ic("phone")}Offline</span>` : ""}</p><div class="meter"><i style="width:${good(s) / Math.max(1, s.items.length - 1) * 100}%"></i></div>${status(s)}</div><button data-a="edit:${s.id}" aria-label="Edit ${nm(s)}">${penb}</button><button data-a="listen:${s.id}" aria-label="Review ${nm(s)}" ${playable(s) ? "" : "disabled"}>${phb}</button></div>`;
   const mini = (s, p) => { const k = isOk(s); return `<button class="sc mc ${k ? "ok" : ""}" data-a="${p ? "stage:" + s.id + ":perform" : "open:" + s.id}" aria-label="${nm(s)}, ${k ? "every mix approved" : "mixes to approve"}"><h3>${sn(s)}</h3><span class="ln"><span class="cap">${pl(s.items.length, "song")}</span><span class="st ${k ? "ok" : ""}">${ic(k ? "ok" : "bad")}</span></span></button>`; };
   const acard = (href, n, t, sub, c, icon) => `<a class="acard ${c}" href="${esc(href)}"><span class="an">${n}</span><span class="anm">${t}${sub ? `<small>${sub}</small>` : ""}</span>${icon}</a>`;
