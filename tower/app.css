@@ -553,3 +553,4 @@ p.ofl{margin:0 0 10px;font-weight:600}
 .sheet .wrn{display:flex;gap:9px;align-items:flex-start;margin:12px 0}.sheet .wrn p{margin:0;font-weight:600}.sheet .wrn svg.i{flex:none;width:21px;height:21px;color:var(--new)}
 .ph .scn{display:flex;flex-direction:column;gap:22px;padding-top:26px}.sbig{text-align:center;padding:26px 0 4px}.sbig h1{font:700 calc(30px*var(--t))/1.15 var(--f);color:#fff;margin:8px 0 6px;overflow-wrap:anywhere}.sbig p{margin:0;color:var(--mut);font-size:calc(16px*var(--t))}.ph .sbig p.now{color:var(--acc);font-weight:600}.sbig .st{justify-content:center}.ph .sbig .st svg.i{width:52px;height:52px}
 .scn .bar{height:14px;margin-top:10px;border-radius:9px;background:var(--line2);overflow:hidden}.scn .bar i{display:block;height:100%;background:var(--acc);border-radius:9px}.sall b{font-size:calc(17px*var(--t))}
+.ph .gap1{margin-top:12px}
