@@ -21,7 +21,7 @@
   /* names of the mix types as Research shows them (tc_meta "feedback", mix_<style>) */
   const STYLE = { glide: "Crossfade", cruise: "Low-pass blend", climb: "Filter build", formation: "3-band blend", descent: "High-pass blend", handoff: "Hard swap", merge: "Fade in, cut out", direct: "Drop swap", layer: "Bass swap", blend: "Blend", cut: "Quick cut" };
 
-  const S = { view: { n: "load" }, stack: [], sheet: null, toast: null, q: "", lq: "", pq: "", filter: "All", nw: null, plan: null, ed: null, cs: ls.get("tc-cs", 1), txt: ls.get("tc-txt", 1), gate: null, ar: null, fq: "", fits: null, dir: null, lm: ls.get("tc-lm", 0), shell: false, res: null, first: false, free: 0 };
+  const S = { view: { n: "load" }, stack: [], sheet: null, toast: null, q: "", lq: "", pq: "", filter: "All", nw: null, plan: null, ed: null, cs: ls.get("tc-cs", 1), txt: ls.get("tc-txt", 1), gate: null, ar: null, fq: "", fits: null, dir: null, lm: ls.get("tc-lm", 0), shell: false, res: null, first: false, out: false, free: 0 };
   const stages = ls.get("tc-stage", {}), asked = ls.get("tc-asked", {});
 
   /* ---------- small pieces ---------- */
@@ -44,12 +44,16 @@
   const toCome = d => d ? "+" + size(d).replace(".0 ", " ") : "No change";
   const stbar = (b, d) => { const u = Math.max(0, S.total - S.free - b), seg = (c, n) => n > 0 ? `<i class="${c}" style="width:${Math.min(100, n / S.total * 100).toFixed(2)}%"></i>` : ""; return `<div class="stb" role="img" aria-label="${size(u)} other phone files, sets on this phone ${b ? size(b) : "0 MB"}, next sync ${toCome(d)}, ${size(S.free)} free, of ${size(S.total)}">${seg("u", u)}${seg("s", b)}${seg("a", d)}</div><p class="spc">${spv("Other phone files", u, "u")}</p>`; };
   const freeRow = () => S.free ? spv("Free on this phone", S.free, "f") : "";
-  const alwRow = up => { if (KP.off) return ""; const on = !!KP.want.always, wf = net().type !== undefined;
-    return `<button class="li alw" data-a="alw" role="switch" aria-checked="${on}"><div><h3>Always sync sets locally</h3><p>Saves a copy so your sets play without internet. ${wf ? "Copies on Wi-Fi only." : "This browser can't tell Wi-Fi from mobile data."}</p>${up ? "" : alwSize()}</div><span class="tog ${on ? "on" : ""}"><i></i></span></button>`; };
+  const alwRow = () => { if (KP.off) return ""; const on = !!KP.want.always, wf = net().type !== undefined;
+    return `<button class="li alw" data-a="alw" role="switch" aria-checked="${on}"><div><h3>Always sync sets locally</h3><p>Saves a copy so your sets play without internet. ${wf ? "Copies on Wi-Fi only." : "This browser can't tell Wi-Fi from mobile data."}</p></div><span class="tog ${on ? "on" : ""}"><i></i></span></button>`; };
   // how much room the sets take, from the real files, so only once music is connected (Bill, 27 Dec 2026: an MP3 is a tenth of a lossless file)
   const alwSize = () => { const p = t => `<p class="spc">${t}</p>`, fr = freeRow() ? p(freeRow()) : "", M = MU.kinds().map(k => MU.S[k]); if (!M.some(m => m.status === "reading" || m.n > 0) && !KP.have.size) return p("Connect your music to see how much space your sets will take.") + fr; if (M.some(m => m.status === "reading")) return p("Adding up the songs in your sets") + fr; if (!D.lib.length) return fr;
     const L = everySet(), here = L.filter(q => q.st !== "none"), sum = (w, f) => here.reduce((t, q) => t + ((q.st === "have") === w ? f(q) : 0), 0), b = sum(true, q => KP.have.get(q.job.key).size), d = sum(false, q => q.job.size);
     return (here.length ? (S.total && S.free ? stbar(b, d) : "") + p(spv("Sets on this phone", b, "s")) + p(spv("Next sync", d, "a", toCome(d))) : L.length ? "" : p("No songs in your sets yet")) + fr; };
+  // the welcome screen: the same bar and rows, there before anything is connected, so they say what is missing
+  const welSize = () => { const M = MU.kinds().map(k => MU.S[k]), on = !S.out && M.some(m => m.n > 0), busy = M.some(m => m.status === "reading") || !!TC.list().length && !D.lib.length, L = on && !busy ? everySet().filter(q => q.st !== "none") : [], sum = (w, f) => L.reduce((t, q) => t + ((q.st === "have") === w ? f(q) : 0), 0), b = sum(true, q => KP.have.get(q.job.key).size), d = sum(false, q => q.job.size), p = x => x && `<p class="spc">${x}</p>`;
+    const say = S.out ? "Sign in to see" : !on ? "Connect music to see" : busy ? "Adding up" : TC.list().length ? "" : "No sets yet";
+    return (S.total && S.free ? stbar(b, d) : "") + (b ? p(spv("Sets on this phone", b, "s")) : "") + p(spv("Next sync", d, "a", say ? `<span class="mu">${say}</span>` : toCome(d))) + p(freeRow()); };
   const penb = `<span class="thumb pen">${ic("edit")}</span>`, phb = `<span class="thumb">${ic("ear")}</span>`, phe = `<span class="thumb ed">${ic("eared")}</span>`;
   const playable = s => mixesOf(s).some(Boolean) || s.items.some(TC.fileOf);
   const goal = s => (s.target || {}).duration_s || 0;
@@ -128,10 +132,16 @@
     load: () => `<div class="body"><p class="wait"><span class="spin"></span>Loading Tower Control</p></div>`,
     gate() { const G = { signin: ["Sign in first", "Tower Control uses your Festival Radar account.", "Go to Festival Radar"], invite: ["Not switched on for this account", "This part of Tower Control is private for now.", "Go to Festival Radar"], error: ["Couldn't connect", "Check your connection and try again.", ""] }[S.gate];
       return `<div class="body"><div class="done"><h2>${G[0]}</h2><p>${G[1]}</p>${G[2] ? (window.TCApp && S.gate === "signin" ? `<button class="key pri" onclick="TCApp.signIn()">Sign in</button><a class="key" href="https://appassets.androidplatform.net/assets/home/index.html">App start page</a>` : `<a class="key pri" href="../">${G[2]}</a>`) : key("reload", "Try again", "pri")}</div></div>`; },
-    /* the first screen after signing in on a phone with no music connected (Bill, 27 Dec 2026) */
+    /* the welcome screen, over Home: sign in, connect your music, set up sync (Bill, 27 Dec 2026: each step its own tile, all on one screen) */
     connect() {
-      const K = MU.kinds(), got = k => MU.S[k].status === "reading" || (MU.S[k].status === "on" && MU.S[k].n > 0), any = K.some(got);
-      return `<div class="top hm"><img src="logo.png" alt=""><h2><span>Tower Control</span></h2></div><div class="body cnm"><h1>Connect your music</h1><p class="ld">To use Tower Control, connect the music you play. You can add more than one place.</p><div>${K.map(k => { const m = MU.S[k], off = m.status === "off"; return `<button class="li" data-a="${!off || m.error ? "sheet:src:" : cloud(k) ? "dbin:" : "srcpick:"}${k}">${ic(cloud(k) ? "cloud" : k)}<div><h3>${MU.NAMES[k]}</h3><p>${m.error ? esc(m.error) : !off ? srcSay(k) : cloud(k) ? "Sign in, then choose folders" : k === "usb" ? "Plug it in, then choose a folder" : "Choose a folder on it"}</p></div>${m.status === "reading" ? '<span class="spin"></span>' : got(k) ? `<span class="st ok">${ic("ok")}</span>` : ic("next")}</button>`; }).join("")}</div><p class="cap gap">${any ? "Tap a place to change it." : "It only reads your music. It never moves or changes it."}</p>${alwRow()}</div><div class="foot">${any ? key("firstok", "Continue", "pri") : key("firstok:skip", "Skip for now")}</div>`; },
+      const K = MU.kinds(), got = k => MU.S[k].status === "reading" || (MU.S[k].status === "on" && MU.S[k].n > 0), any = K.some(got), on = !!KP.want.always, ok = `<span class="st ok">${ic("ok")}</span>`, wf = net().type !== undefined;
+      const place = k => { const m = MU.S[k], off = m.status === "off", sub = m.error ? "Try again" : m.n > 0 ? pl(m.n, "song") : off ? "" : m.status === "reading" ? "Reading" : "Tap to finish";
+        return `<button class="${got(k) ? "on" : ""}" data-a="${!off || m.error ? "sheet:src:" : cloud(k) ? "dbin:" : "srcpick:"}${k}">${m.status === "reading" ? '<span class="spin"></span>' : ic(cloud(k) ? "cloud" : k)}<span>${MU.NAMES[k]}</span>${sub ? `<small>${sub}</small>` : ""}</button>`; };
+      return `<div class="wback" inert aria-hidden="true">${V.home()}</div><div class="wsc"><div class="cnm" role="dialog" aria-modal="true" aria-label="Welcome to Tower Control"><img src="logo.png" alt=""><h1>Welcome to Tower Control</h1>
+<section class="stp"><div class="sth"><b class="num">1</b><h2>${S.out ? "Sign in" : "Signed in"}</h2>${S.out ? key("signin", "Sign in", "pri") : ok}</div></section>
+<section class="stp"><div class="sth"><b class="num">2</b><h2>Connect your music</h2>${any ? ok : ""}</div><div class="wpl">${K.map(place).join("")}</div></section>
+${KP.off ? "" : `<section class="stp"><div class="sth"><b class="num">3</b><h2>Set up sync</h2></div><button class="wtg" data-a="alw" role="switch" aria-checked="${on}"><span>Always sync sets locally<small>Plays offline. ${wf ? "Copies on Wi-Fi only." : "May use mobile data."}</small></span><span class="tog ${on ? "on" : ""}"><i></i></span></button>${welSize()}</section>`}
+${S.out ? key("", "Sign in to continue", "big", "disabled") : any ? key("firstok", "Continue", "pri big") : key("firstok:skip", "Skip for now", "big")}</div></div>`; },
     home() {
       const L = TC.list(), c = L.filter(isOk).length, n = L.length - c, q = L.reduce((t, s) => t + left(s), 0), A = S.ar;
       const aud = "../arrivals/audition.html?from=tower";
@@ -212,7 +222,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
 
     settings() {
       const U = KP.used(), RR = KP.want.research ? resRows() : null, rn = RR && RR.filter(y => songState(y)[0] === "have").length, p = TC.pending(), at = Math.max(D.synced, (D.shared || {}).at || 0);
-      return top("Settings", "") + `<div class="body">${MU.kinds().length ? `<section class="box"><h3 class="h">Connected music</h3>${MU.kinds().map(k => `<button class="li" data-a="sheet:src:${k}">${ic(cloud(k) ? "cloud" : k)}<div><h3>${MU.NAMES[k]}</h3><p>${srcAlso(k)}</p></div>${ic("next")}</button>`).join("")}<p class="cap gap">Tower Control only reads these folders. It never moves or changes your music.</p></section>` : ""}${KP.off ? "" : `<section class="box"><h3 class="h">Local file sync</h3><div class="spb">${alwSize()}</div>${alwRow(1)}<div class="li"><span class="st ${U.songs ? "ok" : ""}">${ic("phone")}</span><div><h3>${U.songs ? `${pl(U.songs, "song")}, ${size(U.bytes)}` : "Nothing copied yet"}</h3><p>${KP.want.always ? "Songs are copied when you add them to a set" : "Turn on Always sync sets locally and your sets are copied long before you play"}</p></div></div>${U.songs && KP.safe === false ? `<p class="cap">Chrome may clear these if the phone runs low on space. Look here again before a party.</p>` : ""}${KP.run ? copying() : (KP.error ? note(esc(KP.error)) : "") + alwLeft() + (RR ? `<div class="li"><span class="st ${rn === RR.length ? "ok" : ""}">${ic(rn === RR.length ? "ok" : "bad")}</span><div><h3>Research songs</h3><p>${rn} of ${RR.length} here</p></div></div>${rn < RR.length ? key("resmore", "Continue", "big") : ""}` : key("res", "Keep every Research song here", "big gap1"))}</section>${S.inst ? key("install", "Add Tower Control to your home screen", "big") : ""}`}<section class="box"><h3 class="h">Style settings</h3><h4 class="h4">Set cards on the home screen</h4><div class="seg">${[[1, "Expanded", "Name and song count"], [2, "Compact", "Names only, two rows"]].map(o => `<button class="opt ${S.cs === o[0] ? "on" : ""}" data-a="cs:${o[0]}" aria-pressed="${S.cs === o[0]}">${o[1]}<small class="cap">${o[2]}</small></button>`).join("")}</div>
+      return top("Settings", "") + `<div class="body">${MU.kinds().length ? `<section class="box"><h3 class="h">Connected music</h3>${MU.kinds().map(k => `<button class="li" data-a="sheet:src:${k}">${ic(cloud(k) ? "cloud" : k)}<div><h3>${MU.NAMES[k]}</h3><p>${srcAlso(k)}</p></div>${ic("next")}</button>`).join("")}<p class="cap gap">Tower Control only reads these folders. It never moves or changes your music.</p></section>` : ""}${KP.off ? "" : `<section class="box"><h3 class="h">Local file sync</h3><div class="spb">${alwSize()}</div>${alwRow()}<div class="li"><span class="st ${U.songs ? "ok" : ""}">${ic("phone")}</span><div><h3>${U.songs ? `${pl(U.songs, "song")}, ${size(U.bytes)}` : "Nothing copied yet"}</h3><p>${KP.want.always ? "Songs are copied when you add them to a set" : "Turn on Always sync sets locally and your sets are copied long before you play"}</p></div></div>${U.songs && KP.safe === false ? `<p class="cap">Chrome may clear these if the phone runs low on space. Look here again before a party.</p>` : ""}${KP.run ? copying() : (KP.error ? note(esc(KP.error)) : "") + alwLeft() + (RR ? `<div class="li"><span class="st ${rn === RR.length ? "ok" : ""}">${ic(rn === RR.length ? "ok" : "bad")}</span><div><h3>Research songs</h3><p>${rn} of ${RR.length} here</p></div></div>${rn < RR.length ? key("resmore", "Continue", "big") : ""}` : key("res", "Keep every Research song here", "big gap1"))}</section>${S.inst ? key("install", "Add Tower Control to your home screen", "big") : ""}`}<section class="box"><h3 class="h">Style settings</h3><h4 class="h4">Set cards on the home screen</h4><div class="seg">${[[1, "Expanded", "Name and song count"], [2, "Compact", "Names only, two rows"]].map(o => `<button class="opt ${S.cs === o[0] ? "on" : ""}" data-a="cs:${o[0]}" aria-pressed="${S.cs === o[0]}">${o[1]}<small class="cap">${o[2]}</small></button>`).join("")}</div>
 <h4 class="h4">Text size</h4><div class="tps">${[.8, .9, 1, 1.125, 1.25].map((x, i) => `<button class="opt ${S.txt === x ? "on" : ""}" data-a="txt:${x}" style="font-size:${14 * x}px" aria-pressed="${S.txt === x}">${["Smallest", "Small", "Normal", "Large", "Largest"][i]}</button>`).join("")}</div></section>
 <section class="box"><h3 class="h">Your PC</h3><div class="li"><span class="st ${TC.away() ? "" : "ok"}">${ic(TC.away() ? "bad" : "ok")}</span><div><h3>${!at ? "No PC connected" : TC.away() ? "Not connected" : "Connected"}</h3><p>${p ? pl(p, "change") + " waiting for your PC" : TC.away() ? "Your PC scans songs and finds mixes for you" : "Everything is synced"}</p>${at ? `<p>Last heard from ${clock(at)}</p>` : ""}</div></div></section></div>`; },
   };
@@ -438,7 +448,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   // what is wanted here follows the sets: a new song or mix is copied by itself (not on mobile data), one nobody needs is cleared
   let byHand = false;                       // a copy you started goes on when Wi-Fi drops; one Always sync started waits
   if (net().addEventListener) net().addEventListener("change", () => { if (KP.want.always && !byHand && KP.run && !onWifi()) KP.run.stop(); else tend(); if (D.ready) draw(); });
-  const getFree = async () => { if (window.TCFree) try { S.free = +await window.TCFree() || 0; if (window.TCTotal) S.total = +await window.TCTotal().catch(() => 0) || 0; if (D.ready) draw(); } catch (e) {} };
+  const getFree = async () => { if (window.TCFree) try { S.free = +await window.TCFree() || 0; if (window.TCTotal) S.total = +await window.TCTotal().catch(() => 0) || 0; if (D.ready || S.out) draw(); } catch (e) {} };
   let tendT = 0; const tend = () => { clearTimeout(tendT); tendT = setTimeout(tending, 700); };
   async function tending() {
     if (!D.ready || D.old || D.offline || KP.off || KP.run || !D.lib.length) return; const jobs = []; let moved = false;
@@ -470,7 +480,9 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
 
   const A = {
     back() { if (S.stack.length) history.back(); else home(); }, home, close() { S.sheet = null; if (PL.one) stop(); }, reload() { location.reload(); },
-    firstok(x) { S.first = false; ls.set("tc-music-asked", 1); if ((history.state || {}).first) { S.unpop = 1; history.back(); } if (x === "skip") say("You can connect music later in Settings."); },
+    // Google only signs people in in a real browser: the Android app opens one, a browser goes to Festival Radar
+    signin() { if (window.TCApp) TCApp.signIn(); else location.href = "../"; },
+    firstok(x) { S.first = false; ls.set("tc-music-asked", 1); ls.set("tc-setup", 0); if ((history.state || {}).first) { S.unpop = 1; history.back(); } if (x === "skip") say("You can connect music later in Settings."); },
     alw() { if (KP.want.always) { A.alwoff(); return; } KP.error = ""; KP.wants(w => { w.always = true; w.paused = false; }); getFree(); tend(); },
     alwoff() { if (KP.have.size) say("Syncing is off. What was copied stays on this phone."); if (KP.run) KP.run.stop(); KP.wants(w => { w.always = false; w.sets = {}; w.auto = {}; }); },
     alwgo() { const L = canCopy().map(q => q.job); KP.error = ""; KP.wants(w => { w.paused = false; }); byHand = true; KP.go(L, true); },
@@ -561,10 +573,11 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     return `<div class="ph" style="--t:${S.txt}">${V[v.n](v)}${sh}${S.toast ? `<div class="toast" role="status"><span>${esc(S.toast.t)}</span>${S.toast.u ? `<button data-a="undo:${S.toast.u}">Undo</button>` : ""}</div>` : ""}</div>`; };
   function draw() {
     if (dr || (S.ed && S.ed.hold)) return;
-    const k = (S.first ? "first" : "") + S.view.n + (S.view.s || "") + (S.view.st || ""), keep = k === last, y = keep && (app.querySelector(".body") || {}).scrollTop, sy = (app.querySelector(".sheet") || {}).scrollTop, hx = [...app.querySelectorAll(".body .hs")].map(e => e.scrollLeft);
+    const k = (S.first ? "first" : "") + S.view.n + (S.view.s || "") + (S.view.st || ""), keep = k === last, y = keep && (app.querySelector(".body") || {}).scrollTop, sy = (app.querySelector(".sheet") || {}).scrollTop, wy = keep && (app.querySelector(".wsc") || {}).scrollTop, hx = [...app.querySelectorAll(".body .hs")].map(e => e.scrollLeft);
     const f = document.activeElement, fi = f && f.dataset && (f.dataset.i ? `[data-i="${f.dataset.i}"]` : f.dataset.a ? `[data-a="${CSS.escape(f.dataset.a)}"]` : ""), at = f && f.dataset && f.dataset.i ? f.selectionStart : null;
     app.innerHTML = html();
     if (keep) { const b = app.querySelector(".body"); if (b) b.scrollTop = y; app.querySelectorAll(".body .hs").forEach((e, i) => { e.scrollLeft = hx[i] || 0; }); }
+    if (wy) { const e = app.querySelector(".wsc"); if (e) e.scrollTop = wy; }
     if (sy) { const e = app.querySelector(".sheet"); if (e) e.scrollTop = sy; }
     last = k; if (S.view.n === "type") line();
     if (window.TCApp && TCApp.awake) TCApp.awake(!S.first && S.view.n === "set" && S.view.st === "perform");      // inside the Android app the screen stays on while Perform is open
@@ -615,10 +628,16 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     catch (e) { S.ar = S.ar || { total: 0, charts: [] }; }
     if (!S.sheet) draw();
   }
-  let mt; MU.on(() => { clearTimeout(mt); mt = setTimeout(() => { if (D.ready && (S.first || ["settings", "source", "set", "listen"].includes(S.view.n))) draw(); }, 60); tend(); });
-  KP.on(() => { if (D.ready && ["settings", "set", "listen", "sets"].includes(S.view.n)) draw(); if (!KP.run) tend(); });
+  let mt; MU.on(() => { clearTimeout(mt); mt = setTimeout(() => { if ((D.ready || S.out) && (S.first || ["settings", "source", "set", "listen"].includes(S.view.n))) draw(); }, 60); tend(); });
+  KP.on(() => { if (D.ready && (S.first || ["settings", "set", "listen", "sets"].includes(S.view.n))) draw(); if (!KP.run) tend(); });
   addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.inst = e; if (S.view.n === "settings") draw(); });
   TC.on(() => { tend(); if (S.ar && S.ar.off && !noSignal()) { S.ar = null; loadArrivals(); } if (S.view.n !== "load" && S.view.n !== "gate") draw(); }, t => say(t));
+  // signed out: the welcome screen, where signing in is the first step. Music connected before signing in stays connected
+  async function welcome() {
+    S.out = S.first = true; if (!ls.get("tc-music-asked", 0)) ls.set("tc-setup", 1);
+    S.view = { n: "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search + location.hash); history.pushState({ d: 0, first: true }, "", location.href);
+    const music = MU.start(); getFree(); draw(); shell(); if (await music) { if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir("dropbox"); } draw();
+  }
   async function boot() {
     draw();
     await KP.start();
@@ -627,11 +646,12 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     let g = navigator.onLine === false && await TC.recall() ? "kept" : await Promise.race([online, slow]);
     if (g === "slow" || g === "error") g = await TC.recall() ? D.old ? "kept" : "ok" : g === "slow" ? await online : g;
     if (g === "kept") online.then(x => { if (x === "signin" || x === "invite") { S.gate = x; stop(); S.view = { n: "gate" }; draw(); } });
+    else if (g === "signin" && MU.kinds().length) return welcome();
     else if (g !== "ok") { S.gate = g; S.view = { n: "gate" }; return draw(); }
     const m = /^#set=(.+)$/.exec(location.hash), sets = location.hash === "#sets", prefs = location.hash === "#settings";
     // asked once on each phone, before anything else; not with no signal, and not where music is connected already
     const music = MU.start(); let went = null;
-    if (!D.old && !ls.get("tc-music-asked", 0) && MU.kinds().length) { went = await music; if (went || !wired()) S.first = true; else ls.set("tc-music-asked", 1); }
+    if (!D.old && !ls.get("tc-music-asked", 0) && MU.kinds().length) { went = await music; if (went || !wired() || ls.get("tc-setup", 0)) S.first = true; else ls.set("tc-music-asked", 1); }
     S.view = { n: "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search);
     if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
     if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); }
