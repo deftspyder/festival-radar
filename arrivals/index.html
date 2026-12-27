@@ -197,6 +197,36 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
   .sti { width: 40px } .tdet { margin-left: 0 }
   .tr .thumb { width: 44px; height: 44px }
 }
+/* Reviewed music (reviewed.js; Bill, 26 Dec 2026) */
+.acard.rvd { margin-top: 10px }
+.rm { max-width: 520px; margin: 14px auto 0; border: 1px solid #62597a; border-radius: 14px; background: #131218; overflow: clip }
+.rm button { color: var(--ink) }
+.rm svg, .rmsheet svg { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
+.rmtop { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 10px 12px; background: var(--panel); border-bottom: 1px solid var(--line2) } .rmtop.need { background: #3b1c32 }
+.rmtop button { flex: none; font-size: 12.5px }
+.rm .to { height: 44px; padding: 0 6px 0 9px; display: flex; align-items: center; gap: 3px; border: 1px solid #7a7090; border-radius: 10px; background: #0b0a0f66; white-space: nowrap } .rm .to svg { width: 15px; height: 15px }
+.rm .au { height: 44px; padding: 0; display: flex; align-items: center; gap: 5px; border: 0; background: none; font-weight: 600 }
+.rm .au i { flex: none; width: 34px; height: 22px; border-radius: 11px; background: var(--line2); position: relative } .rm .au i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink) }
+.rm .au[aria-checked=true] i { background: #46d483 } .rm .au[aria-checked=true] i::after { left: 15px }
+.rm .go2 { flex: none; width: 64px; height: 44px; padding: 0; border: 1px solid #7a7090; border-radius: 10px; background: none; font-weight: 700; white-space: nowrap }
+.rm .need .go2 { border-color: var(--new); background: var(--new); color: #0c0c0d }
+.rm .go2.ok, .rm .need .go2.ok { border-color: #46d483; background: #46d483; color: #0c0c0d } .rm .go2.ok svg { width: 13px; height: 13px; margin-right: 3px; vertical-align: -1.5px; stroke-width: 3.6 }
+.rm .by { display: flex; gap: 4px; padding: 8px 12px; background: var(--panel) } .rm .by button { flex: 1; height: 44px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: #c3bdcd } .rm .by button[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: #0c0c0d; font-weight: 700 }
+.rm .day { position: sticky; top: calc(58px + env(safe-area-inset-top, 0px)); z-index: 1; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 12px; background: #292338; border-top: 1px solid #62597a; border-bottom: 1px solid #62597a }
+.rm .day h2 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 15px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.rm .day p { flex: 1 0 56px; height: 21px; margin: 0; padding-top: 1px; display: flex; flex-wrap: wrap; gap: 0 7px; overflow: hidden; font-size: 13px; line-height: 20px; color: #c3bdcd; white-space: nowrap }
+.rm .day p span { display: flex; align-items: center; height: 20px } .rm .day p svg { width: 13px; height: 13px; margin-right: 3px; color: #46d483; stroke-width: 3.4 }
+.rm .day .go2 { position: relative; height: 36px; font-size: 14px } .rm .day .go2::after { content: ""; position: absolute; inset: -6px 0 }
+.rm ul { list-style: none; margin: 0; padding: 0 12px } .rm li { padding: 8px 0; border-top: 1px solid #2b2735 } .rm li:first-child { border: 0 }
+.rm li div { display: flex; align-items: center; gap: 8px } .rm li div + div { gap: 6px; margin-top: 2px; font-size: 12.5px; line-height: 18px; font-variant-numeric: tabular-nums }
+.rm li b, .rm li span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis } .rm li b { font-size: 15px; line-height: 1.35 } .rm li span { color: var(--muted) }
+.rm li i { flex: none; font-style: normal; white-space: nowrap } .rm .bpm, .rm .en { width: 55px } .rm .key { width: 29px; height: 18px; border-radius: 4px; color: #0c0c0d; font-size: 12px; font-weight: 700; text-align: center } .rm .age { width: 72px; text-align: right }
+.rm li em { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; padding: 1px 7px; border: 1px solid var(--line2); border-radius: 7px; color: #c3bdcd; font-style: normal; font-size: 12px; white-space: nowrap } .rm li em.new { border-color: var(--up); background: #112c38; color: var(--up); font-weight: 600 }
+.rmsheet { position: fixed; inset: 0; z-index: 20; background: #000b; display: flex; align-items: flex-end; justify-content: center }
+.rmsheet > div { width: 100%; max-width: 430px; padding: 18px 14px calc(22px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border: 1px solid #62597a; border-radius: 18px 18px 0 0; display: grid; gap: 9px } .rmsheet h2 { margin: 0 0 4px; font-size: 20px }
+.rmsheet button { min-height: 52px; border: 1px solid var(--line2); border-radius: 12px; background: var(--raised2); font-weight: 600 } .rmsheet small { margin-left: 8px; font-weight: 400; color: #c3bdcd } .rmsheet svg { width: 16px; height: 16px; margin-left: 8px; vertical-align: -2px; color: #46d483 } .rmsheet .x { background: none; border: 0; color: #c3bdcd }
+@media (max-width: 380px) { .rm { margin-left: -2px; margin-right: -2px } }
+@media (max-width: 355px) { .rm .to span { font-size: 0 } .rm .to b { font-size: 12.5px } }
 .dash { display: flex; flex-direction: column; gap: 26px; margin-top: 16px }
 .pbar { height: 6px; border-radius: 99px; background: var(--raised2); overflow: hidden } .pbar i { display: block; height: 100%; background: var(--up) }
 .thumb { flex: none; width: 44px; height: 44px; border-radius: 10px; background: transparent; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line2); text-decoration: none; color: var(--ink) }
@@ -229,10 +259,11 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="data.js"></script>
+<script src="reviewed.js"></script>
 <script>
 (function () {
 /* Arrivals beta, redesigned like the PC page (Bill, 7 Dec 2026). Routes: "" home, #chart=<slug>, #all, #wanted,
-   #edit. Nothing followed yet: home is Edit charts with a call to action. Hype is never its own row: + HYPE next to
+   #edit, #reviewed (reviewed.js). Nothing followed yet: home is Edit charts with a call to action. Hype is never its own row: + HYPE next to
    its genre chart, counted with it. */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -307,7 +338,8 @@ function renderHome() {
   const upd = last ? "Updated " + (last.toDateString() === new Date().toDateString() ? "today" : last.toLocaleDateString([], { month: "short", day: "numeric" })) + " at " + last.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   return `<div class="dash"><section id="audSec" aria-label="Audition"><div class="shrow audh">${wctlHtml()}</div>
       <div class="acards">${card("", "All Charts", q.length)}${followed().map(b => card(b, AR.chartName(b) + (AR.st.subs.includes(b + "-hype") ? " + Hype" : ""), n[b] || 0)).join("")}</div>
-      <div class="arow"><a class="linkish" href="#edit">${ICON.edit} Edit charts</a><span class="upd">${esc(upd)}</span></div></section>
+      <div class="arow"><a class="linkish" href="#edit">${ICON.edit} Edit charts</a><span class="upd">${esc(upd)}</span></div>
+      ${AR.wanted().length ? `<a class="acard rvd" href="#reviewed"><span class="anm">Reviewed music</span><span class="muted">${AR.wanted().length}</span></a>` : ""}</section>
     ${wantedHtml()}</div>`;
 }
 function wrow(r) {
@@ -335,9 +367,7 @@ function wctlHtml() {
   if (!pc) return `<div class="wctl2"><span class="mword man" id="mword">CSV</span>
     <button type="button" class="go sm" data-act="send"${unsent.length ? "" : " disabled"}>SAVE CSV</button>${pencil}${menu}</div>`;
   if (!P) return `<div class="wctl2"><span class="mword" id="mword">Automatic</span>${pencil}${menu}</div>`;   // PC not reporting yet
-  // Auto as you last set it here until the PC has caught up, then as the PC says
-  const pend = P.want_auto_at && (!P.pc_at || new Date(P.want_auto_at) > new Date(P.pc_at));
-  const on = pend ? !!P.want_auto : !!P.auto, mode = P.mode === "csv" ? "csv" : on ? "automatic" : "manual";
+  const on = AR.autoOn(), mode = P.mode === "csv" ? "csv" : on ? "automatic" : "manual";
   const nx = P.next_retry_at && on ? new Date(P.next_retry_at).getTime() : 0, n = Number(P.waiting) || 0;
   if (mode === "csv") return `<div class="wctl2"><span class="mword man" id="mword" title="Your PC saves a CSV file">CSV</span>${pencil}${menu}</div>`;
   return `<div class="wctl2"><span class="mword${on ? "" : " man"}" id="mword">${on ? "Automatic" : "Manual"}</span>
@@ -402,13 +432,14 @@ function renderEdit(first) {
 }
 function render() {
   const h = decodeURIComponent(location.hash.slice(1)), [r, a] = h.includes("=") ? h.split("=") : [h, ""];
-  route = ["chart", "all", "edit"].includes(r) ? r : ""; arg = a || "";     // #wanted: the dashboard, at Wanted
+  route = ["chart", "all", "edit", "reviewed"].includes(r) ? r : ""; arg = a || "";     // #wanted: the dashboard, at Wanted
   if (route !== "edit" && (route !== "" || followed().length)) editOrder = null;
   const me = AR.st.me;
   const banner = me.admin && !me.sharing_on ? `<div class="banner">Beta sharing is off: only admins can open Arrivals. Invited members get in once it's switched on in Festival Radar.</div>` : "";
-  const keep = document.activeElement && document.activeElement.id === "ecFind";
-  $("main").innerHTML = banner + ({ "": renderHome, chart: renderChart, all: renderAll, edit: () => renderEdit(false) })[route]();
+  const at = document.activeElement, keep = at && at.id === "ecFind", rb = at && at.dataset.rm ? Object.assign({}, at.dataset) : null;
+  $("main").innerHTML = banner + ({ "": renderHome, chart: renderChart, all: renderAll, edit: () => renderEdit(false), reviewed: () => { head("Reviewed music", true); return RM.html(); } })[route]();
   if (r === "wanted" && ($("subSec") || $("unsubSec"))) { ($("subSec") || $("unsubSec")).scrollIntoView(); history.replaceState(null, "", location.pathname + location.search); }
+  if (rb) { const f = [...document.querySelectorAll(`[data-rm="${rb.rm}"]`)].find(x => x.dataset.g === rb.g && x.dataset.by === rb.by); if (f) f.focus({ preventScroll: true }); }
   if (keep && $("ecFind")) { const f = $("ecFind"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
 }
 window.addEventListener("hashchange", () => { side = "top"; render(); window.scrollTo(0, 0); });
@@ -448,6 +479,7 @@ document.addEventListener("toggle", e => { if (e.target.id === "doneBox") doneOp
 $("main").addEventListener("click", e => {
   const m = e.target.closest("[data-mode]"); if (m) { mode = m.dataset.mode; try { localStorage.setItem("ar-mode", mode); } catch (x) {} render(); return; }
   const s = e.target.closest("[data-side]"); if (s) { side = s.dataset.side; render(); return; }
+  const rm = e.target.closest("[data-rm]"); if (rm) return void RM.click(rm, () => { if (route === "reviewed") render(); }, toast);
   const b = e.target.closest("[data-act]"); if (b && !b.disabled) act(b);
 });
 $("main").addEventListener("input", e => { if (e.target.id === "ecFind") render(); });
