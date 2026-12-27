@@ -201,6 +201,7 @@
     return q ? { ref, track: q.id, title: q.title, artist: q.artist, duration_s: q.duration, bpm: q.bpm, cam: q.cam, analysed: true } : { ref, track: null, title: "Song", artist: "", duration_s: 0 };
   };
   const OPS = {
+    rename(d, o) { d.name = o.name; },
     add_standby(d, o) { d.standby.push(Object.assign(songOf(o.ref), { occ: o.key })); },
     remove_standby(d, o) { take(d.standby, o.occ); },
     insert_item(d, o) { const s = take(d.standby, o.occ); if (s) { d.items.splice(o.index == null ? d.items.length : o.index, 0, s); est(d, s.duration_s || 0); rejoin(d); } },
@@ -270,7 +271,7 @@
 
   /* ---------- what the pages ask for ---------- */
   const HIST = {};                           // set id -> what it looked like before each change made on this screen, for Undo
-  const pic = d => { const { items, standby, joins, duration_s, duration_confirmed, dirty } = d; return clone({ items, standby, joins, duration_s, duration_confirmed, dirty }); };
+  const pic = d => { const { name, items, standby, joins, duration_s, duration_confirmed, dirty } = d; return clone({ name, items, standby, joins, duration_s, duration_confirmed, dirty }); };
   function edit(id, kind, payload) { const d = show(id); if (!d) return; (HIST[id] ||= []).push(pic(d)); return add(id, kind, payload); }
   const reorder = ops => ({ ops: ops.concat({ op: "auto_select", keep_user: true }) });
   const T = {
