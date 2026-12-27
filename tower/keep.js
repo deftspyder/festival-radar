@@ -68,19 +68,19 @@
   const same = async (a, b) => { if (a.size !== b.size) return false; for (let i = 0; i < a.size; i += 4e6) { const [x, y] = await Promise.all([a, b].map(async f => new Uint8Array(await f.slice(i, i + 4e6).arrayBuffer()))); if (x.some((v, k) => v !== y[k])) return false; } return true; };
   // into the folder, and only called there once it was read back and is the same, byte for byte
   async function shelve(x, b) {
-    try { const n = await TCLib.write("Songs", x.name, b); if (!await same(b, await TCLib.read("Songs", n))) throw new Error("the copy is not the same"); return n; }
-    catch (e) { K.folder = await TCLib.where().catch(() => null); K.lost = !K.folder; if (K.lost) e.lost = 1; throw e; }
+    try { const n = await TCLib.write("Songs", x.name, b); if (!await same(b, await TCLib.read("Songs", n))) throw new Error("not the same"); return n; }
+    catch (e) { K.folder = await TCLib.where().catch(() => null); K.lost = !K.folder; if (K.lost) e.lost = 1; else if (!full(e)) { e.final = 1; e.shelf = `Some songs couldn't be saved in the Tower Control folder (${e.message}).`; } throw e; }
   }
   // songs copied before there was a folder move into it, one at a time, while nothing plays; the old copy goes last
   let moving = false;
   async function move(busy) {
-    if (moving || K.run || !K.folder) return; moving = true; let n = 0;
+    if (moving || K.run || !K.folder || K.error) return; moving = true; let n = 0;
     try {
       for (const x of [...K.have.values()].filter(x => x.kind === "song" && !x.bad && !x.lib)) {
         if (K.run || busy()) break; const lib = await shelve(x, await blob(x.key)), y = Object.assign({}, x, { lib });
         await tx(["info", "blob"], "readwrite", t => { t.objectStore("info").put(y, y.key); t.objectStore("blob").delete(y.key); }); K.have.set(y.key, y); n++;
       }
-    } catch (e) {} finally { moving = false; index(); if (n) change(); }
+    } catch (e) { if (e.shelf && !K.error) { K.error = e.shelf; n++; } } finally { moving = false; index(); if (n) change(); }
   }
   async function save(job, b) {
     const x = { key: job.key, kind: job.kind, name: job.name, size: b.size, at: Date.now() };
@@ -118,7 +118,7 @@
           catch (x) {
             if (c.signal.aborted || full(x) || (x || {}).gone || (x || {}).lost) throw x;
             if (k < 2 && !x.final) { await wait(1500 * (k + 1)); if (c.signal.aborted) throw x; continue; }
-            K.tried.add(j.key); if (!x.final && !x.status) throw Object.assign(x, { net: 1 }); break;       // this file can't be had: the others go on
+            K.tried.add(j.key); if (x.shelf) K.error = x.shelf; if (!x.final && !x.status) throw Object.assign(x, { net: 1 }); break;       // this file can't be had: the others go on
           }
         }
         R.i++; R.done += j.size || 0;
