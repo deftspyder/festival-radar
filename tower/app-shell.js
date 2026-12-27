@@ -29,7 +29,9 @@
     async read(dir, name) { const r = await fetch(A.libUrl(dir, name)); if (!r.ok) throw Object.assign(new Error("gone"), { name: "NotFoundError" }); return r.blob(); },
     // the name it ended up with: another file may have that name already, and is never replaced
     async write(dir, name, b) {
-      const { id } = await ask("lib.begin", { dir, name, size: b.size });
+      // the app refuses slashes, a dot in front and very long names
+      const end = (/\.\w{1,8}$/.exec(name) || [""])[0]; name = (name.slice(0, name.length - end.length).replace(/[\/\\]/g, "_").replace(/^\.+/, "").slice(0, 180) || "Song") + end;
+      const { id, have, name: there } = await ask("lib.begin", { dir, name, size: b.size }); if (have) return there;      // that file is in the folder already
       try { for (let i = 0; i < b.size; i += PIECE) await ask("lib.append", { id, b64: await text64(b.slice(i, i + PIECE)) }); return (await ask("lib.finish", { id })).name; }
       catch (e) { ask("lib.cancel", { id }).catch(() => {}); throw e; }
     },
