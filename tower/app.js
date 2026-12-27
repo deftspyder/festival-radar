@@ -39,13 +39,14 @@
   const left = s => openJ(s).length;
   const status = s => s.unreadable ? `<div class="st">${ic("bad")}Your PC can't read this set</div>` : isOk(s) ? `<div class="st ok">${ic("ok")}Every mix approved</div>` : s.items.length < 2 ? `<div class="st">${ic("bad")}Needs songs</div>` : `<div class="st">${ic("bad")}${pl(left(s), "mix")} to approve</div>`;
   /* every set's songs and mixes always copied to this phone (Bill, 27 Dec 2026: "Always sync sets locally"): Play offline for all sets */
-  const freeRow = () => S.free ? `<b>${size(S.free)}</b> free on this phone` : "";
+  const spv = (t, n) => `<span class="spv"><span>${t}</span><b>${size(n).replace(".0 ", " ")}</b></span>`;
+  const freeRow = () => S.free ? spv("Free on this phone", S.free) : "";
   const alwRow = up => { if (KP.off) return ""; const on = !!KP.want.always, wf = net().type !== undefined;
     return `<button class="li alw" data-a="alw" role="switch" aria-checked="${on}"><div><h3>Always sync sets locally</h3><p>Saves a copy so your sets play without internet. ${wf ? "Copies on Wi-Fi only." : "This browser can't tell Wi-Fi from mobile data."}</p><div class="wrn">${ic("alert")}<p>This can put a lot of files on your phone. Be aware of your storage.</p></div>${up ? "" : alwSize()}</div><span class="tog ${on ? "on" : ""}"><i></i></span></button>`; };
   // how much room the sets take, from the real files, so only once music is connected (Bill, 27 Dec 2026: an MP3 is a tenth of a lossless file)
   const alwSize = () => { const p = t => `<p class="spc">${t}</p>`, fr = freeRow() ? p(freeRow()) : "", M = MU.kinds().map(k => MU.S[k]); if (!M.some(m => m.status === "reading" || m.n > 0) && !KP.have.size) return p("Connect your music to see how much space your sets will take.") + fr; if (M.some(m => m.status === "reading")) return p("Adding up the songs in your sets") + fr; if (!D.lib.length) return fr;
-    const L = everySet(), here = L.filter(q => q.st !== "none"), b = here.reduce((t, q) => t + (q.st === "have" ? KP.have.get(q.job.key).size : q.job.size), 0), gone = L.filter(q => q.song && q.st === "none").length;
-    return (b ? p(`Your sets will take about <b>${size(b)}</b>`) : L.length ? "" : p("No songs in your sets yet")) + fr + (gone ? p(`${pl(gone, "song")} in your sets ${gone === 1 ? "isn't" : "aren't"} in the music you connected, so not counted`) : ""); };
+    const L = everySet(), here = L.filter(q => q.st !== "none"), b = here.reduce((t, q) => t + (q.st === "have" ? KP.have.get(q.job.key).size : q.job.size), 0);
+    return (b ? p(spv("Set size", b)) : L.length ? "" : p("No songs in your sets yet")) + fr; };
   const penb = `<span class="thumb pen">${ic("edit")}</span>`, phb = `<span class="thumb">${ic("ear")}</span>`, phe = `<span class="thumb ed">${ic("eared")}</span>`;
   const playable = s => mixesOf(s).some(Boolean) || s.items.some(TC.fileOf);
   const goal = s => (s.target || {}).duration_s || 0;
