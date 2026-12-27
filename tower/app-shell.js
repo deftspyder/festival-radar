@@ -21,6 +21,20 @@
   // and its whole storage, from app 1.7
   window.TCTotal = () => ask("storage.total");
 
+  /* ---------- Tower Control's own folder on the phone: synced songs and copies of sets (Bill, 27 Dec 2026; keep.js uses it) ----------
+     The user chooses where it goes, once. Nothing here can delete a file: the app has no call for it. */
+  const PIECE = 512 * 1024, text64 = b => new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(String(r.result).split(",")[1] || ""); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+  if (A.libUrl) window.TCLib = {
+    where: () => ask("lib.where"), pick: () => ask("lib.pick", { fresh: true }), list: dir => ask("lib.list", { dir }), put: (dir, name, text) => ask("lib.put", { dir, name, text }),
+    async read(dir, name) { const r = await fetch(A.libUrl(dir, name)); if (!r.ok) throw Object.assign(new Error("gone"), { name: "NotFoundError" }); return r.blob(); },
+    // the name it ended up with: another file may have that name already, and is never replaced
+    async write(dir, name, b) {
+      const { id } = await ask("lib.begin", { dir, name, size: b.size });
+      try { for (let i = 0; i < b.size; i += PIECE) await ask("lib.append", { id, b64: await text64(b.slice(i, i + PIECE)) }); return (await ask("lib.finish", { id })).name; }
+      catch (e) { ask("lib.cancel", { id }).catch(() => {}); throw e; }
+    },
+  };
+
   /* ---------- a folder the app remembers, shaped like the browser's own folder handles (music.js reads either) ---------- */
   // Only plain values are kept on a handle, so the page can store one and get it back with dir()
   class AppFile {
