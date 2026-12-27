@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Research migrations (phone approval, song parts, phone sets), their tests and their rollbacks on a throwaway local PostgreSQL database.
+# Runs the Research migrations (phone approval, song parts, phone sets, song scans), their tests and their rollbacks on a throwaway local PostgreSQL database.
 # Never touches the live Supabase project. Needs psql and a local server you can create databases on.
 #   supabase/tests/run_research_tests.sh            (uses PGHOST/PGUSER etc. if set)
 set -euo pipefail
@@ -53,4 +53,14 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$db" -c "set client_min_messages = warning" -f
 parts "$sets_up"
 run "$here/phone_sets_test.sql"
 echo "  ok  the phone sets migration applies again after the rollback, which can be run twice"
+# song scans in one place
+scans_up=migrations/20261227224129_song_scans.sql
+parts "$scans_up"
+if parts "$scans_up" >/dev/null 2>&1; then echo "FAILED: the song scans migration applied a second time"; exit 1; fi
+run "$here/song_scans_test.sql"
+parts rollbacks/rollback_song_scans.sql
+psql -X -q -v ON_ERROR_STOP=1 -d "$db" -c "set client_min_messages = warning" -f "$here/../rollbacks/rollback_song_scans.sql"
+parts "$scans_up"
+run "$here/song_scans_test.sql"
+echo "  ok  the song scans migration applies again after the rollback, which can be run twice"
 echo "All Research database tests passed."
