@@ -549,3 +549,9 @@ p.ofl{margin:0 0 10px;font-weight:600}
 .ph .li .wrn{display:flex;gap:8px;margin:9px 0 7px;align-items:flex-start}.ph .li .wrn p{color:var(--ink);font-weight:600}.ph .wrn svg.i{width:19px;height:19px;color:var(--new)}.spc b{color:var(--ink);font-weight:600}
 .body>.key.big+.key.big{margin-top:9px}
 .ph .gap1{margin-top:12px}
+.spb{display:grid;gap:3px;margin:-2px 0 12px;color:var(--mut);font-size:calc(14px*var(--t))}
+/* Settings: one bordered tile per section, its rows flat inside it (Bill, 27 Dec 2026) */
+.ph .box{border:1.5px solid var(--line2);border-radius:14px;background:var(--panel);padding:14px 14px 12px;margin:0 0 14px}.box .h{margin:0 0 8px}.h4{font:600 calc(15px*var(--t))/1.2 inherit;font-family:inherit;color:var(--ink);margin:16px 0 8px}.h+.h4{margin-top:4px}
+.ph .box .li{background:none;border:0;border-radius:0!important;border-bottom:1px solid var(--line);padding:10px 0}.ph .box .li:last-child{border-bottom:0}.box .cap.gap{margin:10px 0 0}.box .spb{margin:0 0 4px}.box>.key.big{margin-top:10px}.box .ofp{background:var(--raised)}
+.spv{display:flex;justify-content:space-between;gap:12px;font-size:calc(16px*var(--t));color:var(--ink)}.spv b{color:#fff}.box .spb{gap:6px;margin:0 0 10px}
+.stb{display:flex;gap:2px;height:18px;border-radius:6px;overflow:hidden;background:#363143;margin:4px 0 8px}.stb i{display:block;height:100%}.stb .s{min-width:5px}.sw{display:none;width:12px;height:12px;border-radius:3px;margin-right:9px;vertical-align:-1px}.stb .u,.sw.u{background:#8d84a3}.stb .s,.sw.s{background:var(--acc)}.sw.f{background:#363143;box-shadow:inset 0 0 0 1px #8d84a3}.stb~.spc .sw{display:inline-block}

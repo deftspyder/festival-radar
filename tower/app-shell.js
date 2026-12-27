@@ -18,6 +18,8 @@
 
   // the space free on this phone, in bytes, to show beside what copies songs here; an app from before 27 Dec 2026 refuses it
   window.TCFree = () => ask("storage.free");
+  // and its whole storage, from app 1.7
+  window.TCTotal = () => ask("storage.total");
 
   /* ---------- a folder the app remembers, shaped like the browser's own folder handles (music.js reads either) ---------- */
   // Only plain values are kept on a handle, so the page can store one and get it back with dir()
