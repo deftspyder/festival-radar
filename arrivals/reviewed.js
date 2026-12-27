@@ -14,11 +14,12 @@
 
   const pcOk = () => !!(AR.st.pc && AR.st.pc.pc_at && AR.st.pc.mode !== "csv");      // a linked PC that sends to Mornye
   const dest = () => { const d = ls.get("rm-dest"); return d === "csv" || d === "text" ? d : pcOk() ? "mornye" : "csv"; };
-  // Mornye has it once you pressed Send or the PC passed it on. One that failed after that can be sent again.
+  // Mornye has it once you pressed Send or the PC passed it on. One that failed, or that
+  // Mornye wasn't there to take ("held"), can be sent again.
   function mornye(r) {
     const asked = Date.parse((r.sent || {}).mornye) || 0, k = r.pc_status;
-    if (k && !["waiting", "failed", "cancelled"].includes(k)) return true;
-    return asked > 0 && !(["failed", "cancelled"].includes(k) && Date.parse(r.pc_status_at) >= asked);
+    if (k && !["waiting", "held", "failed", "cancelled"].includes(k)) return true;
+    return asked > 0 && !(["held", "failed", "cancelled"].includes(k) && Date.parse(r.pc_status_at) >= asked);
   }
   const has = (r, way) => way === "mornye" ? mornye(r) : !!(r.sent || {})[way];
   const left = (l, way) => l.filter(r => way === "mornye" ? !mornye(r) && !r.acquired_at : true);         // a file can be made again

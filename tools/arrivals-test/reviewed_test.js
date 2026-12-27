@@ -50,6 +50,14 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   await p.waitForTimeout(1700); ok((await p.txt('.go2')).join() === 'Send 2,Send 2,Send 0', 'then its button says Send 0');
   await p.evaluate(() => { const r = window.__DB.ar_reviews.find(x => x.track_id === 900004); r.pc_status = 'failed'; r.pc_status_at = new Date(Date.now() + 1000).toISOString(); });
   await p.waitForFunction(() => document.querySelectorAll('.go2')[2].textContent === 'Send 1', null, { timeout: 8000 }); ok(true, 'one that failed afterwards can be sent again');
+  await p.click('.day .go2 >> nth=1'); await p.waitForTimeout(1700); ok((await p.txt('.go2'))[2] === 'Send 0', 'sent again');
+  for (const k of ['failed', 'held']) {
+    await p.evaluate(k => { const r = window.__DB.ar_reviews.find(x => x.track_id === 900004); r.pc_status = k; r.pc_status_at = new Date(Date.now() + 60000).toISOString(); }, k);
+    await p.waitForFunction(() => document.querySelectorAll('.go2')[2].textContent === 'Send 1', null, { timeout: 8000 }); ok(true, k + ' after the second press: the page notices by itself');
+    await p.evaluate(() => { const r = window.__DB.ar_reviews.find(x => x.track_id === 900004); r.pc_status_at = new Date(Date.now() - 60000).toISOString(); });
+    await p.waitForFunction(() => document.querySelectorAll('.go2')[2].textContent === 'Send 0', null, { timeout: 8000 });
+  }
+  await p.evaluate(() => { const r = window.__DB.ar_reviews.find(x => x.track_id === 900004); r.pc_status_at = new Date(Date.now() + 1).toISOString(); }); await p.waitForFunction(() => document.querySelectorAll('.go2')[2].textContent === 'Send 1', null, { timeout: 8000 });
   await p.evaluate(() => { window.__N = window.__DB.calls.length; const s = document.querySelector('.rmtop .go2'); s.click(); s.click(); }); await p.waitForTimeout(1800);
   const upd = await p.evaluate(() => window.__DB.calls.slice(window.__N).filter(c => c[0] === 'update' && c[1] === 'ar_reviews').map(c => c[2]));
   ok((await p.txt('.go2')).join() === 'Send 0,Send 0,Send 0' && upd.length === 1, 'Send all, pressed twice fast: sent once, every button at zero: ' + await p.txt('.go2') + ' ' + upd);

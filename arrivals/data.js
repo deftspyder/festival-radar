@@ -28,7 +28,7 @@
   const PREF_KEYS = new Set(SCHEMA.filter(i => !i.device).map(i => i.key));
 
   // Wanted progress your linked Tower Control PC reports (ar_reviews.pc_status): the PC's own words for each step
-  const PC_STATUS = { waiting: "Waiting", submitted: "Submitted", verification: "Verification required", downloading: "Downloading",
+  const PC_STATUS = { waiting: "Waiting", held: "Waiting", submitted: "Submitted", verification: "Verification required", downloading: "Downloading",
     checking: "Checking", filing: "Filing", completed: "Completed", failed: "Failed", review: "Needs you", paused: "Paused",
     cancelled: "Cancelled" };
 
@@ -311,7 +311,7 @@
   // Your own picks as your linked Tower Control PC updates them (Wanted progress, completed, picks made on the PC),
   // within seconds (Bill, 8 Dec 2026). Supabase Realtime says when one of your rows changed; while it isn't connected,
   // the page looks every 5 s while it is open and on screen. onChange runs only when something actually changed.
-  const mineKey = m => JSON.stringify([...m.values()].map(r => [r.track_id, r.verdict, r.chart, r.acquired_at, r.pc_status, r.sent]).sort());
+  const mineKey = m => JSON.stringify([...m.values()].map(r => [r.track_id, r.verdict, r.chart, r.acquired_at, r.pc_status, r.pc_status_at, r.sent]).sort());
   async function refreshMine() {
     const rows = await all(() => sb.from("ar_reviews").select(REVIEW_COLS));
     const next = new Map(rows.filter(r => r.verdict === "want" || r.verdict === "pass").map(r => [r.track_id, r]));
