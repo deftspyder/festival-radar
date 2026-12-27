@@ -10,10 +10,17 @@ function beat(secs) { const n = 8000 * secs, b = Buffer.alloc(44 + n); b.write('
 const SONG = beat(6);                         // 48,044 bytes, the size demo.js says every song has
 
 async function world(live) {                  // one server, one phone
-  const st = { cut: 0, asked: [], size: SONG, down: false };
+  const st = { cut: 0, asked: [], size: SONG, down: false, lib: { name: '', Songs: new Map(), Sets: new Map(), writes: [], picks: 0 } };
   const srv = require('http').createServer((q, r) => {
     const u = decodeURIComponent(q.url.split(/[?#]/)[0]); if (st.down) return q.socket.destroy(); if (st.hang) return;
     const send = (b, t) => { r.writeHead(200, { 'content-type': t, 'content-length': b.length }); r.end(b); };
+    if (u.startsWith('/__lib/')) {              // the Tower Control folder, as the Android app would keep it
+      const [, , dir, name] = u.split('/'), L = st.lib; if (st.unplugged || !L.name) { r.writeHead(404); return r.end(); }
+      if (q.method === 'GET') { if (!L[dir].has(name)) { r.writeHead(404); return r.end(); } return send(st.garble ? Buffer.alloc(L[dir].get(name).length) : L[dir].get(name), 'application/octet-stream'); }
+      const b = []; q.on('data', x => b.push(x)); return q.on('end', () => { L.writes.push(`${dir}/${name}`); L[dir].set(name, Buffer.concat(b)); r.writeHead(200); r.end(); });
+    }
+    if (u === '/__libinfo') return send(Buffer.from(JSON.stringify({ name: st.unplugged ? '' : st.lib.name, Songs: [...st.lib.Songs].map(([n, b]) => ({ n, size: b.length })), Sets: [...st.lib.Sets].map(([n, b]) => ({ n, size: b.length })) })), 'application/json');
+    if (u === '/__libpick') { st.lib.picks++; if (!st.closes) st.lib.name = 'Documents'; return send(Buffer.from('{}'), 'application/json'); }
     if (u === '/__demo.js') return send(Buffer.from(demo), 'text/javascript');
     if (u.startsWith('/__song/')) { const n = u.slice(8); st.asked.push(n); if (st.cut && st.asked.length > st.cut) { r.writeHead(200, { 'content-length': SONG.length }); r.write(SONG.subarray(0, 9000)); return setTimeout(() => r.destroy(), 30); }
       return send(live && live.bytes[n] || st.size, 'audio/wav'); }
@@ -37,7 +44,42 @@ async function world(live) {                  // one server, one phone
     done: async () => { await browser.close(); srv.close(); } };
   return W;
 }
+// the Android app's side of the folder (docs/contracts/android-app.md in Tower Control)
+const towerApp = () => {
+  const open = {}; let n = 0, info = async () => (await fetch('/__libinfo')).json();
+  window.CALLS = []; window.TowerApp = { version: () => '1', takeSession: () => '', playing() {}, signIn() {}, libUrl: (d, x) => `/__lib/${d}/${encodeURIComponent(x)}`,
+    call(id, name, args) { const a = JSON.parse(args); CALLS.push(name); const F = {
+      'lib.where': async () => { const i = await info(); return i.name ? { name: i.name } : null; }, 'lib.pick': async () => { await fetch('/__libpick'); const i = await info(); return i.name ? { name: i.name } : null; }, 'lib.list': async () => (await info())[a.dir],
+      'lib.begin': async () => { if (!(await info()).name) throw new Error('gone'); open[++n] = { a, b: [] }; return { id: n }; }, 'lib.append': async () => { const s = atob(a.b64); open[a.id].b.push(Uint8Array.from(s, c => c.charCodeAt(0))); return true; },
+      'lib.finish': async () => { const o = open[a.id], b = new Blob(o.b); if (b.size !== o.a.size) throw new Error('size'); const L = (await info())[o.a.dir], was = L.find(x => x.n === o.a.name); let x = o.a.name; if (was && was.size === b.size) return { name: x }; if (was) x = x.replace(/(\.\w+)$/, ' (1)$1'); await fetch(TowerApp.libUrl(o.a.dir, x), { method: 'PUT', body: b }); return { name: x }; },
+      'lib.cancel': async () => true, 'lib.put': async () => { await fetch(TowerApp.libUrl(a.dir, a.name), { method: 'PUT', body: a.text }); return true; } }[name];
+      (F ? F() : Promise.reject(new Error('unknown'))).then(v => __tcAppReply(id, v, null), e => __tcAppReply(id, null, e.message)); } };
+};
 const parts = {
+  async folder() {                            // the Tower Control folder (Bill, 27 Dec 2026)
+    const W = await world(), { p, st } = W, L = st.lib, songs = () => p.evaluate(() => [...TCKeep.have.values()].filter(x => x.kind === 'song').map(x => !!x.lib)), idle = () => p.waitForFunction(() => !TCKeep.run && TC.list().every(s => (TCKeep.want.sets[s.id] || []).length && TCKeep.want.sets[s.id].every(k => TCKeep.have.has(k))), null, { timeout: 25000 });
+    // songs copied by the app as it was, before there was a folder
+    await W.sync(); await idle(); const before = (await songs()).length; ok(before > 5 && (await songs()).every(x => !x), 'before: the songs are in the page\'s own storage'); await p.evaluate(() => TCKeep.wants(w => { w.always = false; w.sets = {}; })); const got = st.asked.length;
+    await W.ctx.addInitScript(towerApp); await W.go(); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap('go:settings'); ok(/Tower Control folder ?Choose where your synced songs and sets go/.test(await W.txt('.body')) && !L.writes.length, 'in the new app: asks where, and writes nothing before that'); await W.shot('13-folder-choose');
+    st.closes = true; await W.tap('tcf'); await p.waitForTimeout(400); ok(L.picks === 1 && await p.$('[data-a="tcf"]') && !L.writes.length, 'backing out of the chooser changes nothing');
+    st.closes = false; await W.tap('tcf'); await W.see('Your synced songs and sets are in Documents'); await W.shot('14-folder-chosen');
+    await p.waitForFunction(() => [...TCKeep.have.values()].filter(x => x.kind === 'song').every(x => x.lib), null, { timeout: 15000 }); ok(L.Songs.size === before && (await songs()).length === before && st.asked.length === got && [...L.Songs.values()].every(b => b.equals(SONG)), `the ${before} songs moved into the folder, each once, byte for byte, with nothing downloaded again`);
+    ok(await p.evaluate(async () => { const d = await new Promise(r => { const q = indexedDB.open('tc-keep', 1); q.onsuccess = () => r(q.result); }), t = d.transaction('blob').objectStore('blob').getAllKeys(); return new Promise(r => { t.onsuccess = () => r(!t.result.some(k => k[0] === 's')); }); }), 'and are not stored twice');
+    await p.waitForTimeout(900); const n = await p.evaluate(() => TC.D.sets.size); ok(L.Sets.size === n && [...L.Sets.values()].every(b => JSON.parse(b).items), `a copy of each of the ${n} sets: ${[...L.Sets.keys()].join(', ')}`);
+    const w = L.writes.length; await W.go(); await p.waitForFunction(() => TC.D.lib.length); await p.waitForTimeout(1500); ok(L.writes.length === w && (await songs()).every(x => x), 'on the next visit it is all still there and nothing is written again');
+    // it plays from there, and a new song goes there by itself
+    ok(await p.evaluate(async () => { const y = [...TCKeep.have.values()].find(x => x.lib), f = TCKeep.song(y.name, y.size); return (await f.blob()).size; }) === SONG.length, 'a song is read from the folder');
+    L.Songs.clear(); await W.go(); await p.waitForFunction(() => TC.D.lib.length); ok(!(await songs()).length, 'files taken out of the folder by hand are no longer called ready'); await W.dropbox(); await W.tap('go:settings'); await W.tap('alw'); await idle(); ok(L.Songs.size === before && (await songs()).every(x => x) && L.picks === 2, 'the next sync puts songs straight in the folder, and does not ask where again');
+    // a new install: the page has forgotten everything, the folder is chosen again
+    await p.evaluate(() => { indexedDB.deleteDatabase('tc-keep'); }); L.name = ''; await p.goto('about:blank'); await W.go(); await p.waitForFunction(() => TC.D.lib.length); const a0 = st.asked.length; await W.dropbox(); await W.tap('go:settings'); await W.tap('alw'); await W.see('sets are in Documents'); ok(L.picks === 3, 'turning Always sync on asks where, when that was not chosen'); await idle(); ok(st.asked.length === a0 && L.Songs.size === before, 'installed again: the songs in the folder are found, none is downloaded again');
+    // the drive is unplugged
+    st.unplugged = true; await W.go(); await p.waitForFunction(() => TC.D.lib.length); await W.dropbox(); await W.tap('go:settings'); await W.see("It isn't there. Plug the drive in"); await p.waitForFunction(() => /folder isn't there/.test(TCKeep.error)); ok(!(await p.$('[data-a="alwgo"]')) && st.asked.length === a0, 'the drive is gone: says so, and copies nothing elsewhere'); await W.shot('15-folder-gone');
+    st.unplugged = false; await W.tap('back'); await W.tap('go:settings'); await W.see('sets are in Documents'); await p.waitForTimeout(1200); ok(!/isn't there/.test(await W.txt('.body')) && (await songs()).length === before && st.asked.length === a0, 'plugged in again: all there');
+    ok(await p.evaluate(async () => { const a = new Uint8Array(1300001).map((_, i) => i * 7 + (i >> 9)), n = await TCLib.write('Songs', 'Big.bin', new Blob([a])), b = new Uint8Array(await (await TCLib.read('Songs', n)).arrayBuffer()); return b.length === a.length && a.every((v, i) => v === b[i]) && CALLS.filter(x => x === 'lib.append').length >= 3; }), 'a file larger than one piece arrives whole');
+    // a copy that comes back different is not trusted, and the old one stays
+    await p.evaluate(() => TCKeep.wants(w => { w.always = false; w.sets = {}; })); st.garble = true; await p.evaluate(async () => { const b = await (await fetch('/__song/x')).blob(); await TCKeep.go([{ key: TCKeep.songKey('New one.wav', b.size), kind: 'song', name: 'New one.wav', size: b.size, get: async () => b }], true); }); ok(!(await p.evaluate(() => [...TCKeep.have.values()].some(x => x.name === 'New one.wav'))), 'a copy that reads back different is never called ready'); st.garble = false;
+    await W.done();
+  },
   async always() {                            // Always sync sets locally (Bill, 27 Dec 2026)
     const W = await world(), { p, st } = W, net = t => p.evaluate(t => { navigator.connection.t = t; navigator.connection.dispatchEvent(new Event('change')); }, t), kept = () => p.evaluate(() => TCKeep.have.size), idle = () => p.waitForFunction(() => TCKeep.have.size && !TCKeep.run, null, { timeout: 20000 });
     await W.ctx.addInitScript(() => { const c = new EventTarget(); c.t = 'cellular'; Object.defineProperty(c, 'type', { get: () => c.t }); Object.defineProperty(navigator, 'connection', { value: c }); });
