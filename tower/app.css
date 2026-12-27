@@ -539,3 +539,9 @@ p.ofl{margin:0 0 10px;font-weight:600}
 .hn{display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:10px;border:1px solid var(--line2);border-radius:12px}.hn p{flex:1;margin:0;font-size:calc(14px*var(--t))}
 .list.tall{min-height:72vh}
 .ph .key.del{color:var(--st-bad)}.ph .key.pri.del{background:var(--st-bad);border-color:var(--st-bad);color:#0b0b0c}.ph .sheet .key.apart{margin-top:22px}
+/* connect your music, first screen after signing in, and Always sync sets locally (27 Dec 2026) */
+.cnm h1{font:700 calc(28px*var(--t))/1.15 var(--f);color:#fff;margin:14px 0 8px}.cnm .ld{font-size:calc(16px*var(--t));line-height:1.4;margin-bottom:20px}
+.ph .cnm .li{min-height:72px}.ph .cnm .li h3{font-size:calc(17px*var(--t))}.ph .cnm .li p{font-size:calc(14px*var(--t))}.ph .cnm .li .st svg.i{width:24px;height:24px}
+.alw .tog{pointer-events:none;flex:none}.ph .cnm .alw{margin-top:22px}.ph .alw{align-items:flex-start}.ph .alw p{white-space:normal}
+.ph .li .wrn{display:flex;gap:8px;margin:9px 0 7px;align-items:flex-start}.ph .li .wrn p{color:var(--ink);font-weight:600}.ph .wrn svg.i{width:19px;height:19px;color:var(--new)}.spc b{color:var(--ink);font-weight:600}
+.body>.key.big+.key.big{margin-top:9px}

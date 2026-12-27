@@ -29,12 +29,15 @@ function wav(secs) { const n = 8000 * secs, b = Buffer.alloc(44 + n, 128); b.wri
         if (name === 'folder.pick') { const known = sessionStorage.getItem('kept-' + a.key); if (a.fresh || !known) { if (window.cancel) return later(id, null, null); sessionStorage.setItem('kept-' + a.key, '1'); window.choosers = (window.choosers || 0) + 1; }
           return window.unplugged ? later(id, null, 'gone') : later(id, { key: a.key, name: 'MUSIC', doc: 'root' }, null); }
         if (name === 'folder.list') return window.unplugged ? later(id, null, 'gone') : later(id, tree[a.doc], null);
+        if (name === 'storage.free' && window.roomy) return later(id, 48200000000, null);
         later(id, null, 'unknown'); } };
   };
   await ctx.addInitScript(app, [TREE, base]);
   await p.goto(base + '/__page');
   const on = k => p.waitForFunction(k => TCMusic.S[k].status === 'on', k), S = k => p.evaluate(k => ({ status: TCMusic.S[k].status, n: TCMusic.S[k].n, folder: TCMusic.S[k].folder }), k);
 
+  // the space free on the phone; an older app refuses the question
+  assert.strictEqual(await p.evaluate(() => TCFree().catch(() => 'no')), 'no'); assert.strictEqual(await p.evaluate(() => { window.roomy = true; return TCFree(); }), 48200000000);
   // a folder is chosen once
   await p.evaluate(() => TCMusic.start()); assert.strictEqual((await S('usb')).status, 'off');
   await p.evaluate(() => TCMusic.pick('usb')); await on('usb');

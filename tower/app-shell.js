@@ -16,6 +16,9 @@
   const ask = (name, args) => new Promise((yes, no) => { const id = "c" + (++n); waiting.set(id, { yes, no }); A.call(id, name, JSON.stringify(args || {})); });
   window.__tcAppReply = (id, value, error) => { const w = waiting.get(id); if (!w) return; waiting.delete(id); error ? w.no(Object.assign(new Error(error), { name: error === "gone" ? "NotFoundError" : "Error" })) : w.yes(value); };
 
+  // the space free on this phone, in bytes, to show beside what copies songs here; an app from before 27 Dec 2026 refuses it
+  window.TCFree = () => ask("storage.free");
+
   /* ---------- a folder the app remembers, shaped like the browser's own folder handles (music.js reads either) ---------- */
   // Only plain values are kept on a handle, so the page can store one and get it back with dir()
   class AppFile {
