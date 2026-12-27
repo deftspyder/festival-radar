@@ -490,7 +490,6 @@ body{background:var(--bg);overflow:hidden}
 .av,.lab{white-space:nowrap}
 .sheet .key.big{margin-top:9px;width:100%}
 .li .tk{padding:8px 4px 8px 0}.li .fd{flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;min-height:40px}
-.nmr{display:flex;gap:8px}.nmr input{flex:1;min-width:0}.ph .nmr .key{min-height:44px;width:48px;border-color:var(--acc);color:var(--acc)}.ph .nmr .key[hidden]{display:none}
 /* the types of set: tiles and the editor (types.js) share one BPM scale and one proportion, 3 wide and 2 high */
 .ph .tpt svg{height:auto;aspect-ratio:3/2}
 .ph .edt{margin-top:10px}
@@ -523,3 +522,7 @@ body{background:var(--bg);overflow:hidden}
 .ofp .bar{height:6px;border-radius:9px;background:var(--raised);overflow:hidden}.ofp .bar i{display:block;height:100%;background:var(--acc)}
 .lsn .ofp{margin-top:0}.lm{margin-bottom:10px}.ofl{white-space:nowrap;color:var(--st-ok)}.ph .ofl svg.i{width:14px;height:14px;vertical-align:-2px;margin-right:2px}.lsf .bar[data-seek]{cursor:pointer}.ph .lsf{gap:10px}
 p.ofl{margin:0 0 10px;font-weight:600}
+
+/* the name of a set: its own first step, and a pencil beside it on the set's page */
+.ph .rnm{display:flex;align-items:center;gap:7px;max-width:100%;min-height:32px}.rnm h2{min-width:0}.ph .rnm svg.i{width:16px;height:16px;color:var(--mut)}
+.nmc{margin-top:9px;overflow-wrap:anywhere}.nmc b{font-weight:500;color:var(--ink)}

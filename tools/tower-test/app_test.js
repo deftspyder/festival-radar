@@ -53,6 +53,14 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       await p.go('#set=' + B); ok(await p.title() === 'Warehouse', 'a link opens a set'); await p.tap('back'); await p.waitForTimeout(100); ok(await p.title() === 'Tower Control', 'and Back leads home');
       await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'a link opens Settings'); await p.done();
     },
+    async rename() {
+      const p = await phone({ at: '#set=' + A }), was = (await p.show(A)).name; await p.tap('rename:' + A); ok(await p.inputValue('[data-i="rname"]') === 'Rooftop', 'rename: the box holds the name you see');
+      await p.fill('[data-i="rname"]', '2026-12-18 Warehouse'); await p.tap('renamed:' + A); ok(/already/.test(await p.txt('.terr')), 'a name in use is refused'); await p.tap('close');
+      await p.tap('rename:' + A); await p.fill('[data-i="rname"]', ' '); await p.tap('renamed:' + A); ok(/name first/.test(await p.txt('.terr')), 'no empty name');
+      await p.fill('[data-i="rname"]', 'Sunset <b>'); await p.keyboard.press('Enter'); ok(await p.title() === 'Sunset <b>' && !(await p.show(A)).dirty, 'the new name shows at once, with nothing left to save');
+      await p.synced(A); const q = await p.pcset(A); ok(q.name === (/^\d{4}-\d\d-\d\d /.exec(was) || [''])[0] + 'Sunset <b>' && !q.dirty, 'the PC has it, the date in front stays: ' + q.name);
+      const e = (await p.edits()).slice(-2); ok(e[0].p.ops[0].op === 'rename' && e[1].kind === 'save', 'sent as a rename and a save'); await p.click('.toast button'); ok((await p.show(A)).name === was, 'Undo brings the old name back'); await p.done();
+    },
     async edits() {
       const p = await phone({ at: '#set=' + A }); const s0 = await p.show(A);
       await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); let s = await p.show(A);
@@ -85,14 +93,14 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       const s = await p.show(A); ok(s.order[2] === s0.order[0] && s.order[0] === s0.order[1], 'dropped in its new place'); await p.synced(A); ok((await p.pcset(A)).order.join() === s.order.join(), 'and on the PC'); await p.tap(`undo:${A}`); await p.synced(A); ok((await p.pcset(A)).order.join() === s0.order.join(), 'Undo'); await p.done();
     },
     async making() {
-      let p = await phone({ flags: { oldPc: true } }); await p.tap('new:blank'); await p.fill('[data-i="name"]', 'Harbour <b>'); ok(await p.txt('[data-nm]') === 'Harbour <b>', 'a name is text, never page code'); await p.click('[data-i="name"]'); ok(await p.isVisible('[data-a="nameok"]') && await p.isVisible('.foot [data-a="create"]'), 'a checkmark beside the name, Create set always in view'); await p.keyboard.press('Enter'); ok(await p.evaluate(() => document.activeElement === document.body) && await p.title() === 'New set', 'Enter closes the keyboard and keeps the name'); await p.click('[data-i="name"]'); await p.tap('nameok'); ok(await p.inputValue('[data-i="name"]') === 'Harbour <b>' && await p.evaluate(() => document.activeElement.dataset.i !== 'name'), 'so does the checkmark'); await p.tap('tpl:journey'); await p.tap('goal:90'); await p.tap('create');
+      let p = await phone({ flags: { oldPc: true } }); await p.tap('new:blank'); await p.fill('[data-i="name"]', 'Harbour <b>'); ok(/^\d{4}-\d\d-\d\d Harbour <b>$/.test(await p.txt('[data-nm]')), 'a name is text, never page code, and shows how it is saved'); await p.keyboard.press('Enter'); ok(await p.title() === 'Harbour <b>' && await p.isVisible('.foot [data-a="create"]'), 'the name comes first, then the type and length'); await p.back(); ok(await p.inputValue('[data-i="name"]') === 'Harbour <b>', 'Back returns to the name'); await p.tap('named'); await p.tap('tpl:journey'); await p.tap('goal:90'); await p.tap('create');
       ok(/Fill your set/.test(await p.txt('.body')), 'a blank set opens at Discover'); let id = /set=(\w+)/.exec(p.url())[1]; await p.synced(id); let s = await p.pcset(id); ok(s.name.endsWith(' Harbour <b>') && s.target.duration_s === 5400 && s.template === 'journey', 'made on the PC with its type and length');
-      await p.back(); ok(await p.title() === 'Tower Control', 'Back goes home, not to the form'); await p.tap('new:blank'); ok(/90 min/.test(await p.txt('.tps .opt.on')) && /Journey/.test(await p.txt('.tpt.on')), 'the last type and length are remembered');
+      await p.back(); ok(await p.title() === 'Tower Control', 'Back goes home, not to the form'); await p.tap('new:blank'); ok(/^\d{4}-\d\d-\d\d$/.test(await p.inputValue('[data-i="name"]')) && await p.evaluate(() => { const e = document.activeElement; return e.dataset.i === 'name' && e.selectionEnd === 10 && !e.selectionStart; }), 'the date is filled in and picked, so typing replaces it'); await p.tap('named'); ok(/90 min/.test(await p.txt('.tps .opt.on')) && /Journey/.test(await p.txt('.tpt.on')), 'the last type and length are remembered');
       await p.tap('create'); id = /set=(\w+)/.exec(p.url())[1]; const f = await p.txt('.body'); ok(/Previous sets/.test(f) && f.indexOf('Previous sets') < f.indexOf('Music on your PC') && f.indexOf('Music on your PC') < f.indexOf('New from Arrivals'), 'songs you already have come first, Arrivals last');
       await p.tap('sheet:psets:' + id); await p.tap(`sheet:pset:${id}:${A}`); await p.click('.sheet .li .key'); ok((await p.show(id)).standby.length === 1, 'one song from a previous set'); await p.tap(`addset:${id}:${A}`); const n = (await p.show(id)).standby.length, a = await p.show(A); ok(n === a.order.length + a.standby.length && !(await p.has('[data-a^="addset"]')), 'or all of them, each once');
       await p.tap('close', { position: { x: 5, y: 5 } }); await p.waitForTimeout(100); await p.tap('sheet:arr:' + id); ok(/Tidewater/.test(await p.txt('.sheet')), 'new songs are still one tap away'); await p.tap('close', { position: { x: 5, y: 5 } }); await p.waitForTimeout(100);
       await p.click('.foot [data-a$=":arrange"]'); await p.tap('placeall:' + id); await p.synced(id); s = await p.pcset(id); ok(s.order.length > 1 && s.order.length + s.standby.length === n, 'Place them for me: placed, on the PC too'); ok((await p.show(A)).order.join() === a.order.join(), 'the set they came from is unchanged'); await p.done();
-      p = await phone(); await p.tap('new:blank'); await p.tap('new:dup'); await p.tap(`new:dup:${A}`); await p.tap('swap:f:17x'); await p.tap('sheet:rep:f:17x'); await p.tap('rep:f:17x:o5'); await p.tap('create'); id = /set=(\w+)/.exec(p.url())[1]; s = await p.show(id); ok(s.order.length === 8 && s.order[4] === 'Tidewater', 'a copy with the new song where you chose'); await p.synced(id);
+      p = await phone(); await p.tap('new:blank'); await p.tap('named'); await p.tap('new:dup'); await p.tap(`new:dup:${A}`); await p.tap('swap:f:17x'); await p.tap('sheet:rep:f:17x'); await p.tap('rep:f:17x:o5'); await p.tap('create'); id = /set=(\w+)/.exec(p.url())[1]; s = await p.show(id); ok(s.order.length === 8 && s.order[4] === 'Tidewater', 'a copy with the new song where you chose'); await p.synced(id);
       ok((await p.edits())[0].p.swap['f:17x'] === 'o5' && (await p.show(A)).order[4] === 'Glass Harbour', 'the copied set is unchanged'); await p.done();
     },
     async plan() {
@@ -179,7 +187,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
   };
   parts.types = async () => {
     for (const [w, h] of [[360, 640], [412, 915], [1100, 860]]) {
-      const p = await phone({ w, h }); await p.tap('new:blank'); await p.fill('[data-i="name"]', 'Dusk'); await p.tap('tpl:peak'); await p.tap('tedit');
+      const p = await phone({ w, h }); await p.tap('new:blank'); await p.fill('[data-i="name"]', 'Dusk'); await p.tap('named'); await p.tap('tpl:peak'); await p.tap('tedit');
       const n = () => p.locator('#tych circle').count(), off = a => p.locator(`[data-a="${a}"]`).isDisabled();
       const at = f => p.evaluate(f => { const l = document.querySelector('.ln2'), r = document.querySelector('#tych').getBoundingClientRect(), q = l.getPointAtLength(l.getTotalLength() * f); return [q.x + r.left, q.y + r.top]; }, f);
       ok(await p.title() === 'Peak time' && await n() === 4 && await off('trm') && await off('tsave') && await off('tundo'), `${w}: the editor opens on the type, nothing to save yet`);
@@ -192,7 +200,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       await p.goBack(); await p.waitForSelector('.sheet'); ok(/Leave without saving/.test(await p.txt('.sheet')), `${w}: Back asks first`); await p.tap('tsave', { position: { x: 20, y: 10 } }).catch(() => {}); if (!(await p.has('[data-a="tnew"]'))) await p.click('.sheet [data-a="tsave"]');
       await p.tap('tnew'); ok(/name first/.test(await p.txt('.terr')), `${w}: it needs a name`);
       await p.fill('[data-i="tname"]', 'peak TIME'); await p.tap('tnew'); ok(/already have/.test(await p.txt('.terr')), `${w}: a name of its own`); await p.fill('[data-i="tname"]', 'Slow <b>burn'); await p.press('[data-i="tname"]', 'Enter'); await p.waitForSelector('.tps');
-      ok(await p.txt('.tpt.on b') === 'Slow <b>burn' && await p.inputValue('[data-i="name"]') === 'Dusk', `${w}: back on New set with your type picked and the name kept`);
+      ok(await p.txt('.tpt.on b') === 'Slow <b>burn' && await p.title() === 'Dusk', `${w}: back on New set with your type picked and the name kept`);
       const same = await p.evaluate(async () => {
         const pts = (e, X, Y) => e.getAttribute('d').slice(1).split('L').map(q => q.split(' ').map(Number)).map(q => [X(q[0]), Y(q[1])]);
         const T = pts(document.querySelector('.tpt.on .ln'), x => x / 150, y => y / 100); document.querySelector('[data-a="tedit"]').click(); await new Promise(r => setTimeout(r, 60));
@@ -204,7 +212,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
         await p.waitForFunction(() => TC.pending() === 0, null, { timeout: 15000 }); await p.tap('tadd'); await p.tap('tsave'); await p.tap('tover'); await p.waitForSelector('.tps');
         await p.waitForFunction(() => TC.pending() === 0 && DEMO.DB.shared.templates.at(-1).knots.length === 6, null, { timeout: 15000 }); ok(true, 'Save over reaches the PC');
         await p.tap('create'); await p.waitForFunction(() => DEMO.DB.edits.some(e => e.kind === 'create' && /^own_[0-9a-f]{8}$/.test(e.payload.template))); ok(true, 'a new set carries your type');
-        await p.go(); await p.tap('new:blank'); ok(await p.txt('.tpt.on b') === 'Slow <b>burn', 'and it is picked the next time');
+        await p.go(); await p.tap('new:blank'); await p.tap('named'); ok(await p.txt('.tpt.on b') === 'Slow <b>burn', 'and it is picked the next time');
         await p.tap('tedit'); await p.tap('sheet:tdel'); await p.tap('tdelete'); await p.waitForSelector('.tps'); ok((await p.$$('.tpt')).length === 6 && await p.txt('.tpt.on b') === 'Peak time', 'Delete');
         await p.waitForFunction(() => TC.pending() === 0 && DEMO.DB.shared.templates.length === 6, null, { timeout: 15000 });
         await p.flag({ refuse: 'You already have a type with that name.' }); await p.tap('tedit'); await p.tap('tadd'); await p.tap('tsave'); await p.fill('[data-i="tname"]', 'Other'); await p.tap('tnew');
@@ -212,7 +220,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       }
       await p.done();
     }
-    const p = await phone(); await p.evaluate(() => { TC.D.shared.templates.forEach(t => { t.knots = undefined; }); }); await p.tap('new:blank'); ok(!(await p.has('[data-a="tedit"]')) && (await p.$$('.tpt')).length === 6, 'an older PC: no editor offered'); await p.done();
+    const p = await phone(); await p.evaluate(() => { TC.D.shared.templates.forEach(t => { t.knots = undefined; }); }); await p.tap('new:blank'); await p.tap('named'); ok(!(await p.has('[data-a="tedit"]')) && (await p.$$('.tpt')).length === 6, 'an older PC: no editor offered'); await p.done();
   };
   parts.twice = async () => {
     const p = await phone(); const open = async () => { await p.tap('open:' + A); await p.tap(`stage:${A}:discover`); };
@@ -238,7 +246,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     const m = await phone({ at: '#set=' + A }); await m.tap(`stage:${A}:discover`); await m.tap(`library:${A}`); await m.fill('[data-i="lq"]', 'measured'); ok(/126 BPM/.test(await m.txt('.list')) && /Best fit/.test(await m.txt('.list')), 'a song Syndicate does not know is ranked by its BPM');
     await m.tap(`add:${A}:f:ms`); ok(/placing it/.test(await m.toast()), 'and placed like the others'); await m.synced(A); ok((await m.show(A)).order.includes('Measured'), 'it is in the set');
     const j = await m.evaluate(i => { const s = TC.show(i), x = s.items.find(y => y.ref === 'f:ms'); return s.joins.find(k => k.from === x.occ || k.to === x.occ).key; }, A); await m.back(); await m.tap(`stage:${A}:arrange`); await m.tap(`join:${A}:${j}`); ok(/No mixes for Measured yet. Add it to Syndicate/.test(await m.toast()), 'its join says why there are no mixes'); await m.done();
-    const q = await phone(); await q.tap('new:blank'); await q.tap('create'); const id = /set=(\w+)/.exec(q.url())[1]; await q.synced(id); await q.tap(`sheet:psets:${id}`); await q.tap(`sheet:pset:${id}:${B}`); await q.tap(`addset:${id}:${B}`); await q.synced(id); const n = await q.pcset(id); ok(n.order.length === (await q.show(B)).order.length && !n.standby.length, 'Add all into a new set: all placed'); await q.done();
+    const q = await phone(); await q.tap('new:blank'); await q.tap('named'); await q.tap('create'); const id = /set=(\w+)/.exec(q.url())[1]; await q.synced(id); await q.tap(`sheet:psets:${id}`); await q.tap(`sheet:pset:${id}:${B}`); await q.tap(`addset:${id}:${B}`); await q.synced(id); const n = await q.pcset(id); ok(n.order.length === (await q.show(B)).order.length && !n.standby.length, 'Add all into a new set: all placed'); await q.done();
   };
   parts.fits = async () => {
     const p = await phone({ at: '#set=' + A }), titles = () => p.$$eval('.list h3:not(.h)', L => L.map(x => x.textContent)), want = () => p.evaluate(i => DEMO.DB.sets.find(x => x.id === i).value.fits.map(t => t === 'f:ms' ? 'Measured' : DEMO.DB.songs[t - 1].title), A);
