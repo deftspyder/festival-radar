@@ -567,6 +567,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     if (keep) { const b = app.querySelector(".body"); if (b) b.scrollTop = y; app.querySelectorAll(".body .hs").forEach((e, i) => { e.scrollLeft = hx[i] || 0; }); }
     if (sy) { const e = app.querySelector(".sheet"); if (e) e.scrollTop = sy; }
     last = k; if (S.view.n === "type") line();
+    if (window.TCApp && TCApp.awake) TCApp.awake(!S.first && S.view.n === "set" && S.view.st === "perform");      // inside the Android app the screen stays on while Perform is open
     if (foc) { const all = foc === 2; foc = 0; const e = app.querySelector("[data-focus]"); if (e && (all || matchMedia("(hover:hover)").matches)) { e.focus({ preventScroll: true }); if (all) e.select(); } }
     else if (fi) { const e = app.querySelector(fi); if (e) { e.focus({ preventScroll: true }); if (at != null) e.setSelectionRange(at, at); } }
   }
