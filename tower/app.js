@@ -104,7 +104,7 @@
   const V = {
     load: () => `<div class="body"><p class="wait"><span class="spin"></span>Loading Tower Control</p></div>`,
     gate() { const G = { signin: ["Sign in first", "Tower Control uses your Festival Radar account.", "Go to Festival Radar"], invite: ["Not switched on for this account", "This part of Tower Control is private for now.", "Go to Festival Radar"], error: ["Couldn't connect", "Check your connection and try again.", ""] }[S.gate];
-      return `<div class="body"><div class="done"><h2>${G[0]}</h2><p>${G[1]}</p>${G[2] ? `<a class="key pri" href="../">${G[2]}</a>` : key("reload", "Try again", "pri")}</div></div>`; },
+      return `<div class="body"><div class="done"><h2>${G[0]}</h2><p>${G[1]}</p>${G[2] ? (window.TCApp && S.gate === "signin" ? `<button class="key pri" onclick="TCApp.signIn()">Sign in</button><a class="key" href="https://appassets.androidplatform.net/assets/home/index.html">App start page</a>` : `<a class="key pri" href="../">${G[2]}</a>`) : key("reload", "Try again", "pri")}</div></div>`; },
     home() {
       const L = TC.list(), c = L.filter(isOk).length, n = L.length - c, q = L.reduce((t, s) => t + left(s), 0), A = S.ar;
       const aud = "../arrivals/audition.html?from=tower";
