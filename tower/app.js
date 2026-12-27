@@ -410,7 +410,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
   }
   // what all sets need, each song and mix once
   const everySet = () => { const m = new Map(); if (D.lib.length) TC.list().filter(s => !s.unreadable).forEach(s => pack(TC.show(s.id)).L.forEach(q => q.job && m.set(q.job.key, q))); return [...m.values()]; };
-  const canCopy = () => everySet().filter(q => q.st === "can" || q.st === "fail" || q.st === "bad");
+  const canCopy = () => { const L = everySet(); return L.some(q => q.song && q.st !== "none") ? L.filter(q => q.st !== "none" && q.st !== "have") : []; };       // no song in reach: connecting the music comes first
   const alwLeft = () => { const L = KP.want.always ? canCopy() : []; return L.length ? `<p class="cap gap">${pl(L.length, "file")} still to copy, ${size(L.reduce((t, q) => t + q.job.size, 0))}. ${onWifi() ? "" : net().type === "unknown" ? "Your phone doesn't say if it's on Wi-Fi." : "Waiting for Wi-Fi."}</p>${key("alwgo", onWifi() ? "Copy now" : "Copy now anyway", "big")}` : ""; };
   const said = ([a, b]) => pl(a, "song") + (b ? " and " + pl(b, "mix") : "");
   const ready = s => { if (!KP.want.sets[s.id] || !S.shell || !s.items.length) return false; return !pack(s).miss.length; };
