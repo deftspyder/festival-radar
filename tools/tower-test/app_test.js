@@ -55,11 +55,18 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     },
     async rename() {
       const p = await phone({ at: '#set=' + A }), was = (await p.show(A)).name; await p.tap('rename:' + A); ok(await p.inputValue('[data-i="rname"]') === 'Rooftop', 'rename: the box holds the name you see');
-      await p.fill('[data-i="rname"]', '2026-12-18 Warehouse'); await p.tap('renamed:' + A); ok(/already/.test(await p.txt('.terr')), 'a name in use is refused'); await p.tap('close');
+      for (const x of ['2026-12-18 Warehouse', 'warehouse']) { await p.fill('[data-i="rname"]', x); await p.tap('renamed:' + A); ok(/already/.test(await p.txt('.terr')), 'a name in use is refused, also with another date: ' + x); } await p.tap('close');
       await p.tap('rename:' + A); await p.fill('[data-i="rname"]', ' '); await p.tap('renamed:' + A); ok(/name first/.test(await p.txt('.terr')), 'no empty name');
       await p.fill('[data-i="rname"]', 'Sunset <b>'); await p.keyboard.press('Enter'); ok(await p.title() === 'Sunset <b>' && !(await p.show(A)).dirty, 'the new name shows at once, with nothing left to save');
       await p.synced(A); const q = await p.pcset(A); ok(q.name === (/^\d{4}-\d\d-\d\d /.exec(was) || [''])[0] + 'Sunset <b>' && !q.dirty, 'the PC has it, the date in front stays: ' + q.name);
-      const e = (await p.edits()).slice(-2); ok(e[0].p.ops[0].op === 'rename' && e[1].kind === 'save', 'sent as a rename and a save'); await p.click('.toast button'); ok((await p.show(A)).name === was, 'Undo brings the old name back'); await p.done();
+      const e = (await p.edits()).slice(-2); ok(e[0].p.ops[0].op === 'rename' && e[1].kind === 'save', 'sent as a rename and a save'); await p.click('.toast button'); ok((await p.show(A)).name === was, 'Undo brings the old name back'); await p.synced(A);
+      await p.tap('rename:' + A); await p.fill('[data-i="rname"]', 'Set'); await p.tap('renamed:' + A); ok(await p.title() === '2026-12-20 Set', 'a set without a real name always shows its date'); await p.done();
+    },
+    async names() {
+      const p = await phone(), day = await p.evaluate(() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-'); });
+      await p.tap('new:blank'); await p.fill('[data-i="name"]', 'warehouse'); await p.tap('named'); ok(await p.title() === 'Name your set' && /already/.test(await p.txt('.terr')), 'a new set can not take a name in use');
+      await p.fill('[data-i="name"]', ''); await p.tap('named'); ok(await p.title() === day, 'an empty name becomes the date'); await p.tap('create'); const id = /set=(\w+)/.exec(p.url())[1]; await p.synced(id); ok((await p.show(id)).name === day && await p.title() === day, 'saved and shown as the date');
+      await p.back(); await p.tap('new:blank'); ok(await p.inputValue('[data-i="name"]') === day + ' v2', 'the next one that day gets v2 filled in'); await p.tap('named'); await p.tap('create'); ok(await p.title() === day + ' v2', 'and shows it with its date'); await p.done();
     },
     async edits() {
       const p = await phone({ at: '#set=' + A }); const s0 = await p.show(A);

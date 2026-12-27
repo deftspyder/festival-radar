@@ -42,9 +42,13 @@
   const playable = s => mixesOf(s).some(Boolean) || s.items.some(TC.fileOf);
   const goal = s => (s.target || {}).duration_s || 0;
   const nm = s => esc(s.name);
-  /* where there is little room the date in front of the name is left out, unless two sets would then look the same */
+  /* where there is little room the date in front of the name is left out, except for a set that was never named. What a set is
+     called on screen depends on that set alone, never on the others (Bill, 27 Dec 2026) */
   const bare = s => s.name.replace(/^\d{4}-\d\d-\d\d\s+(?=\S)/, "");
-  const sn = s => { const b = bare(s); return esc(TC.list().some(x => x.id !== s.id && bare(x) === b) ? s.name : b); };
+  const called = s => { const b = bare(s); return /^(set)?( ?v\d+)?$/i.test(b) ? s.name : b; }, sn = s => esc(called(s));
+  /* no two sets with one name, whatever date is in front (Bill, 27 Dec 2026) */
+  const taken = (name, id) => TC.list().some(x => x.id !== id && called(x).toLowerCase() === called({ name }).toLowerCase());
+  const free = name => { let n = name, i = 1; while (taken(n)) n = name + " v" + ++i; return n; };
   const card = (s, p) => `<div class="srow sc ${isOk(s) ? "ok" : ""}"><button class="hit" data-a="${p ? "stage:" + s.id + ":perform" : "open:" + s.id}" aria-label="Open ${nm(s)}"></button><div class="wt"><h3>${nm(s)}</h3><p class="cap">${pl(s.items.length, "song")} · ${mmss(s.duration_s)}${ready(s) ? ` · <span class="ofl">${ic("phone")}Offline</span>` : ""}</p><div class="meter"><i style="width:${good(s) / Math.max(1, s.items.length - 1) * 100}%"></i></div>${status(s)}</div><button data-a="edit:${s.id}" aria-label="Edit ${nm(s)}">${penb}</button><button data-a="listen:${s.id}" aria-label="Review ${nm(s)}" ${playable(s) ? "" : "disabled"}>${phb}</button></div>`;
   const mini = (s, p) => { const k = isOk(s); return `<button class="sc mc ${k ? "ok" : ""}" data-a="${p ? "stage:" + s.id + ":perform" : "open:" + s.id}" aria-label="${nm(s)}, ${k ? "every mix approved" : "mixes to approve"}"><h3>${sn(s)}</h3><span class="ln"><span class="cap">${pl(s.items.length, "song")}</span><span class="st ${k ? "ok" : ""}">${ic(k ? "ok" : "bad")}</span></span></button>`; };
   const acard = (href, n, t, sub, c, icon) => `<a class="acard ${c}" href="${esc(href)}"><span class="an">${n}</span><span class="anm">${t}${sub ? `<small>${sub}</small>` : ""}</span>${icon}</a>`;
@@ -173,11 +177,11 @@ ${outs.length ? `<h3 class="h">Taken out, goes to Standby</h3>${outs.map(x => so
       return top(sn(s), `<b class="rv">Review</b>${pl(s.items.length, "song")} · ${mmss(s.duration_s)}`, key("edit:" + s.id, ic("edit"), "sq", `aria-label="Edit ${nm(s)}"`)) + `<div class="body lsn">${offPanel(s, 1)}<div class="seg lm">${[canSet(s) && [3, "Full set"], [1, "Mixes"], [2, "Whole songs"]].filter(Boolean).map(o => `<button class="opt ${m === o[0] ? "on" : ""}" data-a="lm:${o[0]}:${s.id}" aria-pressed="${m === o[0]}">${o[1]}</button>`).join("")}</div><p class="cap gap0">${m === 3 ? "Plays the set from start to end, with your approved mixes between the songs." + (J ? ` ${J === s.joins.length ? "No mixes are approved yet, so each song follows when the one before it ends." : `At ${pl(J, "place")} without an approved mix, the next song follows when the one before it ends.`}` : "") : F ? "Plays every song in full, one after another, without mixing." : "Plays your approved mixes one after another."}</p>${strip(s, 1)}${rows(s, 1)}</div>
 <div class="foot lsf"><button class="op" data-a="playset:${s.id}" aria-label="${on && PL.on ? "Pause" : "Play"}" ${n ? "" : "disabled"}>${ic(on && PL.on ? "pause" : "play")}</button><div class="lp"><b>${now ? esc(now.title) : F ? n < M.length ? `${n} of ${pl(M.length, "song")} within reach` : pl(n, "song") : pl(n, "mix") + " to hear"}</b><div class="bar" data-seek><i id="lpb" style="width:${now && place()[1] ? Math.min(100, place()[0] / place()[1] * 100) : 0}%"></i></div><p><span id="lpt">${now && PL.busy ? "Getting it ready" : now ? mmss(place()[0]) : "0:00"}</span><span id="lpd"></span></p></div>${key("step:-1", ic("back"), "sq", `aria-label="Previous" ${on ? "" : "disabled"}`)}${key("step:1", ic("next"), "sq", `aria-label="Next" ${on ? "" : "disabled"}`)}</div>`; },
 
-    name() { const n = S.nw; return top("Name your set", "") + `<div class="body">${nameBox("name", n.name, dated(n.name))}</div><div class="foot">${key("named", "Next", "pri")}</div>`; },
+    name() { const n = S.nw; return top("Name your set", "") + `<div class="body">${nameBox("name", n.name, dated(n.name))}<p class="cap terr" role="alert">${esc(n.err || "")}</p></div><div class="foot">${key("named", "Next", "pri")}</div>`; },
 
     new() {
       const n = S.nw, L = TC.list().filter(s => s.items.length), src = n.k === "dup" && TC.show(n.from), R = src ? reps() : {}, N = src ? newFor(src) : [], T = TC.types();
-      return top(esc(bare({ name: dated(n.name) })), "New set") + `<div class="body">${n.k === "dup" || !T.length ? "" : `<span class="h first">Type of set</span><div class="tps">${T.map(t => `<button class="tpt ${n.tp === t.id ? "on" : ""}" data-a="tpl:${esc(t.id)}" aria-pressed="${n.tp === t.id}">${TY.tile(t, TY.scale(T.map(TY.knots)))}<b>${esc(t.name)}</b><small>${esc(t.note)}</small></button>`).join("")}</div>${(T.find(t => t.id === n.tp) || {}).knots ? key("tedit", ic("edit") + "Edit " + esc(T.find(t => t.id === n.tp).name), "big edt") : ""}`}<span class="h ${n.k === "dup" ? "first" : ""}">Start with</span><div class="seg">${[["blank", "Blank", "plus"], L.length && ["dup", "Copy a set", "copy"]].filter(Boolean).map(o => `<button class="opt ${n.k === o[0] ? "on" : ""}" data-a="new:${o[0]}" aria-pressed="${n.k === o[0]}">${ic(o[2])}${o[1]}</button>`).join("")}</div>
+      return top(sn({ name: dated(n.name) }), "New set") + `<div class="body">${n.k === "dup" || !T.length ? "" : `<span class="h first">Type of set</span><div class="tps">${T.map(t => `<button class="tpt ${n.tp === t.id ? "on" : ""}" data-a="tpl:${esc(t.id)}" aria-pressed="${n.tp === t.id}">${TY.tile(t, TY.scale(T.map(TY.knots)))}<b>${esc(t.name)}</b><small>${esc(t.note)}</small></button>`).join("")}</div>${(T.find(t => t.id === n.tp) || {}).knots ? key("tedit", ic("edit") + "Edit " + esc(T.find(t => t.id === n.tp).name), "big edt") : ""}`}<span class="h ${n.k === "dup" ? "first" : ""}">Start with</span><div class="seg">${[["blank", "Blank", "plus"], L.length && ["dup", "Copy a set", "copy"]].filter(Boolean).map(o => `<button class="opt ${n.k === o[0] ? "on" : ""}" data-a="new:${o[0]}" aria-pressed="${n.k === o[0]}">${ic(o[2])}${o[1]}</button>`).join("")}</div>
 ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => `<button class="chip ${n.from === s.id ? "on" : ""}" data-a="new:dup:${s.id}">${nm(s)}</button>`).join("")}</div>${N.length ? `<span class="h">Newest songs to swap in</span>${N.map(x => { const on = n.sw[x.ref], o = src.items.find(y => y.occ === R[x.ref]); return `<div class="rpw">${songRow(x, key("swap:" + x.ref, on ? ic("ok") + "In" : "Swap in", on ? "on" : "", `aria-pressed="${!!on}"`))}<button class="rpl" data-a="sheet:rep:${x.ref}"><span>Replaces <b>${esc(o.title)}</b></span><em>Change</em></button></div>`; }).join("")}` : ""}<p class="cap gap">${pl(src.items.length, "song")} and the approved mixes come along.${Object.keys(n.sw).length ? " Swapped songs may get new mixes to approve." : ""}</p>`
         : `<span class="h">Target length</span><div class="tps">${[30, 45, 60, 90, 120].map(m => `<button class="opt ${!n.cu && n.goal === m ? "on" : ""}" data-a="goal:${m}" aria-pressed="${!n.cu && n.goal === m}">${m} min</button>`).join("")}<button class="opt ${n.cu ? "on" : ""}" data-a="cust" aria-pressed="${!!n.cu}">Custom</button></div>${n.cu ? `<div class="cst">${key("cust:-5", ic("minus"), "sq", 'aria-label="5 minutes shorter"')}<b role="status">${n.goal < 60 ? n.goal + " min" : Math.floor(n.goal / 60) + " hr" + (n.goal % 60 ? " " + n.goal % 60 + " min" : "")}</b>${key("cust:5", ic("plus"), "sq", 'aria-label="5 minutes longer"')}</div>` : ""}`}</div><div class="foot">${key("create", "Create set", "pri")}</div>`; },
 
@@ -479,7 +483,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     replot() { const p = S.plan, E = p.items.filter(x => !p.rm[x.key]); ask({ songs: p.songs, order: E.map(x => x.key), locked: E.filter(x => p.lock[x.key]).map(x => x.key), out: Object.keys(p.rm).filter(k => p.rm[k]) }); },
     lock(k) { S.plan.lock[k] = !S.plan.lock[k]; }, rm(k) { S.plan.rm[k] = !S.plan.rm[k]; }, takeall() { marks().forEach(k => { S.plan.rm[k] = 1; }); },
     useplan() { const p = S.plan, o = p.items.filter(x => p.rm[x.key]).length; TC.usePlan(p.s, p.songs, p.items.filter(x => !p.rm[x.key]).map(x => x.key)); setStage(p.s, "arrange"); S.stack.pop(); S.keep = 1; history.go(-2); say(`New songs are in.${o ? ` ${pl(o, "song")} moved to Standby.` : ""}`, p.s); },
-    new(k, from) { const o = S.view.n === "new" && S.nw ? S.nw : { name: today(), goal: 60, tp: ls.get("tc-type", null) || (D.shared || {}).default_template || null, sw: {}, rp: {} }; if (S.view.n !== "new" && ls.get("tc-goal", 0)) { o.goal = ls.get("tc-goal", 60); o.cu = ![30, 45, 60, 90, 120].includes(o.goal); }
+    new(k, from) { const o = S.view.n === "new" && S.nw ? S.nw : { name: free(today()), goal: 60, tp: ls.get("tc-type", null) || (D.shared || {}).default_template || null, sw: {}, rp: {} }; if (S.view.n !== "new" && ls.get("tc-goal", 0)) { o.goal = ls.get("tc-goal", 60); o.cu = ![30, 45, 60, 90, 120].includes(o.goal); }
       if (k === "dup") { o.from = from || o.from || TC.list().find(s => s.items.length).id; o.sw = {}; o.rp = {}; } o.k = k; if (!TC.types().some(t => t.id === o.tp)) o.tp = (D.shared || {}).default_template || null; S.nw = o; if (S.view.n !== "new") { nav({ n: "name" }); foc = 2; } },
     goal(m) { S.nw.goal = +m; S.nw.cu = 0; }, cust(d) { const n = S.nw; n.cu = 1; n.goal = Math.max(5, Math.min(480, n.goal + (+d || 0))); }, tpl(t) { S.nw.tp = t; },
     tedit() { S.ed = TY.start(TC.types().find(t => t.id === S.nw.tp), S.nw.goal); nav({ n: "type" }); },
@@ -491,11 +495,11 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     tdelete() { const E = S.ed; TC.dropType(E.id); S.nw.tp = (D.shared || {}).default_template || null; A.tdone(E.title + " deleted"); },
     swap(...r) { const k = r.join(":"), n = S.nw; if (n.sw[k]) delete n.sw[k]; else { n.rp = Object.assign(reps(), n.rp); n.sw[k] = 1; } },
     rep(...r) { const occ = r.pop(), ref = r.join(":"); S.nw.rp[ref] = occ; S.sheet = null; },
-    named() { swap({ n: "new" }); },
+    named() { const n = S.nw; if (!n.name.trim()) n.name = free(today()); n.err = taken(dated(n.name)) ? "You already have a set with that name." : ""; if (!n.err) swap({ n: "new" }); },
     rename(id) { const s = TC.show(id), d = DAY.exec(s.name); S.rn = { name: bare(s), day: d ? d[0] : "", err: "" }; S.sheet = ["rename", id]; foc = 2; },
     renamed(id) {
       const R = S.rn, s = TC.show(id), name = R.name.trim() && dated(R.name, R.day), dirty = s.dirty;
-      R.err = !name ? "Give it a name first." : TC.list().some(x => x.id !== id && x.name.toLowerCase() === name.toLowerCase()) ? "You already have a set with that name." : ""; if (R.err) return;
+      R.err = !name ? "Give it a name first." : taken(name, id) ? "You already have a set with that name." : ""; if (R.err) return;
       S.sheet = null; if (name === s.name) return;
       TC.ops(id, [{ op: "rename", name }]); if (!dirty) TC.save(id);      // nothing else was waiting for Save, so the new name doesn't either
       say("Renamed", id);
@@ -506,7 +510,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
       else {
         id = TC.create({ name, template: n.tp, duration_s: n.goal * 60, tolerance_s: 120, songs: [] }); ls.set("tc-type", n.tp); ls.set("tc-goal", n.goal);
       }
-      setStage(id, st); swap({ n: "set", s: id, st }); S.nw = null; say(bare({ name }) + " created");
+      setStage(id, st); swap({ n: "set", s: id, st }); S.nw = null; say(called({ name }) + " created");
     },
     cs(n) { S.cs = +n; ls.set("tc-cs", S.cs); }, txt(x) { S.txt = +x; ls.set("tc-txt", S.txt); },
   };
