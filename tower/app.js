@@ -54,17 +54,16 @@
   const welSize = () => { const M = MU.kinds().map(k => MU.S[k]), on = !S.out && M.some(m => m.n > 0), busy = M.some(m => m.status === "reading") || !!TC.list().length && !D.lib.length, L = on && !busy ? everySet().filter(q => q.st !== "none") : [], sum = (w, f) => L.reduce((t, q) => t + ((q.st === "have") === w ? f(q) : 0), 0), b = sum(true, q => KP.have.get(q.job.key).size), d = sum(false, q => q.job.size), p = x => x && `<p class="spc">${x}</p>`;
     const say = S.out ? "Sign in to see" : !on ? "Connect music to see" : busy ? "Adding up" : TC.list().length ? "" : "No sets yet";
     return (S.total && S.free ? stbar(b, d) : "") + (b ? p(spv("Sets on this phone", b, "s")) : "") + p(spv("Next sync", d, "a", say ? `<span class="mu">${say}</span>` : toCome(d))) + p(freeRow()); };
-  /* scanning songs (Bill, 27 Dec 2026): off, on the PC, on this phone, or both, which is the default. With both, a song that is in
-     both places is left to the PC */
-  const scanAt = () => { const k = ls.get("tc-scan", "both"); return { k, pc: D.lib.length > 0 && (k === "pc" || k === "both"), phone: k === "phone" || k === "both" }; };
+  /* analyzing songs, called scanning in the code (Bill, 27 Dec 2026): nothing to set. The app decides where: the PC does the songs it
+     has, this phone the rest, or everything when there is no PC. The phone only starts when you say so */
   const toScan = () => {
-    const at = scanAt(), here = new Map(), new1 = "Not scanned yet"; let all = 0, only = 0;
-    MU.kinds().forEach(k => { if (MU.S[k].status === "on" || MU.S[k].status === "reading") MU.own(k).files.forEach(f => { const y = TC.songOfFile(f); if (y && (at.pc || unscanned(y) !== new1)) return; const id = SC.key(f); if (here.has(id)) return; here.set(id, { name: f.name, size: f.size, title: y && y.title, artist: y && y.artist, blob: f.blob, far: cloud(k) }); }); });
-    const files = [...here.values()], left = SC.left(files); D.lib.forEach(y => { if (unscanned(y) === new1) all++; }); left.forEach(f => { if (!TC.songOfFile(f)) only++; });
-    return { files, left, pc: at.pc ? all : 0, only };
+    const pc = D.lib.length > 0, here = new Map(), new1 = "Not analyzed yet"; let all = 0;
+    MU.kinds().forEach(k => { if (MU.S[k].status === "on" || MU.S[k].status === "reading") MU.own(k).files.forEach(f => { const y = TC.songOfFile(f); if (y && (pc || unscanned(y) !== new1)) return; const id = SC.key(f); if (here.has(id)) return; here.set(id, { name: f.name, size: f.size, title: y && y.title, artist: y && y.artist, blob: f.blob, far: cloud(k) }); }); });
+    const files = [...here.values()], left = SC.left(files); D.lib.forEach(y => { if (unscanned(y) === new1) all++; });
+    return { files, left, pc: pc ? all : 0 };
   };
   // songs of a set, or one you tapped, that aren't scanned yet, and which of their files this phone can reach
-  const notYet = L => L.filter(x => unscanned(x) === "Not scanned yet" && !(scanFile(x) && SC.have.has(SC.key(scanFile(x)))));
+  const notYet = L => L.filter(x => unscanned(x) === "Not analyzed yet" && !(scanFile(x) && SC.have.has(SC.key(scanFile(x)))));
   const scanFile = x => { const f = TC.fileOf(x); return f && { name: f.name, size: f.size, title: x.title, artist: x.artist, blob: f.blob, far: cloud(f.kind) }; };
   // who: "set:<id>" or the ref of a song. Scan all takes those along, also when they would wait for the PC
   const whoFiles = who => { const r = who.split(":"); return (r[0] === "set" ? notYet(TC.show(r[1]).items.concat(TC.show(r[1]).standby)) : [TC.songOf(who)]).map(scanFile).filter(Boolean); };
@@ -72,29 +71,28 @@
   // how long a song takes on this phone; before the first one, what Bill's Galaxy took: 14 s, or 24 s without its graphics chip
   const hm = s => { const m = Math.max(1, Math.round(s / 60)); return m < 10 ? pl(m, "minute") : m < 58 ? Math.round(m / 5) * 5 + " minutes" : pl(Math.floor((m + 2) / 60), "hour") + (Math.floor((m + 2) % 60 / 5) ? ` ${Math.floor((m + 2) % 60 / 5) * 5} min` : ""); };
   const scanSecs = n => { const s = ls.get("tc-scan-s", 0); return s ? "about " + hm(n * s) : hm(n * 14) === hm(n * 24) ? "about " + hm(n * 14) : `about ${hm(n * 14)} to ${hm(n * 24)}`.replace(/ minutes to (\d+ minutes)/, " to $1"); };
-  /* Automatic (Bill, 27 Dec 2026): this phone scans by itself while the app is open, and gives way to music, to copying sets and to
-     the app being in the background. "held" is that wait: it ends by itself, unlike Pause. "own": you started it or asked it to go on */
-  const autoOn = () => scanAt().phone && ls.get("tc-scan-auto", true), playing = () => PL.on || PL.busy, giveWay = () => playing() || document.hidden || !!KP.run;
-  const sureWifi = () => net().saveData !== true && ["wifi", "ethernet"].includes(net().type);
-  let auNew = true, auWait = Date.now() + 5000;      // auNew: something changed, so look again whether songs are left
-  function autoscan() {
-    const R = SC.run;
-    if (R) { if (R.own) return; if (giveWay()) { if (R.state === "start" || R.state === "scan") { R.held = true; SC.pause(); } } else if (R.held) { R.held = false; SC.resume(); } return; }
-    if (!auNew || Date.now() < auWait || SC.off || S.first || S.view.n === "scan" || !D.ready || D.offline || !autoOn() || giveWay() || MU.kinds().some(k => MU.S[k].status === "reading") || (mobile() && !SC.have.size)) return;
-    auNew = false; const files = toScan().files.filter(f => !f.far || sureWifi()); if (SC.left(files).length) runScan(files, false);
+  /* once you leave its page it goes on while the app is open, and gives way to music, to copying sets and to the app being in the
+     background. "held" is that wait: it ends by itself, unlike Pause. "own": its page is open, or you asked it to go on */
+  const playing = () => PL.on || PL.busy, giveWay = () => playing() || document.hidden || !!KP.run;
+  function yieldScan() {
+    const R = SC.run; if (!R || R.own) return;
+    if (giveWay()) { if (R.state === "start" || R.state === "scan") { R.held = true; SC.pause(); } } else if (R.held) { R.held = false; SC.resume(); }
   }
-  async function runScan(files, own) {
+  async function runScan(files) {
     const E = S.scn = { files, n: files.length, i: 0 }; if (SC.run) { SC.stop(); while (SC.run) await new Promise(r => setTimeout(r, 30)); }
-    await SC.go(files, own); E.i = files.length - SC.left(files).length; auNew = true; if (SC.error) auWait = /space/.test(SC.error) ? Infinity : Date.now() + 300000; if (own || ["scan", "settings"].includes(S.view.n)) draw();
+    await SC.go(files, true); if (S.scn !== E) return; E.i = files.length - SC.left(files).length; if (["scan", "settings"].includes(S.view.n)) draw();
   }
-  const autoNew = () => { if (SC.run && !SC.run.own) SC.stop(); auNew = true; };
-  const scanNow = R => R.state === "low" ? "Paused, battery under 30%" : R.held ? playing() ? "Paused while music plays" : "Paused while songs are copied" : R.state === "paused" ? "Paused" : R.state === "start" ? "Getting ready" : "Scanning now";
-  const srad = (at, k, t, p, warn) => `<button class="li srad" data-a="scanat:${k}" role="radio" aria-checked="${at.k === k}"><span class="rad ${at.k === k ? "on" : ""}"></span><div><h3>${t}</h3>${warn ? `<div class="wrn">${ic("alert")}<p>${p}</p></div>` : `<p>${p}</p>`}</div></button>`;
+  /* music came in: a folder, a drive or Dropbox was connected. Asked once for each, not again after Skip, and never over something else */
+  function askNew() {
+    if (SC.off || SC.run || S.first || S.sheet || !D.ready || playing() || !["home", "settings", "source", "sets"].includes(S.view.n)) return;
+    if (!D.old && !SC.checked) { if (!SC.asked) SC.share(TC.sb, D.me); return; }      // first which songs the cloud knows already
+    const K = MU.kinds(), was = ls.get("tc-asked", {}), nu = K.filter(k => MU.S[k].status === "on" && MU.S[k].n && was[k] !== MU.S[k].folder); if (!nu.length || K.some(k => MU.S[k].status === "reading")) return;
+    nu.forEach(k => { was[k] = MU.S[k].folder; }); ls.set("tc-asked", was); if (toScan().left.length) { S.sheet = ["ask"]; draw(); }
+  }
+  const scanNow = R => R.state === "low" ? "Paused, battery under 30%" : R.held ? playing() ? "Paused while music plays" : "Paused while songs are copied" : R.state === "paused" ? "Paused" : R.state === "start" ? "Getting ready" : "Analyzing now";
   const scanBox = () => {
-    if (SC.off) return ""; const at = scanAt(), T = toScan(), n = T.left.length, rd = MU.kinds().some(k => MU.S[k].status === "reading"), them = T.only === 1 ? "1 song isn't" : T.only + " songs aren't";
-    const R = SC.run, au = autoOn(), all = n + (at.k === "both" && D.lib.length ? T.pc || 0 : 0);
-    return `<section class="box"><div class="shd"><h3 class="h">Scan songs</h3>${at.phone ? `<button class="aut" data-a="scanauto" role="checkbox" aria-checked="${!!au}"><span class="cbx ${au ? "on" : ""}">${au ? ic("ok") : ""}</span>Automatic</button>` : ""}</div><div role="radiogroup" aria-label="Scan songs">${srad(at, "both", "Both (recommended)", "Your PC scans the songs it has, this phone the rest")}${srad(at, "pc", "On my PC", "Scans by itself while your PC is on")}${srad(at, "phone", "On this phone", au || at.k === "pc" && ls.get("tc-scan-auto", true) ? "Scans by itself while Tower Control is open. It can take hours" : "You start it. It can take hours")}${srad(at, "off", "Off", "Finding mixes and adding songs to sets won't work until songs are scanned", 1)}</div>
-${at.k === "off" ? "" : `${(at.k === "pc" || at.k === "both") && !D.lib.length ? `<p class="cap gap">No PC is connected yet${at.phone ? ", so this phone does it" : ""}.</p>` : T.pc && !(at.phone ? n : T.only) ? `<p class="cap gap">${pl(T.pc, "song")} left to scan.</p>` : ""}${rd ? `<p class="wait"><span class="spin"></span>Still looking through your music</p>` : !at.phone ? T.only ? `<p class="cap gap">${them} on your PC, so ${T.only === 1 ? "it stays" : "they stay"} unscanned. Choose Both to scan ${T.only === 1 ? "it" : "them"} here.</p>` : "" : n ? `<div class="ofp"><h3>${pl(all, "song")} left to scan</h3><p>${R ? scanNow(R) + (R.state === "scan" && R.left ? ". About " + hm(R.left) + " left" : "") : scanSecs(n).replace(/^a/, "A") + (au && T.left.every(f => f.far) && !sureWifi() ? net().type ? ". Waits for Wi-Fi" : ". This browser can't tell Wi-Fi from mobile data, so you start it" : "")}</p>${R ? key("scansee", "See progress", "big") : key("scango", T.files.length > n ? "Continue scanning" : "Scan now", "big pri")}</div>` : T.files.length && !T.pc ? `<p class="cap gap">Every song is scanned.</p>` : wired() ? "" : `<p class="cap gap">Connect your music above, so this phone can scan it.</p>`}`}</section>`; };
+    if (SC.off) return ""; const T = toScan(), n = T.left.length, rd = MU.kinds().some(k => MU.S[k].status === "reading"), R = SC.run, row = (x, k = "") => `<div class="anr"><p class="anl">${x}</p>${k}</div>`;
+    return `<section class="box"><h3 class="h">Analyze songs</h3>${rd ? `<p class="wait"><span class="spin"></span>Still looking through your music</p>` : n ? row(`${pl(n, "song")} left to analyze${R ? "<br>" + scanNow(R) : ""}`, R ? key("scansee", "See progress") : key("scanyes", "Analyze", "pri")) : row(T.pc ? `${pl(T.pc, "song")} left to analyze. Your PC does ${T.pc === 1 ? "it" : "them"} when it's on.` : T.files.length || D.lib.length ? "Every song is analyzed" : "Connect your music above, so it can be analyzed")}</section>`; };
   const penb = `<span class="thumb pen">${ic("edit")}</span>`, phb = `<span class="thumb">${ic("ear")}</span>`, phe = `<span class="thumb ed">${ic("eared")}</span>`;
   const playable = s => mixesOf(s).some(Boolean) || s.items.some(TC.fileOf);
   const goal = s => (s.target || {}).duration_s || 0;
@@ -116,7 +114,7 @@ ${at.k === "off" ? "" : `${(at.k === "pc" || at.k === "both") && !D.lib.length ?
   const hearNote = L => L.some(TC.fileOf) ? "" : reading() ? '<p class="wait"><span class="spin"></span>Still looking through your music</p>' : `<div class="hn"><p>To listen here, connect your music.</p>${key("go:settings", "Connect your music", "pri")}</div>`;
   /* a song can be added once the PC has scanned it (Bill, 27 Dec 2026): until then the row is gray and says so, and a file the scan
      never takes says why. A minute and 20 minutes are the limits of tower/measured.py. "" = scanned */
-  const unscanned = x => { const l = D.ref.get(x.ref) || x, d = l.duration_s || 0; return l.analysed || l.measured || D.songs[l.track] || (!l.state && l.analysed == null) ? "" : d && d < 60 ? "Under a minute, too short to mix" : d > 1200 ? "Over 20 minutes, too long to mix" : l.state === "failed" ? "Your PC couldn't scan this file" : l.state === "online_only" ? "Online only in Dropbox, your PC can't scan it" : "Not scanned yet"; };
+  const unscanned = x => { const l = D.ref.get(x.ref) || x, d = l.duration_s || 0; return l.analysed || l.measured || D.songs[l.track] || (!l.state && l.analysed == null) ? "" : d && d < 60 ? "Under a minute, too short to mix" : d > 1200 ? "Over 20 minutes, too long to mix" : l.state === "failed" ? "Your PC couldn't analyze this file" : l.state === "online_only" ? "Online only in Dropbox, your PC can't analyze it" : "Not analyzed yet"; };
   const songRow = (x, acts, sub, no) => `<div class="li ${no ? "uns" : ""}">${wave(x.track)}<div><h3>${esc(x.title)}</h3><p>${sub || esc(x.artist || "")}</p><p>${no ? `<b>${no}</b>` : bk(x)}</p></div>${acts}</div>`;
   const pcNote = s => D.old ? "No connection. This is what your phone had last. Your changes are kept here and sent when you're back." : D.offline ? "No connection. Your changes are kept on this phone and sent when you're back." : s && s.waiting && TC.away() ? "Your PC hasn't answered for a while. Your changes are kept and made when it's back." : "";
   const note = t => t ? `<p class="pcn" role="status">${t}</p>` : "";
@@ -205,7 +203,7 @@ ${S.out ? key("", "Sign in to continue", "big", "disabled") : any ? key("firstok
       const stand = key("sheet:stand:" + s.id, "Standby " + s.standby.length), pn = note(pcNote(s));
       if (st === "discover") {
         const P = prior(s), A = arrivals().filter(x => !has(s, x)), K = MU.kinds(), from = (a, i, t, sub) => `<button class="li" data-a="${a}">${ic(i)}<div><h3>${t}</h3><p>${sub}</p></div>${ic("next")}</button>`;
-        return hd + `<div class="body">${pn}<h3 class="h first">${n || s.standby.length ? "Add more songs" : "Fill your set"}</h3><div>${P.length ? from("sheet:psets:" + s.id, "copy", "Previous sets", "Songs from " + pl(P.length, "other set")) : ""}${from("library:" + s.id, "lib", "Music on your PC", pl(D.lib.length || Object.keys(D.songs).length, "song"))}${K.filter(k => MU.S[k].status !== "off" && !(only(k) && !only(k).files.length)).map(k => from(`source:${s.id}:${k}`, cloud(k) ? "cloud" : k, MU.NAMES[k], srcAlso(k))).join("")}${D.playlists.length ? from("sheet:pls:" + s.id, "list", "Playlists", pl(D.playlists.length, "playlist") + " from Syndicate") : ""}${A.length ? from("sheet:arr:" + s.id, "new", "New from Arrivals", pl(A.length, "song") + " your PC already has") : ""}</div><p class="cap gap">${(D.shared || {}).place_added ? "Added songs go to their best place in the set. Songs your PC hasn't scanned yet can't be added until it has." : "Added songs wait in Standby until you place them."}</p></div><div class="foot">${stand}${key(`stage:${s.id}:arrange`, "Go to Arrange", "pri")}</div>`;
+        return hd + `<div class="body">${pn}<h3 class="h first">${n || s.standby.length ? "Add more songs" : "Fill your set"}</h3><div>${P.length ? from("sheet:psets:" + s.id, "copy", "Previous sets", "Songs from " + pl(P.length, "other set")) : ""}${from("library:" + s.id, "lib", "Music on your PC", pl(D.lib.length || Object.keys(D.songs).length, "song"))}${K.filter(k => MU.S[k].status !== "off" && !(only(k) && !only(k).files.length)).map(k => from(`source:${s.id}:${k}`, cloud(k) ? "cloud" : k, MU.NAMES[k], srcAlso(k))).join("")}${D.playlists.length ? from("sheet:pls:" + s.id, "list", "Playlists", pl(D.playlists.length, "playlist") + " from Syndicate") : ""}${A.length ? from("sheet:arr:" + s.id, "new", "New from Arrivals", pl(A.length, "song") + " your PC already has") : ""}</div><p class="cap gap">${(D.shared || {}).place_added ? "Added songs go to their best place in the set. Songs that aren't analyzed yet can't be added until they are." : "Added songs wait in Standby until you place them."}</p></div><div class="foot">${stand}${key(`stage:${s.id}:arrange`, "Go to Arrange", "pri")}</div>`;
       }
       if (st === "perform") {
         const miss = s.joins.filter(j => TC.isOpen(j) && j.status === "missing").length, clash = f - miss, lost = s.items.filter(x => /ambiguous|missing/.test(x.identity || "")).length, res = s.joins.filter(j => j.readiness === "needs_resolution").length;
@@ -264,18 +262,18 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     scan() {
       const R = SC.run, E = S.scn || {}, n = R ? R.n : E.n || 0, i = R ? R.i : E.i || 0, f = R && R.song || {}, st = R && R.state, stopd = !R && SC.error, bad = E.files ? E.files.filter(x => (SC.have.get(SC.key(x)) || {}).error).length : 0, s = R && (R.left == null ? (n - i) * (ls.get("tc-scan-s", 0) || 20) : R.left);
       const pc = x => `<div class="bar"><i style="width:${Math.min(100, x * 100)}%"></i></div>`;
-      return `<div class="top"><div class="tt"><h2>Scan songs</h2></div></div><div class="body scn">
-<section class="stp" role="status"><div class="sth"><h2>${R ? scanNow(R) : stopd ? "The scan stopped" : n === 1 ? "The song is scanned" : `All ${n} songs are scanned`}</h2>${R ? st === "scan" || st === "start" ? '<span class="spin"></span>' : "" : stopd ? ic("alert") : `<span class="st ok">${ic("ok")}</span>`}</div>
-${R ? `<h1>${esc(f.title || String(f.name || "").replace(/\.\w+$/, ""))}</h1>${f.artist ? `<p>${esc(f.artist)}</p>` : ""}${pc(R.part)}` : stopd ? `<p>${esc(SC.error)}</p>` : bad ? `<p>${pl(bad, "file")} couldn't be scanned</p>` : ""}</section>
+      return `<div class="top"><div class="tt"><h2>Analyze songs</h2></div></div><div class="body scn">
+<section class="stp" role="status"><div class="sth"><h2>${R ? scanNow(R) : stopd ? "Analyzing stopped" : n === 1 ? "The song is analyzed" : `All ${n} songs are analyzed`}</h2>${R ? st === "scan" || st === "start" ? '<span class="spin"></span>' : "" : stopd ? ic("alert") : `<span class="st ok">${ic("ok")}</span>`}</div>
+${R ? `<h1>${esc(f.title || String(f.name || "").replace(/\.\w+$/, ""))}</h1>${f.artist ? `<p>${esc(f.artist)}</p>` : ""}${pc(R.part)}` : stopd ? `<p>${esc(SC.error)}</p>` : bad ? `<p>${pl(bad, "file")} couldn't be analyzed</p>` : ""}</section>
 <section class="stp"><div class="sth"><h2>${i} of ${pl(n, "song")}</h2><span class="cap">${R ? "About " + hm(s) + " left" : stopd ? "" : "Done"}</span></div>${pc((i + (R ? R.part : 0)) / Math.max(1, n))}
-${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : R.held ? "It goes on by itself." : st === "paused" ? "Songs already scanned are kept." : autoOn() ? "You can leave this page. Scanning goes on while Tower Control is open." : "Keep this page open. If you exit, songs already scanned are kept."}</p>` : ""}</section></div>
+${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : R.held ? "It goes on by itself." : st === "paused" ? "Songs already analyzed are kept." : "You can leave this page. Analyzing goes on while Tower Control is open."}</p>` : ""}</section></div>
 <div class="foot">${R ? key("back", "Exit") + key("scanpause", st === "paused" || st === "low" ? "Resume" : "Pause", "pri") : stopd ? key("back", "Exit") + key("scanagain", "Try again", "pri") : key("back", "Done", "pri")}</div>`; },
 
     settings() {
       const U = KP.used(), RR = KP.want.research ? resRows() : null, rn = RR && RR.filter(y => songState(y)[0] === "have").length, p = TC.pending(), at = Math.max(D.synced, (D.shared || {}).at || 0);
       return top("Settings", "") + `<div class="body">${MU.kinds().length ? `<section class="box"><h3 class="h">Connected music</h3>${MU.kinds().map(k => `<button class="li" data-a="sheet:src:${k}">${ic(cloud(k) ? "cloud" : k)}<div><h3>${MU.NAMES[k]}</h3><p>${srcAlso(k)}</p></div>${ic("next")}</button>`).join("")}<p class="cap gap">Tower Control only reads these folders. It never moves or changes your music.</p></section>` : ""}${scanBox()}${KP.off ? "" : `<section class="box"><h3 class="h">Local file sync</h3><div class="spb">${alwSize()}</div>${alwRow()}<div class="li"><span class="st ${U.songs ? "ok" : ""}">${ic("phone")}</span><div><h3>${U.songs ? `${pl(U.songs, "song")}, ${size(U.bytes)}` : "Nothing copied yet"}</h3><p>${KP.want.always ? "Songs are copied when you add them to a set" : "Turn on Always sync sets locally and your sets are copied long before you play"}</p></div></div>${U.songs && KP.safe === false ? `<p class="cap">Chrome may clear these if the phone runs low on space. Look here again before a party.</p>` : ""}${KP.run ? copying() : (KP.error ? note(esc(KP.error)) : "") + alwLeft() + (RR ? `<div class="li"><span class="st ${rn === RR.length ? "ok" : ""}">${ic(rn === RR.length ? "ok" : "bad")}</span><div><h3>Research songs</h3><p>${rn} of ${RR.length} here</p></div></div>${rn < RR.length ? key("resmore", "Continue", "big") : ""}` : key("res", "Keep every Research song here", "big gap1"))}</section>${S.inst ? key("install", "Add Tower Control to your home screen", "big") : ""}`}<section class="box"><h3 class="h">Style settings</h3><h4 class="h4">Set cards on the home screen</h4><div class="seg">${[[1, "Expanded", "Name and song count"], [2, "Compact", "Names only, two rows"]].map(o => `<button class="opt ${S.cs === o[0] ? "on" : ""}" data-a="cs:${o[0]}" aria-pressed="${S.cs === o[0]}">${o[1]}<small class="cap">${o[2]}</small></button>`).join("")}</div>
 <h4 class="h4">Text size</h4><div class="tps">${[.8, .9, 1, 1.125, 1.25].map((x, i) => `<button class="opt ${S.txt === x ? "on" : ""}" data-a="txt:${x}" style="font-size:${14 * x}px" aria-pressed="${S.txt === x}">${["Smallest", "Small", "Normal", "Large", "Largest"][i]}</button>`).join("")}</div></section>
-<section class="box"><h3 class="h">Your PC</h3><div class="li"><span class="st ${TC.away() ? "" : "ok"}">${ic(TC.away() ? "bad" : "ok")}</span><div><h3>${!at ? "No PC connected" : TC.away() ? "Not connected" : "Connected"}</h3><p>${p ? pl(p, "change") + " waiting for your PC" : TC.away() ? "Your PC scans songs and finds mixes for you" : "Everything is synced"}</p>${at ? `<p>Last heard from ${clock(at)}</p>` : ""}</div></div></section></div>`; },
+<section class="box"><h3 class="h">Your PC</h3><div class="li"><span class="st ${TC.away() ? "" : "ok"}">${ic(TC.away() ? "bad" : "ok")}</span><div><h3>${!at ? "No PC connected" : TC.away() ? "Not connected" : "Connected"}</h3><p>${p ? pl(p, "change") + " waiting for your PC" : TC.away() ? "Your PC analyzes songs and finds mixes for you" : "Everything is synced"}</p>${at ? `<p>Last heard from ${clock(at)}</p>` : ""}</div></div></section></div>`; },
   };
 
   /* where your music is (music.js) */
@@ -313,9 +311,11 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     // tapping Add on a song that isn't scanned, or opening a set that has some (Bill, 27 Dec 2026)
     unsc(...r) {
       const set = r[0] === "set" && TC.show(r[1]), L = set ? notYet(set.items.concat(set.standby)) : [TC.songOf(r.join(":"))], n = L.length, who = r.join(":"), F = whoFiles(who), all = withThese(toScan().left, who).length;
-      return `<h2>${set ? pl(n, "song") + (n === 1 ? " in this set hasn't" : " in this set haven't") : "This song hasn't"} been scanned yet</h2><section class="stp">${L.slice(0, 3).map(x => `<div class="sgn"><b>${esc(x.title)}</b>${x.artist ? `<span>${esc(x.artist)}</span>` : ""}</div>`).join("")}${n > 3 ? `<p class="cap">and ${n - 3} more</p>` : ""}
-<div class="wrn">${ic("alert")}<p>${set ? "Finding mixes for " + (n === 1 ? "it" : "them") : "Finding mixes and adding to a set"} won't work until ${n === 1 ? "it's" : "they're"} scanned. You can still listen.</p></div></section>${F.length ? key("scanthese:" + who, n === 1 ? "Scan this song" : F.length < n ? `Scan ${F.length} of these songs` : "Scan these songs", "big pri") : `<p class="cap">This phone can't reach the ${n === 1 ? "file" : "files"}. ${D.lib.length ? "Your PC scans " + (n === 1 ? "it" : "them") + " when it's on." : "Connect the music it's in."}</p>`}${all > F.length ? key("sheet:scango:" + who, `Scan all ${all} songs`, "big") : ""}${key("close", "Not now", "big")}`; },
-    scango(...r) { const L = withThese(toScan().left, r.join(":")), n = L.length, far = L.filter(f => f.far).length; return `<h2>Scan ${pl(n, "song")} on this phone?</h2><div class="wrn">${ic("alert")}<p>This can take a very long time: ${scanSecs(n)} for your songs.</p></div><p class="cap">${autoOn() ? "Scanning goes on while Tower Control is open. You can pause it at any time." : "Keep the scanning page open until it's done. You can pause or exit at any time and continue later."}</p>${far ? `<p class="cap">${far === n ? "Each song is" : pl(far, "song") + (far === 1 ? " is" : " are")} downloaded first, one at a time.</p>${mobile() ? note("You're on mobile data. Wi-Fi is better for this.") : ""}` : ""}${key("scanyes" + (r.length ? ":" + r.join(":") : ""), "Start scanning", "big pri")}${key("close", "Not now", "big")}`; },
+      return `<h2>${set ? pl(n, "song") + (n === 1 ? " in this set hasn't" : " in this set haven't") : "This song hasn't"} been analyzed yet</h2><section class="stp">${L.slice(0, 3).map(x => `<div class="sgn"><b>${esc(x.title)}</b>${x.artist ? `<span>${esc(x.artist)}</span>` : ""}</div>`).join("")}${n > 3 ? `<p class="cap">and ${n - 3} more</p>` : ""}
+<div class="wrn">${ic("alert")}<p>${set ? "Finding mixes for " + (n === 1 ? "it" : "them") : "Finding mixes and adding to a set"} won't work until ${n === 1 ? "it's" : "they're"} analyzed. You can still listen.</p></div></section>${F.length ? key("scanthese:" + who, n === 1 ? "Analyze this song" : F.length < n ? `Analyze ${F.length} of these songs` : "Analyze these songs", "big pri") + (all > F.length ? key("scanyes:" + who, `Analyze all ${all} songs`, "big") : "") + key("sheet:skipped:" + who, "Skip", "big") : `<p class="cap">This phone can't reach the ${n === 1 ? "file" : "files"}. ${D.lib.length ? "Your PC analyzes " + (n === 1 ? "it" : "them") + " when it's on." : "Connect the music it's in."}</p>${key("close", "Close", "big")}`}`; },
+    // Skip: says what it means, and Analyze is still there (Bill, 27 Dec 2026)
+    skipped: (...r) => `<h2>Songs can't be used until they're analyzed</h2><p class="cap gap">You can do it later in Settings, under Analyze songs.</p>${key(r[0] ? "scanthese:" + r.join(":") : "scanyes", "Analyze", "big pri")}${key("close", "Close", "big")}`,
+    ask() { const L = toScan().left, n = L.length, far = L.filter(f => f.far).length; return `<h2>Analyze ${n === 1 ? "this song" : `these ${n} songs`}?</h2><section class="stp"><p>Tower Control needs this to find mixes and build sets.</p><p class="cap">${scanSecs(n).replace(/^a/, "A")}. It goes on while Tower Control is open.${far ? ` ${far === n ? "Each song is" : pl(far, "song") + (far === 1 ? " is" : " are")} downloaded first.` : ""}</p>${far && mobile() ? note("You're on mobile data. Wi-Fi is better for this.") : ""}</section>${key("scanyes", "Analyze", "big pri")}${key("sheet:skipped", "Skip", "big")}`; },
     res() { const R = S.res, hd = "<h2>Keep every Research song here</h2>"; if (!R) return hd + '<p class="wait"><span class="spin"></span>Counting the songs</p>'; if (R === "no") return hd + `<p class="cap">Couldn't reach the list of mixes. Try again with a signal.</p>${key("close", "Close", "big")}`;
       const st = R.map(y => [y, songState(y)[0]]), can = st.filter(x => x[1] === "can" || x[1] === "fail"), none = st.filter(x => x[1] === "none").length, need = can.reduce((t, x) => t + (x[0].size || 0), 0);
       return hd + `<p class="cap">Every mix, type and effect then plays on the phone itself, without waiting for your PC.</p><p><b>${pl(can.length, "song")} to copy, ${can.length ? size(need) : "nothing to download"}</b></p>${mobile() ? note("You're on mobile data. Wi-Fi is better for this.") : ""}${none ? `<p class="cap">${pl(none, "more song")} can't be reached. Connect the music folder or Dropbox they are in.</p>` : ""}${can.length ? key("resgo", "Copy to this phone", "big pri") : ""}${key("close", "Not now", "big")}`; },
@@ -406,7 +406,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     const p = Q[i].url(); p.catch(() => {}); PL.nx = { key: Q[i].key, p };
   }
   async function start(e, bad = 0) {
-    const n = ++PL.n; Object.assign(PL, { on: true, busy: true, redo: 0, now: e }); autoscan(); audio.pause(); TCNow.hold(true); TCNow.show(e.title, e.sub, PL.set ? (TC.show(PL.set) || {}).name : ""); TCNow.state(true);
+    const n = ++PL.n; Object.assign(PL, { on: true, busy: true, redo: 0, now: e }); yieldScan(); audio.pause(); TCNow.hold(true); TCNow.show(e.title, e.sub, PL.set ? (TC.show(PL.set) || {}).name : ""); TCNow.state(true);
     try {
       for (let again = 0; ; again++) try {
         const u = await load(e, again); if (n !== PL.n) return;
@@ -506,7 +506,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   let byHand = false;                       // a copy you started goes on when Wi-Fi drops; one Always sync started waits
   if (net().addEventListener) net().addEventListener("change", () => { if (KP.want.always && !byHand && KP.run && !onWifi()) KP.run.stop(); else tend(); if (D.ready) draw(); });
   const getFree = async () => { if (window.TCFree) try { S.free = +await window.TCFree() || 0; if (window.TCTotal) S.total = +await window.TCTotal().catch(() => 0) || 0; if (D.ready || S.out) draw(); } catch (e) {} };
-  let tendT = 0; const tend = () => { clearTimeout(tendT); tendT = setTimeout(tending, 700); auNew = true; };
+  let tendT = 0; const tend = () => { clearTimeout(tendT); tendT = setTimeout(tending, 700); };
   async function tending() {
     if (!D.ready || D.old || D.offline || KP.off || KP.run || SC.run && SC.run.own || !D.lib.length) return; const jobs = []; let moved = false;
     if (KP.want.always) { const N = TC.list().filter(s => !KP.want.sets[s.id]); if (N.length) await KP.wants(w => { w.auto ||= {}; N.forEach(s => { w.sets[s.id] = []; w.auto[s.id] = 1; }); }); }
@@ -530,7 +530,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }
     if (S.view.n === "new") { S.view = { n: "name" }; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }      // one step back: the name
     if (S.view.n === "plot" || S.view.n === "addnew") TC.stopPlan();
-    if (S.view.n === "scan" && SC.run) { if (autoOn()) { SC.run.own = false; SC.quiet(true); auNew = true; } else SC.stop(); } stop(); autoscan(); if (!S.keep) S.toast = null; S.keep = 0; S.view = S.stack.pop() || { n: "home" }; draw();
+    if (S.view.n === "scan" && SC.run) { SC.run.own = false; SC.quiet(true); } stop(); yieldScan(); if (!S.keep) S.toast = null; S.keep = 0; S.view = S.stack.pop() || { n: "home" }; draw();
   });
   const home = () => { S.stack = []; stop(); swap({ n: "home" }); };
   const setStage = (id, st) => { stages[id] = st; ls.set("tc-stage", stages); };
@@ -542,11 +542,10 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     firstok(x) { S.first = false; ls.set("tc-music-asked", 1); ls.set("tc-setup", 0); if ((history.state || {}).first) { S.unpop = 1; history.back(); } if (x === "skip") say("You can connect music later in Settings."); },
     alw() { if (KP.want.always) { A.alwoff(); return; } KP.error = ""; KP.wants(w => { w.always = true; w.paused = false; }); getFree(); tend(); },
     alwoff() { if (KP.have.size) say("Syncing is off. What was copied stays on this phone."); if (KP.run) KP.run.stop(); KP.wants(w => { w.always = false; w.sets = {}; w.auto = {}; }); },
-    scanat(k) { ls.set("tc-scan", k); autoNew(); }, scanauto() { ls.set("tc-scan-auto", !ls.get("tc-scan-auto", true)); autoNew(); },
-    scansee() { if (!SC.run) return; SC.quiet(false); nav({ n: "scan" }); },
-    scango() { if (toScan().files.length > toScan().left.length) A.scanyes(); else S.sheet = ["scango"]; }, scanpause() { const R = SC.run; if (!R) return; if (R.state !== "paused" && R.state !== "low") return SC.pause(); if (R.held) { R.held = false; R.own = true; } SC.resume(); },
+    scansee() { if (!SC.run) return; SC.quiet(false); if (!SC.run.held) SC.run.own = true; nav({ n: "scan" }); },
+    scanpause() { const R = SC.run; if (!R) return; if (R.state !== "paused" && R.state !== "low") return SC.pause(); if (R.held) { R.held = false; R.own = true; } SC.resume(); },
     scanyes(...r) { A.scanrun(withThese(toScan().files, r.join(":"))); }, scanagain() { A.scanrun(S.scn.files); }, scanthese(...r) { A.scanrun(whoFiles(r.join(":"))); },
-    scanrun(files) { if (KP.run) KP.run.stop(); runScan(files, true); if (S.view.n === "scan") S.sheet = null; else nav({ n: "scan" }); },
+    scanrun(files) { if (KP.run) KP.run.stop(); runScan(files); S.sheet = null; if (S.view.n !== "scan") nav({ n: "scan" }); else draw(); },
     alwgo() { const L = canCopy().map(q => q.job); KP.error = ""; KP.wants(w => { w.paused = false; }); byHand = true; KP.go(L, true); },
     go(n) { nav({ n }); if (n === "settings") getFree(); }, sets(p) { nav({ n: "sets", p }); }, filter(x) { S.filter = x; },
     open(id) { const s = TC.show(id); nav({ n: "set", s: id, st: stages[id] || (s && s.items.length ? "arrange" : "discover") }); if (s && !s.unreadable && !SC.off && !(S.told ||= {})[id] && notYet(s.items.concat(s.standby)).length) { S.told[id] = 1; S.sheet = ["unsc", "set", id]; } },
@@ -557,7 +556,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     lm(m, id) { const go = PL.on && PL.set === id, i = PL.i; S.lm = +m; ls.set("tc-lm", S.lm); stop(); if (go) playFrom(id, Math.max(0, i)); },
     hear(o) { if (PL.one === o && PL.on) return pause(); Object.assign(PL, { set: null, one: o }); start(asMix([...D.five.values()].flat().find(x => x.id === o))); },
     // Added, tapped again: out of the set, or out of Standby. One that is still being placed is in the set by the time the PC reads this
-    noscan(...r) { const no = unscanned(TC.songOf(r.join(":"))); if (no === "Not scanned yet") S.sheet = ["unsc", ...r]; else say(no ? no + ", so it can't go in a set." : "This song is scanned now. Tap Add again."); },
+    noscan(...r) { const no = unscanned(TC.songOf(r.join(":"))); if (no === "Not analyzed yet") S.sheet = ["unsc", ...r]; else say(no ? no + ", so it can't go in a set." : "This song is analyzed now. Tap Add again."); },
     unadd(id, ...r) { const s = TC.show(id), ref = r.join(":"), y = TC.songOf(ref), hit = z => z.ref === ref || (y.track && z.track === y.track), a = s.items.find(hit), b = s.standby.find(hit), k = (a || b || {}).occ; if (!k) return;
       TC.ops(id, a || b.placing ? [{ op: "remove_item", occ: k }, { op: "remove_standby", occ: k }] : [{ op: "remove_standby", occ: k }]); say(a || b.placing ? "Taken out of the set" : "Taken out of Standby", id); },
     hsong(...r) { const ref = r.join(":"); if (PL.one === ref && PL.on) return stop(); const x = Object.assign({}, TC.songOf(ref), { ref }), f = TC.fileOf(x); if (!f) return say(wired() ? "This song isn't in the music your phone can reach." : "Connect your music in Settings to listen."); Object.assign(PL, { set: null, one: ref }); start(asSong(x, f)); },
@@ -691,8 +690,8 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     if (!S.sheet) draw();
   }
   let mt; MU.on(() => { clearTimeout(mt); mt = setTimeout(() => { if ((D.ready || S.out) && (S.first || ["settings", "source", "set", "listen"].includes(S.view.n))) draw(); }, 60); tend(); });
-  KP.on(() => { if (D.ready && (S.first || ["settings", "set", "listen", "sets"].includes(S.view.n))) draw(); if (!KP.run) tend(); autoscan(); });
-  setInterval(autoscan, 2000); document.addEventListener("visibilitychange", autoscan);
+  KP.on(() => { if (D.ready && (S.first || ["settings", "set", "listen", "sets"].includes(S.view.n))) draw(); if (!KP.run) tend(); yieldScan(); });
+  setInterval(() => { yieldScan(); askNew(); }, 1000); document.addEventListener("visibilitychange", yieldScan);
   // the scanning page moves twice a second at most
   let scT = 0, scL = 0; SC.on(() => { const R = SC.run; if (R && R.secs) ls.set("tc-scan-s", R.secs); if (S.view.n === "settings" ? (R ? R.state + R.i : "") === scL : S.view.n !== "scan") return; clearTimeout(scT); const st = R ? R.state + R.i : ""; if (st !== scL || !R) { scL = st; draw(); } else scT = setTimeout(draw, 500); });
   addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.inst = e; if (S.view.n === "settings") draw(); });
@@ -734,7 +733,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
       if (navigator.serviceWorker) { const had = navigator.serviceWorker.controller; await navigator.serviceWorker.register("sw.js"); const r = await navigator.serviceWorker.ready; await has(); if (had && !D.old) r.active.postMessage("fresh");
         // left open, the app would show old pages for days: each time it comes back to the front it looks again, and loads the newer pages when no music plays
         let newer = false, asked = Date.now();
-        const again = () => { if (!newer || document.hidden || (navigator.mediaSession || {}).playbackState === "playing" || SC.run && SC.run.own || Date.now() - (+sessionStorage.getItem("tc-again") || 0) < 60000) return; sessionStorage.setItem("tc-again", Date.now()); location.reload(); };
+        const again = () => { if (!newer || document.hidden || (navigator.mediaSession || {}).playbackState === "playing" || SC.run && SC.run.state !== "paused" || Date.now() - (+sessionStorage.getItem("tc-again") || 0) < 60000) return; sessionStorage.setItem("tc-again", Date.now()); location.reload(); };
         navigator.serviceWorker.addEventListener("message", e => { if (e.data === "newer") { newer = true; again(); } });
         document.addEventListener("visibilitychange", () => { if (document.hidden || D.old) return; again(); if (Date.now() - asked > 60000 && navigator.serviceWorker.controller) { asked = Date.now(); navigator.serviceWorker.controller.postMessage("fresh"); } }); }
     } catch (e) {}

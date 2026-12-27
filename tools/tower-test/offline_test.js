@@ -23,7 +23,7 @@ async function world(live) {                  // one server, one phone
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: SHOTS ? 2 : 1 });
-  await ctx.addInitScript(f => { window.__FLAGS = f; try { localStorage.setItem('tc-music-asked', '1'); localStorage.setItem('tc-scan-auto', 'false'); } catch (e) {} }, Object.assign({ delay: 100 }, live ? { live: live.flag, full: live.full } : {}));
+  await ctx.addInitScript(f => { window.__FLAGS = f; try { localStorage.setItem('tc-music-asked', '1'); } catch (e) {} }, Object.assign({ delay: 100 }, live ? { live: live.flag, full: live.full } : {}));
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
   const W = { st, p, ctx, base, browser,
     tap: a => p.click(`[data-a="${a}"]`, { timeout: 5000 }), txt: s => p.textContent(s, { timeout: 5000 }), see: (re, s = '#app', t = 15000) => p.waitForFunction(([r, q]) => new RegExp(r).test((document.querySelector(q) || {}).textContent || ''), [re, s], { timeout: t }),

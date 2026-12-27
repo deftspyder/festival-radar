@@ -55,9 +55,10 @@
   /* ---------- one place for every scan (Bill, 27 Dec 2026): Tower Control repo, docs/contracts/song-scans.md ----------
      The PC's scan of a song comes first: it takes the place of this phone's own, and such a song is never scanned or sent from here.
      This phone's scans go up as its own account's, second to the PC's; the database checks each one. An entry with `of` came down
-     (`by`: "pc" or another "phone" of the account), one with `sent` went up. Without the table nothing happens. */
+     (`by`: "pc" or another "phone" of the account), one with `sent` went up. `checked`: the cloud was asked once, so the songs it knows are
+     not counted as left. Without the table nothing happens. */
   let cloud = null, sharing = null, shared = 0, more = false;
-  const share = (sb, uid) => { if (sb && uid) cloud = { sb, uid }; more = true; return sharing ||= (async () => { try { await start(); while (more && cloud && !S.off) { more = false; await down(cloud); await up(cloud); } } catch (e) {} finally { shared = Date.now(); sharing = null; } })(); };
+  const share = (sb, uid) => { if (!S.asked) { S.asked = true; setTimeout(() => { S.checked = true; }, 15000); } if (sb && uid) cloud = { sb, uid }; more = true; return sharing ||= (async () => { try { await start(); while (more && cloud && !S.off) { more = false; await down(cloud); await up(cloud); } } catch (e) {} finally { shared = Date.now(); sharing = null; S.checked = true; } })(); };
   const must = ({ data, error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code }); return data; };
   async function down({ sb, uid }) {
     const other = [...S.have.values()].filter(x => x.of && x.of !== uid); if (other.length) { await tx(["info", "rec"], "readwrite", t => other.forEach(x => { t.objectStore("info").delete(x.key); t.objectStore("rec").delete(x.key); })); other.forEach(x => S.have.delete(x.key)); }
@@ -75,7 +76,7 @@
   async function up({ sb, uid }) {
     const L = [...S.have.values()].filter(x => !x.of && !x.error && x.sent !== uid);
     const send = async P => {
-      const rows = []; for (const x of P) { const rec = await tx("rec", "readonly", t => t.objectStore("rec").get(x.key)), info = Object.assign({}, x); ["key", "at", "v", "sent", "refused"].forEach(k => delete info[k]); rows.push({ song: x.key, made_by: "phone", v: x.v, info, rec }); }
+      const rows = []; for (const x of P) { const rec = await tx("rec", "readonly", t => t.objectStore("rec").get(x.key)), info = Object.assign({}, x); ["key", "at", "v", "sent", "refused"].forEach(k => delete info[k]); info.scanned_at = Math.round(x.at / 1000); rows.push({ song: x.key, made_by: "phone", v: x.v, info, rec }); }
       let no = false; try { must(await sb.from("tc_scans").upsert(rows, { onConflict: "user_id,song,made_by" })); } catch (e) { if (!/^2[23]/.test(e.code || "")) throw e; if (P.length > 1) { for (const x of P) await send([x]); return; } no = true; }      // one the database doesn't take is not tried again
       const done = P.filter(x => S.have.get(x.key) === x); done.forEach(x => { x.sent = uid; if (no) x.refused = true; }); await tx("info", "readwrite", t => done.forEach(x => t.objectStore("info").put(x, x.key)));
     };
@@ -105,10 +106,10 @@
           if (R.stop) break; if (R.state === "paused") continue;
           drop(); if (/quota/i.test(`${e.name} ${e.message}`)) throw Object.assign(e, { full: 1 });
           if (++failed < 3) { if (R.how === "chip") noChip = true; await wait(1500 * failed); continue; }          // the chip gave up on it: one core from now on
-          if (e.net) throw e; const info = { key: key(f), name: f.name, size: f.size || 0, at: Date.now(), v: VERSION, error: "The scan failed on this song" }; S.have.set(info.key, info); failed = 0; j++; R.i++;      // not saved: tried again next time
+          if (e.net) throw e; const info = { key: key(f), name: f.name, size: f.size || 0, at: Date.now(), v: VERSION, error: "This song couldn't be analyzed" }; S.have.set(info.key, info); failed = 0; j++; R.i++;      // not saved: tried again next time
         }
       }
-    } catch (e) { S.error = e.full ? "There isn't enough free space on this phone." : "The connection was lost. Songs already scanned are kept."; }
+    } catch (e) { S.error = e.full ? "There isn't enough free space on this phone." : "The connection was lost. Songs already analyzed are kept."; }
     finally { drop(); awake(false); S.run = null; change(); share(); }
   }
   function pause() { const R = S.run; if (!R || R.state === "paused" || R.state === "low") return; R.state = "paused"; R.part = 0; if (cut) cut(); drop(); change(); }
