@@ -10,13 +10,17 @@ const HOME = FILES[0], bare = u => u.split(/[?#]/)[0];
 // all of the files or none, so the copy is never half of one version and half of another
 async function keep() {
   const L = await Promise.all(FILES.map(async f => { const r = await fetch(f, { cache: "no-cache" }); if (!r.ok) throw new Error(f); return [f, r]; }));
-  const c = await caches.open(SHELL); await Promise.all(L.map(([f, r]) => c.put(f, r)));
+  const c = await caches.open(SHELL), mark = r => r.headers.get("etag") || r.headers.get("last-modified") || r.headers.get("content-length");
+  let newer = false; for (const [f, r] of L) { const o = await c.match(f); if (o && mark(o) !== mark(r)) newer = true; }
+  await Promise.all(L.map(([f, r]) => c.put(f, r))); return newer;           // newer: the site changed since the copy was made
 }
 const copy = url => caches.open(SHELL).then(c => c.match(url));
 const late = ms => new Promise((_, no) => setTimeout(() => no(new Error("late")), ms));
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(keep()); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
-self.addEventListener("message", e => { if (e.data === "fresh") e.waitUntil(keep().catch(() => {})); });
+// "fresh": look for newer files. If there are any, the page is told ("newer") and loads itself again when no music plays,
+// so an app that was left open for days doesn't keep showing old pages (Bill, 27 Dec 2026).
+self.addEventListener("message", e => { if (e.data === "fresh") e.waitUntil(keep().then(newer => { if (newer && e.source) e.source.postMessage("newer"); }).catch(() => {})); });
 
 /* A whole set as one long file (setplay.js), read from the pieces the page makes. A piece that isn't there yet is waited for.
    Each answer is one piece at most; the browser asks for the next one by itself. */
@@ -41,19 +45,24 @@ async function setSound(q) {
   return new Response(body, { status: 206, headers: { "content-type": "audio/wav", "accept-ranges": "bytes", "content-length": body.byteLength, "content-range": `bytes ${from}-${from + body.byteLength - 1}/${total}`, "cache-control": "no-store" } });
 }
 
+// the app's own files are always checked with the site (a short "nothing changed" answer when they are the same), never taken
+// from the browser's ten-minute memory: after a change goes live, the next load shows it
+const net = q => q.url.startsWith(self.location.origin + "/") ? fetch(q.url, { cache: "no-cache" }) : fetch(q);
+// what the page gets is marked "ask again next time", or a page loading itself again would reuse its old files from memory
+const ask = r => { if (!r || !r.ok || r.type !== "basic" && r.type !== "default") return r; const h = new Headers(r.headers); h.set("cache-control", "no-cache"); return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h }); };
 const fromCopy = new Set();                  // pages opened from the copy take all their files from it
 self.addEventListener("fetch", e => {
   const q = e.request; if (q.method !== "GET") return;
   const url = bare(q.url); if (url === HOME + "set.wav") return e.respondWith(setSound(q));
   const page = q.mode === "navigate" && (url === HOME || url === HOME + "index.html");
   if (page) return e.respondWith((async () => {
-    try { const r = await Promise.race([fetch(q), late(LATE)]); if (r.status < 500) return r; throw new Error("down"); }
-    catch (x) { const c = await copy(HOME); if (!c) return fetch(q); fromCopy.add(e.resultingClientId); return c; }
+    try { const r = await Promise.race([net(q), late(LATE)]); if (r.status < 500) return ask(r); throw new Error("down"); }
+    catch (x) { const c = await copy(HOME); if (!c) return fetch(q); fromCopy.add(e.resultingClientId); return ask(c); }
   })());
   if (FILES.includes(url)) return e.respondWith((async () => {
-    if (fromCopy.has(e.clientId)) { const c = await copy(url); if (c) return c; }
-    try { const r = await Promise.race([fetch(q), late(LATE)]); if (r.ok || r.type === "opaque") return r; throw new Error("down"); }
-    catch (x) { return await copy(url) || fetch(q); }
+    if (fromCopy.has(e.clientId)) { const c = await copy(url); if (c) return ask(c); }
+    try { const r = await Promise.race([net(q), late(LATE)]); if (r.ok || r.type === "opaque") return ask(r); throw new Error("down"); }
+    catch (x) { return ask(await copy(url)) || fetch(q); }
   })());
   if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(q.url)) e.respondWith(caches.open(FONTS).then(async c => {
     const h = await c.match(q.url); if (h) return h;
