@@ -43,8 +43,9 @@ create table public.tc_scans (
   song text not null check (char_length(song) between 3 and 400 and song ~ '\|[0-9]+$'),       -- "<file name in small letters>|<size in bytes>"
   made_by text not null check (made_by in ('pc', 'phone')),
   v integer not null check (v between 1 and 1000),                        -- which version of that maker's scan
-  info jsonb not null,                                                    -- what lists need: title, bpm, cam, duration... or error
+  info jsonb not null,                                                    -- everything else known: title, isrc, label, bpm, duration... or error
   rec jsonb,                                                              -- the full scan; null with an error
+  fp text check (char_length(fp) <= 100000 and fp ~ '^[A-Za-z0-9_-]+$'),  -- the audio fingerprint of the whole song (Chromaprint); only the PC sends it
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (user_id, song, made_by),

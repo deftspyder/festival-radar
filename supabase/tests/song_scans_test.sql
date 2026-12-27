@@ -24,6 +24,9 @@ insert into public.tc_scans (user_id, song, made_by, v, info, rec) values ('1111
   on conflict (user_id, song, made_by) do update set v = excluded.v, info = excluded.info, rec = excluded.rec;
 select t_ok((select v = 3 from public.tc_scans where user_id = '11111111-1111-1111-1111-111111111111' and song = 'a.flac|9'), 'the PC sends a scan, and sends it again');
 
+update public.tc_scans set fp = 'AQAD_x-9' where song = 'a.flac|9';
+select t_ok(t_code($$update public.tc_scans set fp = 'not a fingerprint!' where song = 'a.flac|9'$$) = '23514', 'the PC adds a fingerprint; something else is refused');
+
 :as_bill
 select t_ok(t_count('select * from public.tc_scans') = 2, 'the phone reads its own account''s scans and nobody else''s');
 insert into public.tc_scans (song, made_by, v, info, rec) values ('a.flac|9', 'phone', 1, t_info('{"title":"mine"}'), t_rec()), ('b.mp3|5', 'phone', 1, '{"error":"Under a minute"}', null);
@@ -36,6 +39,7 @@ select t_ok(t_count('select * from public.tc_scans where v = 9') = 0, 'nor chang
 select t_refused($$update public.tc_scans set made_by = 'pc' where song = 'b.mp3|5'$$, 'nor turn its own into one');
 select t_refused($$insert into public.tc_scans (user_id, song, made_by, v, info, rec) values ('55555555-5555-5555-5555-555555555555', 'c|1', 'phone', 1, t_info(), t_rec())$$, 'nor send one in someone else''s name');
 select t_refused($$insert into public.tc_scans (song, made_by, v, info, rec, updated_at) values ('c|1', 'phone', 1, t_info(), t_rec(), '2000-01-01')$$, 'nor say when it was sent');
+select t_refused($$insert into public.tc_scans (song, made_by, v, info, rec, fp) values ('c|1', 'phone', 1, t_info(), t_rec(), 'AQAD')$$, 'nor send a fingerprint');
 select t_refused($$delete from public.tc_scans$$, 'nor delete');
 
 create temp table bad (why text, i jsonb, r jsonb);
