@@ -37,7 +37,8 @@
       then(res, rej) {
         DB.calls.push([op, table, JSON.stringify(payload)]);
         if (!DB.me.allowed) return Promise.resolve(op === "select" ? { data: [], error: null } : { data: null, error: { message: "new row violates row-level security policy" } }).then(res, rej);
-        if (op === "select") { let d = rows().filter(r => f.every(g => g(r))); if (ord) d = d.slice().sort((a, b) => a[ord] - b[ord]); return Promise.resolve({ data: single ? (d[0] || null) : d, error: null }).then(res, rej); }
+        if (op === "select") { let d = rows().filter(r => f.every(g => g(r))); if (table === "ar_reviews") d = d.map(r => Object.assign({}, r));   // copies, as a real answer is
+          if (ord) d = d.slice().sort((a, b) => a[ord] - b[ord]); return Promise.resolve({ data: single ? (d[0] || null) : d, error: null }).then(res, rej); }
         const items = [].concat(payload || []).map(p => Object.assign({ user_id: ME }, p));
         if (items.some(p => p.user_id !== ME)) return Promise.resolve({ error: { message: "row-level security" } }).then(res, rej);
         if (op === "insert" && table === "ar_subs" && rows().length >= DB.me.max_charts) return Promise.resolve({ error: { message: `You can follow up to ${DB.me.max_charts} charts. Unfollow one first.` } }).then(res, rej);

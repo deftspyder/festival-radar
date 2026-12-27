@@ -250,6 +250,23 @@ update public.ar_pc set owned = array[101, 102]::bigint[] where user_id = '11111
 :as_bill
 select t_ok(t_count('select * from public.ar_pc where owned = array[101, 102]::bigint[]') = 1, 'the owner''s phone reads which tracks the PC says they own');
 select t_refused('update public.ar_pc set owned = array[1]::bigint[]', 'a member can''t write the owned list');
+
+-- ---------------------------------------------------------------- Reviewed music (26 Dec 2026)
+insert into public.ar_reviews (track_id, verdict) values (900001, 'want') on conflict (user_id, track_id) do update set verdict = 'want';
 reset role;
+select count(*) as n_log from public.ar_review_log \gset
+:as_bill
+update public.ar_reviews set sent = '{"mornye": "2026-12-27T05:00:00.000Z"}' where track_id = 900001;
+select t_ok(t_count('select * from public.ar_reviews where sent ? ''mornye''') = 1, 'a member marks their own song as sent');
+select t_refused('update public.ar_reviews set sent = ''[1]''', 'sent is an object');
+select t_refused('update public.ar_pc set used = ''{}''', 'a member can''t write which songs are in sets');
+:as_ana
+select t_ok(t_count('select * from public.ar_reviews where sent is not null') = 0, 'nobody else sees what was sent');
+:as_pc
+update public.ar_pc set used = '{"_at": "2026-12-27T05:00:00Z", "900001": {"in": ["Rooftop"], "e": 7}}' where user_id = '11111111-1111-1111-1111-111111111111';
+:as_bill
+select t_ok(t_count('select * from public.ar_pc where used -> ''900001'' ->> ''e'' = ''7''') = 1, 'the owner''s phone reads which songs are in sets');
+reset role;
+select t_ok(t_count('select * from public.ar_review_log') = :n_log, 'sending adds nothing to the pick log');
 \o
 \echo 'All Arrivals beta access tests passed.'

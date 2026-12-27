@@ -104,7 +104,7 @@
   }
   async function loadSets() {
     try {
-      const rows = await all(() => sb.from("tc_sets").select("id,value").neq("id", "_library").order("id"));
+      const rows = await all(() => sb.from("tc_sets").select("id,value").neq("id", "_library").neq("id", "_model").order("id"));
       D.noTable = false; D.sets = new Map(); D.shared = null;
       for (const r of rows) if (r.id === "_shared") D.shared = r.value; else D.sets.set(r.id, r.value);
       loadLib((D.shared || {}).library); snap();
@@ -114,7 +114,7 @@
   const LK = "tower-library"; let libAt = null;
   const kept = f => new Promise((ok, no) => { const r = indexedDB.open(LK, 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onerror = () => no(r.error); r.onsuccess = () => { const q = f(r.result.transaction("kv", "readwrite").objectStore("kv")); q.onsuccess = () => { r.result.close(); ok(q.result); }; q.onerror = () => no(q.error); }; });
   function useLib(rows) {
-    D.lib = rows.map(([ref, track, file, size, title, artist, duration_s, bpm, cam, state]) => ({ ref, track, file, size, title: title || file, artist, duration_s: duration_s || 0, bpm, cam, state, analysed: state === "done" }));
+    D.lib = rows.map(([ref, track, file, size, title, artist, duration_s, bpm, cam, state]) => ({ ref, track, file, size, title: title || file, artist, duration_s: duration_s || 0, bpm, cam, state, analysed: state === "done", measured: state === "measured" }));
     D.ref = new Map(D.lib.map(x => [x.ref, x])); D.file = new Map(); D.lib.forEach(x => { if (x.file) { const k = TCMusic.fold(x.file); (D.file.get(k) || D.file.set(k, []).get(k)).push(x); } }); onChange();
   }
   async function loadLib(at) {
@@ -196,7 +196,7 @@
   const take = (list, occ) => { const i = list.findIndex(x => x.occ === occ); return i < 0 ? null : list.splice(i, 1)[0]; };
   const songOf = ref => {
     const s = ((D.shared || {}).arrivals || []).find(x => x.ref === ref); if (s) return clone(s);
-    const l = D.ref.get(ref); if (l) return { ref, track: l.track, title: l.title, artist: l.artist, duration_s: l.duration_s, bpm: l.bpm, cam: l.cam, analysed: l.analysed };
+    const l = D.ref.get(ref); if (l) return { ref, track: l.track, title: l.title, artist: l.artist, duration_s: l.duration_s, bpm: l.bpm, cam: l.cam, analysed: l.analysed, measured: l.measured };
     const t = /^t:(\d+)$/.exec(ref), q = t && D.songs[t[1]];
     return q ? { ref, track: q.id, title: q.title, artist: q.artist, duration_s: q.duration, bpm: q.bpm, cam: q.cam, analysed: true } : { ref, track: null, title: "Song", artist: "", duration_s: 0 };
   };

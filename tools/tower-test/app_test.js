@@ -41,7 +41,9 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       ok(/9/.test(await p.txt('.acard.all')) && (await p.$$('.tile:first-of-type a.chip')).length === 3, 'Arrivals: the count to hear and each chart');
       ok(await p.getAttribute('.acard.all', 'href') === '../arrivals/audition.html?from=tower', 'All Charts opens Audition');
       ok(/2\s*complete/.test(await p.txt('.tile:nth-of-type(2)')) && /3\s*Research/.test(await p.txt('.tile:nth-of-type(2)')), 'Arrange: sets complete and not yet, mixes to approve');
-      await p.tap('go:settings'); await p.tap('cs:2'); await p.tap('txt:1.25'); await p.go(); ok(await p.has('.hs.s2') && /1\.25/.test(await p.getAttribute('.ph', 'style')), 'Settings are remembered'); await p.done();
+      await p.tap('go:settings'); await p.tap('cs:2'); await p.tap('txt:1.25'); await p.go(); ok(await p.has('.hs.s2') && /1\.25/.test(await p.getAttribute('.ph', 'style')), 'Settings are remembered');
+      for (const x of ['0.8', '0.9']) { await p.tap('go:settings'); const px = () => p.$eval('.body h3.h', e => parseFloat(getComputedStyle(e).fontSize)); await p.tap('txt:1'); const n = await px(); await p.tap('txt:' + x); ok(Math.abs(await px() - n * x) < .1 && await p.getAttribute(`[data-a="txt:${x}"]`, 'aria-pressed') === 'true', `Text size ${x} makes the text smaller`); await p.go(); ok(new RegExp(x).test(await p.getAttribute('.ph', 'style')), `Text size ${x} is remembered`); }
+      await p.done();
     },
     async moving() {
       const p = await phone(); await p.tap('go:sets'); await p.fill('[data-i="q"]', 'ware'); ok((await p.$$('.cards .sc')).length === 1 && await p.inputValue('[data-i="q"]') === 'ware', 'search finds a set and keeps what was typed');
@@ -233,10 +235,13 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     let s = await p.show(A); ok(s.order.includes('Tidewater') && s.order.filter(x => x !== 'Tidewater').join() === s0.order.join() && s.standby.join() === s0.standby.join(), 'then it is in the set, the other songs in the same order'); ok((await p.pcset(A)).order.join() === s.order.join(), 'on the PC too');
     await p.tap(`undo:${A}`); await p.synced(A); s = await p.show(A); ok(s.order.join() === s0.order.join() && s.standby.join() === s0.standby.join(), 'one Undo takes it out again');
     await p.tap(`library:${A}`); await p.fill('[data-i="lq"]', 'unmixed'); await p.tap(`add:${A}:f:zz`); const said = await p.toast(); await p.synced(A); ok(/Added to Standby/.test(said) && !(await p.edits()).at(-1).p.ops.some(o => o.op === 'place_added'), 'a song your PC has not analyzed waits in Standby'); await p.done();
+    const m = await phone({ at: '#set=' + A }); await m.tap(`stage:${A}:discover`); await m.tap(`library:${A}`); await m.fill('[data-i="lq"]', 'measured'); ok(/126 BPM/.test(await m.txt('.list')) && /Best fit/.test(await m.txt('.list')), 'a song Syndicate does not know is ranked by its BPM');
+    await m.tap(`add:${A}:f:ms`); ok(/placing it/.test(await m.toast()), 'and placed like the others'); await m.synced(A); ok((await m.show(A)).order.includes('Measured'), 'it is in the set');
+    const j = await m.evaluate(i => { const s = TC.show(i), x = s.items.find(y => y.ref === 'f:ms'); return s.joins.find(k => k.from === x.occ || k.to === x.occ).key; }, A); await m.back(); await m.tap(`stage:${A}:arrange`); await m.tap(`join:${A}:${j}`); ok(/No mixes for Measured yet. Add it to Syndicate/.test(await m.toast()), 'its join says why there are no mixes'); await m.done();
     const q = await phone(); await q.tap('new:blank'); await q.tap('create'); const id = /set=(\w+)/.exec(q.url())[1]; await q.synced(id); await q.tap(`sheet:psets:${id}`); await q.tap(`sheet:pset:${id}:${B}`); await q.tap(`addset:${id}:${B}`); await q.synced(id); const n = await q.pcset(id); ok(n.order.length === (await q.show(B)).order.length && !n.standby.length, 'Add all into a new set: all placed'); await q.done();
   };
   parts.fits = async () => {
-    const p = await phone({ at: '#set=' + A }), titles = () => p.$$eval('.list h3:not(.h)', L => L.map(x => x.textContent)), want = () => p.evaluate(i => DEMO.DB.sets.find(x => x.id === i).value.fits.map(t => DEMO.DB.songs[t - 1].title), A);
+    const p = await phone({ at: '#set=' + A }), titles = () => p.$$eval('.list h3:not(.h)', L => L.map(x => x.textContent)), want = () => p.evaluate(i => DEMO.DB.sets.find(x => x.id === i).value.fits.map(t => t === 'f:ms' ? 'Measured' : DEMO.DB.songs[t - 1].title), A);
     await p.tap(`stage:${A}:discover`); await p.tap(`library:${A}`); const f = await want(), t = await titles();
     ok(f.length > 5 && t.slice(0, f.length).join() === f.join(), 'Music on your PC: the songs that fit the set best come first, in the order the PC gave'); const rest = t.slice(f.length);
     ok(rest.length > 0 && rest.includes('Unmixed') && rest.join() === [...rest].sort((a, b) => a.localeCompare(b)).join() && /Best fit for this set/.test(await p.txt('.list')) && /Other songs, A to Z/.test(await p.txt('.list')), 'then the rest from A to Z, under its own heading');

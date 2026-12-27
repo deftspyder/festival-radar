@@ -66,13 +66,14 @@
      The order stays put while the list is open, so songs don't move under your finger as you add them. L: [song or null, name, entry] */
   function byFit(s, L) {
     if (!(S.fits || []).length) S.fits = s.fits;
-    const at = new Map((S.fits || []).map((t, i) => [t, i])), rank = x => x && at.has(x.track) ? at.get(x.track) : Infinity;
+    const at = new Map((S.fits || []).map((t, i) => [t, i])), rank = x => !x ? Infinity : at.has(x.track) ? at.get(x.track) : at.has(x.ref) ? at.get(x.ref) : Infinity;
     const A = L.map(([x, name, e]) => ({ r: rank(x), x, name: String(name), e })).sort((a, b) => (a.r === b.r ? 0 : a.r - b.r) || !a.x - !b.x || a.name.localeCompare(b.name)), n = A.filter(o => o.r < Infinity).length;
     return { L: A.map(o => o.e), n };
   }
-  /* songs go to their best place in the set (your PC finds it); one it hasn't analyzed yet, or an older PC: to Standby */
+  /* songs go to their best place in the set (your PC finds it); one it hasn't analyzed yet, or an older PC: to Standby.
+     measured: Syndicate doesn't know the song, so your PC knows its BPM and energy but no mixes */
   function addTo(id, L) {
-    const ops = L.map(x => ({ op: "add_standby", ref: x.ref, key: TC.key() })), occs = (D.shared || {}).place_added ? ops.filter((o, i) => L[i].analysed).map(o => o.key) : [], n = occs.length, w = L.length - n;
+    const ops = L.map(x => ({ op: "add_standby", ref: x.ref, key: TC.key() })), occs = (D.shared || {}).place_added ? ops.filter((o, i) => L[i].analysed || L[i].measured).map(o => o.key) : [], n = occs.length, w = L.length - n;
     TC.ops(id, n ? ops.concat({ op: "place_added", occs }) : ops);
     say(!n ? (L.length === 1 ? "Added" : pl(w, "song") + " added") + " to Standby" : w ? `${pl(n, "song")} added. ${w} not analyzed yet, in Standby.` : n === 1 ? "Added. Your PC is placing it." : pl(n, "song") + " added. Your PC is placing them.", id);
   }
@@ -94,6 +95,7 @@
   function research(s, j, opt) {
     if (noSignal()) return needsNet();
     const [a, b] = ends(s, j), A = D.songs[(a || {}).track], B = D.songs[(b || {}).track];
+    const no = [a, b].find(x => x && x.measured); if (no) return say(`No mixes for ${no.title} yet. Add it to Syndicate on your PC to get them.`);
     if (!A || !B || !A.code || !B.code) return say("Your PC is still getting these songs ready. Try again in a moment.");
     away(s.id, j.key); location.href = `${RES}&pair=${encodeURIComponent(A.code + "2" + B.code)}${opt ? "&opt=" + encodeURIComponent(opt) : ""}&set=${encodeURIComponent(s.id)}`;
   }
@@ -183,7 +185,7 @@ ${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => 
     settings() {
       const U = KP.used(), RR = KP.want.research ? resRows() : null, rn = RR && RR.filter(y => songState(y)[0] === "have").length, p = TC.pending(), at = Math.max(D.synced, (D.shared || {}).at || 0);
       return top("Settings", "") + `<div class="body">${MU.kinds().length ? `<h3 class="h first">Where your music is</h3>${MU.kinds().map(k => `<button class="li" data-a="sheet:src:${k}">${ic(cloud(k) ? "cloud" : k)}<div><h3>${MU.NAMES[k]}</h3><p>${srcAlso(k)}</p></div>${ic("next")}</button>`).join("")}<p class="cap gap">Tower Control only reads these folders. It never moves or changes your music.</p>` : ""}${KP.off ? "" : `<h3 class="h">On this phone, for no signal</h3><div class="li"><span class="st ${U.songs ? "ok" : ""}">${ic("phone")}</span><div><h3>${U.songs ? `${pl(U.songs, "song")}, ${size(U.bytes)}` : "Nothing copied yet"}</h3><p>Open a set, then Perform, to copy it here</p></div></div>${U.songs && KP.safe === false ? `<p class="cap">Chrome may clear these if the phone runs low on space. Look here again before a party.</p>` : ""}${KP.run ? copying() : (KP.error ? note(esc(KP.error)) : "") + (RR ? `<div class="li"><span class="st ${rn === RR.length ? "ok" : ""}">${ic(rn === RR.length ? "ok" : "bad")}</span><div><h3>Research songs</h3><p>${rn} of ${RR.length} here</p></div></div><div class="two">${rn < RR.length ? key("resmore", "Continue", "pri") : ""}${key("sheet:resrm", "Take off")}</div>` : key("res", "Keep every Research song here", "big"))}${S.inst ? key("install", "Add Tower Control to your home screen", "big") : ""}`}<h3 class="h ${MU.kinds().length ? "" : "first"}">Set cards on the home screen</h3><div class="seg">${[[1, "Expanded", "Name and song count"], [2, "Compact", "Names only, two rows"]].map(o => `<button class="opt ${S.cs === o[0] ? "on" : ""}" data-a="cs:${o[0]}" aria-pressed="${S.cs === o[0]}">${o[1]}<small class="cap">${o[2]}</small></button>`).join("")}</div>
-<h3 class="h">Text size</h3><div class="seg">${[1, 1.125, 1.25].map((x, i) => `<button class="opt ${S.txt === x ? "on" : ""}" data-a="txt:${x}" aria-pressed="${S.txt === x}">${["Normal", "Large", "Largest"][i]}</button>`).join("")}</div>
+<h3 class="h">Text size</h3><div class="tps">${[.8, .9, 1, 1.125, 1.25].map((x, i) => `<button class="opt ${S.txt === x ? "on" : ""}" data-a="txt:${x}" aria-pressed="${S.txt === x}">${["Smallest", "Small", "Normal", "Large", "Largest"][i]}</button>`).join("")}</div>
 <h3 class="h">Your PC</h3><div class="li"><span class="st ${TC.away() ? "" : "ok"}">${ic(TC.away() ? "bad" : "ok")}</span><div><h3>${at ? "Last heard from " + when(at) : "Not heard from yet"}</h3><p>${p ? pl(p, "change") + " waiting for your PC" : "Nothing waiting"}</p></div></div></div>`; },
   };
 
