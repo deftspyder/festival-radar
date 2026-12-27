@@ -4,16 +4,9 @@
 (function () {
   "use strict";
   const LOW = 60, HIGH = 200;                // the PC accepts no BPM outside these
-  // a smooth line through the points [time 0 to 1, BPM] that never swings past them
-  function fn(p) {
-    const n = p.length, d = [], m = [];
-    for (let i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
-    m[0] = d[0]; m[n - 1] = d[n - 2];
-    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]);
-    return x => { let i = 0; while (i < n - 2 && x > p[i + 1][0]) i++; const h = p[i + 1][0] - p[i][0], t = Math.min(1, Math.max(0, (x - p[i][0]) / h)), u = 1 - t;
-      return u * u * (1 + 2 * t) * p[i][1] + u * u * t * h * m[i] + t * t * (3 - 2 * t) * p[i + 1][1] - t * t * u * h * m[i + 1]; };
-  }
-  const path = (p, X, Y, n = 80) => { const f = fn(p); return Array.from({ length: n + 1 }, (_, i) => (i ? "L" : "M") + X(i / n).toFixed(1) + " " + Y(f(i / n)).toFixed(1)).join(""); };
+  // straight from point to point [time 0 to 1, BPM], as the PC plans a set (Bill, 27 Dec 2026; it was rounded before)
+  const fn = p => x => { let i = 0; while (i < p.length - 2 && x > p[i + 1][0]) i++; const [x0, y0] = p[i], [x1, y1] = p[i + 1]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); };
+  const path = (p, X, Y) => p.map(([x, y], i) => (i ? "L" : "M") + X(x).toFixed(1) + " " + Y(y).toFixed(1)).join("");
   const lo = p => Math.min(...p.map(x => x[1])), hi = p => Math.max(...p.map(x => x[1]));
   const scale = P => [Math.floor((Math.min(...P.map(lo)) - 1.5) / 2) * 2, Math.ceil((Math.max(...P.map(hi)) + 1.5) / 2) * 2];
   const knots = t => t.knots || t.points;
@@ -39,7 +32,7 @@
     if (!E.drag) [E.a, E.b] = scale(all.concat([E.p]));
     const X = x => L + x * (W - L - R), Y = y => T + (E.b - y) / (E.b - E.a) * (H - T - B); G = { X, Y, L, W: W - L - R, H: H - T - B };
     const st = E.b - E.a > 40 ? 10 : E.b - E.a > 14 ? 4 : 2, ys = []; for (let y = Math.ceil(E.a / st) * st; y <= E.b; y += st) ys.push(y);
-    const d = path(E.p, X, Y, 120), q = E.sel != null && E.p[E.sel];
+    const d = path(E.p, X, Y), q = E.sel != null && E.p[E.sel];
     s.innerHTML = `<text x="8" y="19">BPM</text>` + ys.map(y => `<line class="g" x1="${L}" x2="${W - R}" y1="${Y(y)}" y2="${Y(y)}"/><text x="8" y="${Y(y) + 4}">${y}</text>`).join("")
       + [0, .25, .5, .75, 1].map(x => `<text x="${X(x)}" y="${H - 9}" text-anchor="${x === 1 ? "end" : x ? "middle" : "start"}">${len(E.mins * x)}</text>`).join("")
       + `<path class="ar2" d="${d}V${H - B}H${L}Z"/>` + (E.un.length ? `<path class="was" d="${path(E.was, X, Y)}"/>` : "") + `<path class="ln2" d="${d}"/>`
