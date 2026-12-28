@@ -48,6 +48,16 @@ try { if (n0) localStorage.setItem(ASK, n0); } catch (e) {}
 const ask = () => { try { return localStorage.getItem(ASK) || ""; } catch (e) { return n0 || ""; } };
 const appLink = s => "intent://signin?n=" + encodeURIComponent(ask()) + "&k=" + encodeURIComponent("sb-" + new URL(SB_URL).hostname.split(".")[0] + "-auth-token") + "&v=" + encodeURIComponent(JSON.stringify(s))
   + "#Intent;scheme=towercontrol;package=com.towercontrol.app;end";
+// Dropbox's answer for the app (app-shell.js sent it here): on to the app, which finishes connecting. Nothing is kept here.
+const DBX = new URLSearchParams(location.search);
+if (DBX.has("dropbox")) {
+  const ok = DBX.has("code"), link = "intent://dropbox?" + new URLSearchParams([...DBX].filter(([k]) => k === "state" || k === "code" || k === "error")) + "#Intent;scheme=towercontrol;package=com.towercontrol.app;end";
+  history.replaceState(null, "", here);
+  $("ways").hidden = true; $("back").hidden = false; $("back").href = link;
+  document.title = "Back to the Tower Control app";
+  say(ok ? "One more step" : "Dropbox wasn't connected", ok ? "Tap the button to go back to the app. Dropbox connects there." : "Tap the button to go back to the app and try again.");
+  location.href = link;                      // most browsers want the tap instead
+}
 let done = false;
 function hand(s) {
   if (done || !s) return; done = true;
@@ -58,7 +68,7 @@ function hand(s) {
   $("back").onclick = () => { try { localStorage.removeItem(ASK); } catch (e) {} };
   location.href = $("back").href;            // most browsers want the tap instead
 }
-sb.auth.onAuthStateChange((e, s) => { if (s) hand(s); });
+sb.auth.onAuthStateChange((e, s) => { if (s && !DBX.has("dropbox")) hand(s); });
 if (/error_description=/.test(location.hash + location.search)) say("That didn't work", "Try again.");
 $("google").onclick = () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: here } });
 $("mail").onclick = async () => {

@@ -6,7 +6,17 @@
    What the app offers is window.TowerApp; the contract is docs/contracts/android-app.md in the Tower Control repo. */
 (function () {
   "use strict";
-  const A = window.TowerApp; if (!A || !A.call) return;
+  const A = window.TowerApp;
+  /* Dropbox connected from inside the app: its sign-in runs in the phone's own browser (Dropbox's page, above all with
+     Google, doesn't work inside an app), so Dropbox's answer arrives in this browser. An answer to something this tab
+     never asked goes on to the page that hands it to the app. A browser's own connection (it asked, in this tab) is untouched. */
+  if (!A) { try {
+    const q = new URLSearchParams(location.search);
+    if (/Android/.test(navigator.userAgent) && q.has("state") && (q.has("code") || q.has("error")) && !sessionStorage.getItem("tc-dbx-go")) {
+      location.replace("app-signin.html?dropbox=1&" + new URLSearchParams([...q].filter(([k]) => k === "state" || k === "code" || k === "error")));
+    }
+  } catch (e) {} }
+  if (!A || !A.call) return;
 
   /* ---------- the session from signing in: in place before the page asks who is signed in ---------- */
   try { const s = A.takeSession(); if (s) { const { k, v } = JSON.parse(s); if (/^sb-[a-z0-9]+-auth-token$/.test(k)) localStorage.setItem(k, v); } } catch (e) {}

@@ -89,6 +89,21 @@ function wav(secs) { const n = 8000 * secs, b = Buffer.alloc(44 + n, 128); b.wri
   const q = await (await browser.newContext()).newPage(); await q.goto(base + '/__page');
   assert.deepStrictEqual(await q.evaluate(() => [typeof window.TCAppDir, typeof window.__tcAppEvent, typeof window.TCApp, /native code/.test(String(window.showDirectoryPicker || 'native code'))]), ['undefined', 'undefined', 'undefined', true]);
 
+  // Dropbox connected from the app: the answer lands in the phone's browser and is handed on to the app; a browser's own connection is left alone
+  const android = await browser.newContext({ userAgent: 'Mozilla/5.0 (Linux; Android 12) Chrome/120 Mobile' }), d = await android.newPage(); d.on('pageerror', e => errs.push(e.message));
+  await d.route('**/app-signin.html*', r => r.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(root, 'tower/app-signin.html'), 'utf8') }));
+  await d.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: 'window.supabase={createClient:()=>({auth:{onAuthStateChange(){},signInWithOAuth(){},signInWithOtp(){}}})}' }));
+  await android.route(u => u.pathname === '/__tower/', r => r.fulfill({ contentType: 'text/html', body: '<script src="/tower/app-shell.js"></script><script>window.stayed = 1</script>' }));
+  await d.goto(base + '/__tower/?code=abc_1-2&state=xyz&extra=1', { waitUntil: 'commit' }).catch(() => {}); await d.waitForSelector('#back:not([hidden])');
+  assert.strictEqual(await d.getAttribute('#back', 'href'), 'intent://dropbox?code=abc_1-2&state=xyz#Intent;scheme=towercontrol;package=com.towercontrol.app;end');
+  assert.ok(/One more step/.test(await d.textContent('#h')) && await d.isHidden('#ways') && !/code=/.test(d.url()));
+  await d.goto(base + '/__tower/?error=access_denied&state=xyz', { waitUntil: 'commit' }).catch(() => {}); await d.waitForFunction(() => /wasn't connected/.test((document.querySelector('#h') || {}).textContent || ''));
+  assert.ok(/wasn't connected/.test(await d.textContent('#h')) && /intent:\/\/dropbox\?error=access_denied&state=xyz#/.test(await d.getAttribute('#back', 'href')));
+  const d2 = await android.newPage(); await d2.goto(base + '/__tower/'); await d2.evaluate(() => sessionStorage.setItem('tc-dbx-go', '{}')); await d2.goto(base + '/__tower/?code=abc&state=xyz');
+  assert.strictEqual(await d2.evaluate(() => window.stayed), 1, 'this browser asked itself: it finishes itself');
+  await q.route(u => u.pathname === '/__tower/', r => r.fulfill({ contentType: 'text/html', body: '<script src="/tower/app-shell.js"></script><script>window.stayed = 1</script>' }));
+  await q.goto(base + '/__tower/?code=abc&state=xyz'); assert.strictEqual(await q.evaluate(() => window.stayed), 1, 'not an Android phone: as before');
+
   assert.deepStrictEqual(errs, []);
   await browser.close(); srv.close(); console.log('ok: app-shell.js');
 })().catch(e => { console.error(e); process.exit(1); });
