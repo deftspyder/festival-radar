@@ -738,7 +738,12 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   async function boot() {
     // the phone closed the app while a mix or Arrivals was open in the background: back there (those pages note it)
     try { const u = JSON.parse(localStorage.getItem("tc-place-url") || "null"); localStorage.removeItem("tc-place-url");
-      if (u && navigator.onLine !== false && Date.now() - u.t < 4 * 3600e3 && !location.hash && !location.search && /^(festival-radar\/|[^/]*\/)?(research-next\.html|arrivals\/(audition\.html)?)\?[^#]*from=tower/.test(u.u)) { location.href = "../" + u.u.replace(/^.*?(research-next\.html|arrivals\/)/, "$1"); return; } } catch (e) {}
+      if (u && navigator.onLine !== false && Date.now() - u.t < 4 * 3600e3 && !location.hash && !location.search && /^(festival-radar\/|[^/]*\/)?(research-next\.html|arrivals\/(audition\.html)?)\?[^#]*from=tower/.test(u.u)) {
+        // as its own step after this page has loaded, so the phone's Back leads here again: to the set the mix belongs to, else Home
+        const to = "../" + u.u.replace(/^.*?(research-next\.html|arrivals\/)/, "$1"), set = (/[?&]set=([\w~.:-]+)/.exec(to) || [])[1];
+        if (set) history.replaceState(history.state, "", "#set=" + set);
+        if (document.readyState !== "complete") await new Promise(r => addEventListener("load", r, { once: true }));
+        setTimeout(() => { location.href = to; }, 0); return; } } catch (e) {}
     draw();
     await Promise.all([KP.start(), SC.start()]);
     // with no signal, or one too weak to answer, it opens from what the phone kept
