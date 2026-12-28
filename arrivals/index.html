@@ -276,6 +276,13 @@ const GROUPS = [["All genres", /^top 100/], ["House", /^(house|deep house|tech h
 const group = name => (GROUPS.find(([, rx]) => rx.test(String(name || "").trim().toLowerCase())) || ["Other"])[0];
 // Opened from Tower Control's phone app (tower/): Back returns there, and Audition comes back here
 const TOWER = new URLSearchParams(location.search).get("from") === "tower";
+if (TOWER) {
+/* Left for another app and closed by the phone meanwhile (Bill, 28 Dec 2026): the phone app opens here again. The address is
+   noted only while this page is in the background, and forgotten when you come back or go to another page. tower/app.js reads it. */
+(() => { let gone = 0; const K = "tc-place-url";
+  addEventListener("pagehide", () => { gone = 1; localStorage.removeItem(K); }); addEventListener("pageshow", () => { gone = 0; });
+  document.addEventListener("visibilitychange", () => { if (gone) return; if (document.hidden) localStorage.setItem(K, JSON.stringify({ t: Date.now(), u: location.pathname.split("/").slice(-2).join("/") + location.search + location.hash })); else localStorage.removeItem(K); }); })();
+}
 const aud = q => "audition.html" + (q || "") + (TOWER ? (q ? "&" : "?") + "from=tower-arrivals" : "");
 let route = "", arg = "", mode = "open", side = "top", editOrder = null, playingId = null;
 try { mode = localStorage.getItem("ar-mode") === "all" ? "all" : "open"; } catch (e) {}

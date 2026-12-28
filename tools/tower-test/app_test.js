@@ -300,6 +300,14 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.go('', true); ok(p.url().endsWith('#set=' + B), 'then that set is the place');
     await p.back(); await p.go('', true); ok(await p.has('.home') && !/#/.test(p.url()), 'left on Home: opens on Home');
     await p.tap('open:' + A); await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'an address that names another screen wins too');
+    // Arrange is a page of the set, so it comes back too; a mix or Arrivals left in the background comes back by its address
+    await p.go('#set=' + A); await p.tap(`stage:${A}:arrange`); const arr = await p.txt('.body'); await p.go('', true); ok(await p.txt('.body') === arr && p.url().endsWith('#set=' + A), 'closed on Arrange: opens on Arrange');
+    const mix = 'research-next.html?from=tower&act=all&set=' + A, note = (u, t) => p.evaluate(([u, t]) => localStorage.setItem('tc-place-url', JSON.stringify({ t, u })), [u, t]);
+    await note('festival-radar/' + mix, Date.now()); await p.goto('about:blank'); await p.goto(p.home); await p.waitForURL(/research-next/, { timeout: 4000 }).catch(() => {}); ok(p.url().endsWith('/' + mix), 'closed while a mix was open: opens on that mix');
+    await p.goto('about:blank'); await p.goto(p.home); await p.waitForSelector('.top h2'); ok(/\/tower\/(#|$)/.test(p.url()), 'only once: Back from the mix is the app');
+    await note('festival-radar/' + mix, Date.now() - 5 * 3600e3); await p.go('', true); ok(/\/tower\//.test(p.url()), 'not after four hours');
+    await note('https://elsewhere.example/x?from=tower', Date.now()); await p.go('', true); ok(/\/tower\//.test(p.url()), 'never to an address that is not a mix or Arrivals');
+    await note('arrivals/audition.html?from=tower-arrivals', Date.now()); await p.goto('about:blank'); await p.goto(p.home); await p.waitForURL(/audition/, { timeout: 4000 }).catch(() => {}); ok(/arrivals\/audition\.html\?from=tower-arrivals$/.test(p.url()), 'the same for Arrivals');
     await p.done();
   };
   parts.twice = async () => {

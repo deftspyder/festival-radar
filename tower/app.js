@@ -736,6 +736,9 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     return { views: V, sheet: sh, pq: sh && p.pq || "", lq: whole && p.lq || "", fq: whole && p.fq || "", y: whole ? p.y : 0, sy: sh ? p.sy : 0 };
   }
   async function boot() {
+    // the phone closed the app while a mix or Arrivals was open in the background: back there (those pages note it)
+    try { const u = JSON.parse(localStorage.getItem("tc-place-url") || "null"); localStorage.removeItem("tc-place-url");
+      if (u && Date.now() - u.t < 4 * 3600e3 && !location.hash && !location.search && /^(festival-radar\/|[^/]*\/)?(research-next\.html|arrivals\/(audition\.html)?)\?[^#]*from=tower/.test(u.u)) { location.href = "../" + u.u.replace(/^.*?(research-next\.html|arrivals\/)/, "$1"); return; } } catch (e) {}
     draw();
     await Promise.all([KP.start(), SC.start()]);
     // with no signal, or one too weak to answer, it opens from what the phone kept
