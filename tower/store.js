@@ -168,6 +168,8 @@
     for (const e of mine().filter(x => x.done && isDel(x) && !D.sets.has(x.set))) mine().filter(x => x.set === e.set).forEach(drop);      // a deleted set: nothing of it is left to show
     for (const e of mine().filter(x => x.done)) { const v = e.set === "_shared" ? D.shared : D.sets.get(e.set); if (v && (v.seen || 0) >= e.id) drop(e); }
   }
+  // has your PC sent anything since this phone last read it all? One small question; unsure counts as yes
+  async function synced() { try { const { data, error } = await sb.from("tc_meta").select("key,value").eq("key", "sync").maybeSingle(); return !!error || (((data || {}).value || {}).at || 0) !== D.synced; } catch (e) { return true; } }
   let polling = 0;
   async function poll(full) {
     clearTimeout(polling);
@@ -175,6 +177,7 @@
     else if (!document.hidden && D.me) {
       try {
         if (mine().some(e => !e.id)) await send();
+        if (full && !D.old && D.ready) full = await synced();      // back at the front: everything again only if your PC has sent since
         if (full || D.old) await load(); else { await loadSets(); await settle(); }
         D.offline = false;
       } catch (e) { D.offline = true; }
