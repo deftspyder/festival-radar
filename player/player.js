@@ -49,10 +49,11 @@ class TcPlayer {
     return this.ask("track", [deck, l, r, at, length], [l.buffer, r.buffer]);
   }
   // The rest of a song, also while it plays: a little at a time, so the sound never waits for it. False when the deck holds another song by now.
-  async more(deck, song, buffer, from, to) {
+  // Samples `from` to `to` of the buffer belong at `at` in the song.
+  async more(deck, song, buffer, from, to, at = from) {
     for (let i = from; i < to; i += 16384) {
       const [l, r] = this.cut(buffer, i, Math.min(to, i + 16384));
-      if (!await this.ask("more", [deck, song, l, r, i], [l.buffer, r.buffer])) return false;
+      if (!await this.ask("more", [deck, song, l, r, at + i - from], [l.buffer, r.buffer])) return false;
     }
     return true;
   }

@@ -26,7 +26,10 @@
   /* Only the stretch of a part that a mix plays, so it can start before all of it is here and decoded. Works because these parts have one
      fixed bitrate (cut_part): every frame's place is known. The file's start, which holds the mark, is joined to the frames of the stretch,
      a whole number of samples further on. get(from, to): those bytes of the file. want: seconds of the song. Resolves to what part() gives
-     and where it goes in the whole part: samples `good` to `upto` of buf belong at `at`. null: not a file this works for. */
+     and where it goes in the whole part: samples `good` to `upto` of buf belong at `at`. has: the seconds of the song that are here, without
+     a limit where the part itself starts or ends. null: not a file this works for. */
+  // about which bytes of a part hold these seconds: to ask for them before its start has said how it is made (fr_sync.py makes them all at 160)
+  const about = (from_s, want) => [Math.max(0, Math.floor((want[0] - from_s - 1.5) * 20000) - 8192), Math.ceil((want[1] - from_s + 0.3) * 20000) + 8192];
   const KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], HEAD = 15, WARM = 3, MARK_AT = 0.05, HEAD_BYTES = 12288;
   async function stretch(get, from_s, want, sr, decode) {
     const u = await get(0, HEAD_BYTES), o = u[0] === 73 && u[1] === 68 && u[2] === 51 ? 10 + (u[6] << 21 | u[7] << 14 | u[8] << 7 | u[9]) : 0;     // an ID3 tag comes first
@@ -41,7 +44,7 @@
     const x = new Uint8Array(cut + i1 - i0); x.set(u.subarray(0, cut)); x.set(b.subarray(i0, i1), cut);
     // the browser's change of sample rate has no music to go on with at the end: the last samples are left out
     const s = part(await decode(x.buffer), from_s), upto = s.buf.length - 64, good = k === HEAD ? 0 : (HEAD + WARM) * samples, moved = Math.round((k - HEAD) * samples);
-    return Object.assign(s, { good: Math.ceil(good), upto, at: Math.ceil(good) + moved, has: [s.from + (good + moved) / sr, s.from + (upto + moved) / sr] });
+    return Object.assign(s, { good: Math.ceil(good), upto, at: Math.ceil(good) + moved, has: [k === HEAD ? -Infinity : s.from + (good + moved) / sr, b.length < Math.ceil(place(end)) + 8 - off ? Infinity : s.from + (upto + moved) / sr] });
   }
   const secs = def => { const t = def.tempo; return 16 * t.a_beat_s + TcMixdef.timeAt(t, t.overlap_beats + 16); };      // as research-next.html shows it
   function wav(b) {
@@ -72,5 +75,5 @@
     await p.seek(info.start); await p.play();
     return { buf: await c.startRendering(), info };
   }
-  window.TCMixFile = { span, cut, part, stretch, make, render };
+  window.TCMixFile = { span, cut, part, stretch, about, make, render };
 })();
