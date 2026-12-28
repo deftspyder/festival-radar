@@ -300,6 +300,12 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.go('', true); ok(p.url().endsWith('#set=' + B), 'then that set is the place');
     await p.back(); await p.go('', true); ok(await p.has('.home') && !/#/.test(p.url()), 'left on Home: opens on Home');
     await p.tap('open:' + A); await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'an address that names another screen wins too');
+    // seen on the test phone, 28 Dec 2026: in a playlist, over to another app and back, Back twice to Home, the app is ended: it opened in the old playlist
+    await p.go('#set=' + A); await p.tap(`stage:${A}:discover`); await p.tap(`sheet:pls:${A}`); await p.tap(`sheet:plist:${A}:3`);
+    const front = h => p.evaluate(h => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, h), noted = () => p.evaluate(() => localStorage.getItem('tc-place'));
+    await front(true); ok(/plist/.test(await noted()), 'in the background: the playlist is noted'); await front(false); ok(await noted() === null, 'back at the front: the note is gone');
+    await p.evaluate(() => { for (const t of ['pagehide']) addEventListener(t, e => e.stopImmediatePropagation(), true); });      // ended by the phone: the page gets no word
+    await p.go('', true); ok(await p.has('.home'), 'ended while at the front: no old place, it opens on Home');
     await p.done();
   };
   parts.twice = async () => {
