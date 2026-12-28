@@ -155,23 +155,22 @@ const H = require('./harness.js');
     await p.click('#oOut');
     ok(await until(() => rates(db).length === 2), tag + 'tapping the notice tries again');
 
-    // ---- 10. the list view says where a rating is
+    // ---- 10. Settings says where a rating is
     db = H.baseDb(); p = await t.phone(db);
     await p.open(page);
-    await p.T(() => { document.querySelector('#oGear').click(); document.querySelector('#sList').click(); });
-    await p.waitForSelector('#pairList');
+    const said = async () => { await p.click('#oGear'); const t = await p.textContent('#sheetRoot'); await p.click('#sheetRoot [data-close]'); return t; };
     db.down = true;
     await p.T(() => { TC_TEST.send({ option_id: '1-2-4-1', kind: 'rate', rating: 4 }); });
     await p.waitForTimeout(500);
-    ok(/1 saved on this phone/.test(await p.textContent('#syncLine')), tag + 'list view: the line under the title says 1 saved on this phone');
+    ok(/1 of your ratings saved on this phone, not sent yet/.test(await said()), tag + 'Settings: 1 of your ratings saved on this phone');
     db.down = false; await p.T(() => window.dispatchEvent(new Event('online')));
-    ok(await until(async () => /1 sent, waiting for your PC/.test(await p.textContent('#syncLine'))), tag + 'then: 1 sent, waiting for your PC');
+    ok(await until(() => rates(db).length === 1) && /1 sent, waiting for your PC/.test(await said()), tag + 'then: 1 sent, waiting for your PC');
 
     // ---- 11. two tabs of the page in one browser, no connection: a rating in one tab is not wiped by the other
     db = H.baseDb(); p = await t.phone(db);
     await p.open(page);
     const p2 = await p.context().newPage(); p2.open = p.open; p2.T = fn => p2.evaluate(fn);
-    await p2.goto(p.url()); await p2.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates, #pairList, .h-sets, #hStart'), null, { timeout: 8000 });
+    await p2.goto(p.url()); await p2.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates, .h-sets, #hStart'), null, { timeout: 8000 });
     db.down = true;
     await p.T(() => { TC_TEST.send({ option_id: '1-2-4-1', kind: 'rate', rating: 5 }); });
     await p.waitForTimeout(300);
@@ -188,7 +187,7 @@ const H = require('./harness.js');
     db = H.baseDb(); p = await t.phone(db);
     await p.open(page);
     const p3 = await p.context().newPage(); p3.T = fn => p3.evaluate(fn);
-    await p3.goto(p.url()); await p3.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates, #pairList, .h-sets, #hStart'), null, { timeout: 8000 });
+    await p3.goto(p.url()); await p3.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates, .h-sets, #hStart'), null, { timeout: 8000 });
     db.down = true;
     await p.T(() => { TC_TEST.send({ option_id: '1-2-4-1', kind: 'rate', rating: 5 }); });
     await p.waitForTimeout(300);

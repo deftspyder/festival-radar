@@ -82,7 +82,7 @@ window.TcMixes = R => {
   const LINE = { v: ["Volume", "v"], b: ["Bass", "e"], f: ["Filter", "f"] }, REST = { v: 1, b: 1, f: 0 };
   const icon = (L, keep) => { const P = R.PALS[R.SET.pal], q = (d, floor) => ["f", "b", "v"].map((n, i) => { const p = n === "b" && keep ? L[d + n] && [[0, 1], [1, 1]] : L[d + n];
     return p ? `<path d="M${p.map(([t, v]) => `${(3 + t * 44).toFixed(1)} ${(floor - 2 + i - v * 10).toFixed(1)}`).join("L")}" stroke="${P[LINE[n][1]]}"/>` : ""; }).join("");
-    return `<svg class="si" viewBox="1 0 48 30" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M2 15.5H48" stroke="#5a5468" style="stroke-width:1"/><g stroke-linejoin="round" stroke-linecap="round">${q("A", 13)}${q("B", 28)}</g></svg>`; };
+    return `<svg class="si" viewBox="1 0 48 30" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M2 15.5H48" stroke="#5c5c60" style="stroke-width:1"/><g stroke-linejoin="round" stroke-linecap="round">${q("A", 13)}${q("B", 28)}</g></svg>`; };
   const fxIcon = f => { const b = R.FX_BTN.find(x => R.FX_ID[x[0]] === f); return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${b[2]}"/></svg>`; };
   const fxName = f => (R.FX_BTN.find(x => R.FX_ID[x[0]] === f) || [f])[0];
   const badges = fx => fx && fx.length ? `<span class="mx-fx">${fx.slice(0, fx.length > 2 ? 1 : 2).map(f => `<i title="${fxName(f)}">${fxIcon(f)}</i>`).join("")}${fx.length > 2 ? `<i>+${fx.length - 1}</i>` : ""}</span>` : "";
@@ -298,17 +298,17 @@ window.TcMixes = R => {
     for (const [d, floor] of [["A", g.mid], ["B", h]]) for (const [x, t, lo, hi, col] of W[d]) { const v = at(d, "v", t) * (1 - .45 * at(d, "f", t)) * (g.mid - 14), a = lo * (bass ? at(d, "b", t) : 1) * v, b = hi * v; c.fillStyle = col; c.globalAlpha = .36; c.fillRect(x, floor - Math.max(a, b), 1.5, Math.max(a, b)); c.globalAlpha = .4; c.fillRect(x, floor - b, 1.5, b); }
     c.globalAlpha = 1; if (W.wait) setTimeout(() => E && draw(), 400);
     const v1 = (x, dash) => { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); };
-    c.lineWidth = 1; c.strokeStyle = "#6a6379"; c.beginPath(); c.moveTo(0, g.mid + .5); c.lineTo(w, g.mid + .5); c.stroke();
+    c.lineWidth = 1; c.strokeStyle = "#5c5c60"; c.beginPath(); c.moveTo(0, g.mid + .5); c.lineTo(w, g.mid + .5); c.stroke();
     c.strokeStyle = "#ffffff17"; for (let i = 1; i < n / 4; i++) v1(Math.round(g.X(i * 4 / n)) + .5);
     c.setLineDash([3, 3]); c.strokeStyle = "#8a8a96"; v1(Math.round(g.X(0)) + .5); v1(Math.round(g.X(1)) + .5); c.setLineDash([]);
     // each effect, where it starts and ends, on A's half: from the definition that plays
     const hv = R.heard(opt()), gm = R.geom(hv), spans = R.fxSpans(gm, hv.def, hv.def.recipe.fx); c.font = "600 12px system-ui, sans-serif"; c.textBaseline = "middle";
     spans.forEach((s, i) => { const X = t => g.X(gm.beat(t) / n), a = Math.max(0, X(s.t0)), z = Math.min(w, X(s.t1)), y = g.mid * .36 + i * 18, name = fxName(s.k), tw = c.measureText(name).width + 10, tx = Math.min(Math.max(0, tw <= z - a ? a : a - tw), w - tw);
-      c.fillStyle = "#c9a6ff"; c.globalAlpha = .09; c.fillRect(a, 0, z - a, g.mid); c.globalAlpha = .85; c.fillStyle = "#0b0a0f"; c.fillRect(Math.min(a, tx), y, Math.max(tw, z - Math.min(a, tx)), 15); c.fillStyle = "#c9a6ff"; c.globalAlpha = .4; c.fillRect(a, y, z - a, 15); c.globalAlpha = 1; c.fillRect(a, y, 2, 15); c.fillRect(z - 2, y, 2, 15); c.fillStyle = "#f3ecff"; c.fillText(name, tx + 6, y + 8); });
+      c.fillStyle = "#c4c4c8"; c.globalAlpha = .09; c.fillRect(a, 0, z - a, g.mid); c.globalAlpha = .85; c.fillStyle = "#0d0d0e"; c.fillRect(Math.min(a, tx), y, Math.max(tw, z - Math.min(a, tx)), 15); c.fillStyle = "#c4c4c8"; c.globalAlpha = .4; c.fillRect(a, y, z - a, 15); c.globalAlpha = 1; c.fillRect(a, y, 2, 15); c.fillRect(z - 2, y, 2, 15); c.fillStyle = "#f3ecff"; c.fillText(name, tx + 6, y + 8); });
     for (const q of ["f", "b", "v"].filter(x => x !== E.act).concat(E.act)) for (const d of "AB") { const act = q === E.act; if (!L[d + q] && !act) continue;
       const p = pts(d + q), xy = p.map(([t, v]) => [g.X(t), g.Y(d, q, v)]), dim = act ? 1 : .42; if (d === "A") xy.unshift([0, xy[0][1]]); else xy.push([w, xy[xy.length - 1][1]]);
       c.strokeStyle = P[LINE[q][1]]; c.lineJoin = "round"; c.beginPath(); xy.forEach((z, i) => i ? c.lineTo(...z) : c.moveTo(...z)); c.globalAlpha = .25 * dim; c.lineWidth = act ? 9 : 6; c.stroke(); c.globalAlpha = dim; c.lineWidth = act ? 3.5 : 2.25; c.stroke();
-      if (act) p.forEach(([t, v], i) => { const s = E.sel && E.sel.k === d + q && E.sel.i === i, x = g.X(t), y = g.Y(d, q, v); if (s) { c.globalAlpha = .3; c.beginPath(); c.arc(x, y, 22, 0, 7); c.fillStyle = P[LINE[q][1]]; c.fill(); c.globalAlpha = 1; } c.beginPath(); c.arc(x, y, s ? 11 : fixed(d + q, i) ? 5 : 8.5, 0, 7); c.fillStyle = s ? "#fff" : "#0b0a0f"; c.fill(); c.lineWidth = 3; c.stroke(); });
+      if (act) p.forEach(([t, v], i) => { const s = E.sel && E.sel.k === d + q && E.sel.i === i, x = g.X(t), y = g.Y(d, q, v); if (s) { c.globalAlpha = .3; c.beginPath(); c.arc(x, y, 22, 0, 7); c.fillStyle = P[LINE[q][1]]; c.fill(); c.globalAlpha = 1; } c.beginPath(); c.arc(x, y, s ? 11 : fixed(d + q, i) ? 5 : 8.5, 0, 7); c.fillStyle = s ? "#fff" : "#0d0d0e"; c.fill(); c.lineWidth = 3; c.stroke(); });
       c.globalAlpha = 1; }
     head();
   }

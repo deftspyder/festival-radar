@@ -20,7 +20,7 @@ const H = require('./harness.js');
   await p.click('.h-top .o-bk'); ok(await at(p) === '/tower/', 'and it does');
 
   p = await open(db0(), '&from=tower&act=complete&set=set_fri');
-  ok(await pair(p) === 'BB2CC' && /Friday warm-up/.test(await p.textContent('#oPl')) && /1 to go/.test(await p.textContent('#oCt')), 'a set to complete: its mix, its name, only its own count');
+  ok(await pair(p) === 'BB2CC' && /Friday warm-up/.test(await p.textContent('#oPl')) && /1 to approve/.test(await p.textContent('#oCt')), 'a set to complete: its mix, its name, only its own count');
   ok(await p.T(() => window.TC_TEST.PL.paused !== false), 'nothing plays by itself');
   await p.click('#oBk'); ok(await at(p) === '/tower/#set=set_fri', 'Back returns to the set');
   let db = db0(); p = await open(db, '&from=tower&act=complete&set=set_fri');
@@ -30,7 +30,7 @@ const H = require('./harness.js');
   db = db0(); db.asked = []; p = await open(db, '&from=tower&act=complete&set=set_fri');
   ok(db.asked[0] === 'in' && await pair(p) === 'BB2CC', 'a set to complete asks for its own pairs first: ' + db.asked.join(', '));
   ok(await p.T(() => new Promise(y => { const t0 = Date.now(), k = setInterval(() => { const n = Object.keys(window.TC_TEST.OPTS()).length; if (n >= 4 || Date.now() - t0 > 5000) { clearInterval(k); y(n); } }, 50); })) >= 4
-    && db.asked.includes('all') && await pair(p) === 'BB2CC' && /1 to go/.test(await p.textContent('#oCt')), 'the other mixes arrive behind it, and the mix on screen and the count stay');
+    && db.asked.includes('all') && await pair(p) === 'BB2CC' && /1 to approve/.test(await p.textContent('#oCt')), 'the other mixes arrive behind it, and the mix on screen and the count stay');
   db = db0(); db.asked = []; p = await open(db, '&from=tower&act=improve&set=set_fri');
   ok(db.asked[0] === 'in' && await pair(p) === 'AA2BB', 'a set to improve does the same: ' + db.asked.join(', '));
   db = db0(); db.asked = []; p = await open(db, '&from=tower&act=complete&set=set_new');
@@ -70,6 +70,13 @@ const H = require('./harness.js');
   p = await open(db0(false), '&from=tower'); await p.click('#oBk'); ok(await at(p) === '/tower/', 'no sets yet: Back still goes home');
   p = await open(db0(false), '&from=tower&pair=AA2BB&opt=%22%3E%3Cimg&set=%22%3E%3Cb'); ok(!(await p.$('#oPl b, main img')), 'odd link text is never drawn as HTML');
 
+  // the gear opens the app's one Settings page, and Back leads to the same mix; without the app this page's own Settings opens (Bill, 28 Dec 2026)
+  p = await open(db0(), '&from=tower&act=improve&set=all'); await p.click('#oSkip'); await p.waitForTimeout(300); const was = [await pair(p), await sel(p)];
+  await p.click('#oGear'); ok(await at(p) === '/tower/#settings=research', 'the gear opens Settings in Tower Control at Research');
+  await p.T(() => localStorage.setItem('tcr-n', '5')); await p.goBack(); await p.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates'), null, { timeout: 8000 });
+  ok(await pair(p) === was[0] && /^Improve/.test(await p.textContent('#oPl')), 'Back leads to the same mix: ' + was + ' ' + await pair(p)); await p.T(() => localStorage.removeItem('tcr-n'));
+  p = await open(db0(), '&from=tower'); const url = p.url(), tower = url.replace(/research-next.*/, 'tower/'); await p.goto(tower); await p.goto(url + '#people'); await p.waitForSelector('#sheetRoot [data-close]');
+  ok(/Who can open Research/.test(await p.textContent('#sheetRoot')), 'People opens on its own from the app'); await p.click('#sheetRoot [data-close]'); ok(await at(p) === '/tower/', 'and closing it goes back there');
   p = await open(db0(), '&act=complete&pair=AA2BB&set=set_fri');
   ok(!!(await p.$('.h-acts')) && await p.getAttribute('.h-top .o-bk', 'href') === './', 'without from=tower: as before');
   await t.stop();

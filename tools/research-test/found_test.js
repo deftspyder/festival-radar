@@ -26,7 +26,7 @@ const ops = db => db.edits.flatMap(e => e.payload.ops), sent = p => wait(p, () =
 const cards = p => p.evaluate(() => [...document.querySelectorAll('.o-way')].map(x => x.dataset.way));
 async function open(T, db, q, music = true) {
   const p = await T.phone(db, { w: 412, h: 915, dsf: 2 }); await p.open('research-next.html', q);
-  if (music) { await p.click('#oGear'); await p.setInputFiles('#sMusicF', MUSIC); await p.waitForTimeout(150); await p.click('[data-close]'); }
+  if (music) { await p.evaluate(() => TC_TEST.setSheet());      /* its own Settings: from Tower Control the gear leads to the app's */ await p.setInputFiles('#sMusicF', MUSIC); await p.waitForTimeout(150); await p.click('[data-close]'); }
   return p;
 }
 // a music folder of its own, inside a folder as on a phone
@@ -65,7 +65,7 @@ const TESTS = {
   },
   async set(T, ok) {
     const db = db0(), p = await open(T, db, '&from=tower&act=complete&set=set_a'); const keys = await p.evaluate(() => [...document.querySelectorAll('#oNext [data-go], #oNext button')].length);
-    ok(await p.evaluate(() => TC_TEST.ui.cp) === 'BB2CC' && /2 to go/.test(await p.locator('#oCt').innerText()), 'a set: your PC\'s list first, and the pair it has nothing for counts too ' + keys);
+    ok(await p.evaluate(() => TC_TEST.ui.cp) === 'BB2CC' && /2 to approve/.test(await p.locator('#oCt').innerText()), 'a set: your PC\'s list first, and the pair it has nothing for counts too ' + keys);
     await p.click('[data-or="5"]'); await wait(p, () => TC_TEST.ui.cp === 'AA2BB'); ok((await cards(p)).length >= 2, 'then that pair, with what the phone found');
   },
   async edges(T, ok) {
