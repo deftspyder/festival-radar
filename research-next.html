@@ -1884,7 +1884,7 @@ audio.addEventListener("pause", () => { if (PL.mode === "mp3") { PL.paused = tru
 // sounds the same here and on the PC. Each song comes from the music folder picked this visit, else from the part of it
 // your PC uploaded (a private bucket only your account can read). With neither, or if anything fails, the page plays the
 // stems or the preview as before.
-const PARTS = "tc-parts", MARK_GAP = 0.15;   // fr_sync.py cut_part: every part starts with a click, then this much silence
+const PARTS = "tc-parts", PARTS_KEPT = 120, MARK_GAP = 0.15;   // fr_sync.py cut_part: every part starts with a click, then this much silence
 const CAN_TC = !!(window.AudioWorkletNode && window.WebAssembly && window.TcPlayer && window.TcMixdef);
 const MUSIC = new Map();   // file name -> File, from the folder picked this visit. Never uploaded, read only when its mix plays.
 const fold = n => String(n).normalize("NFC").toLowerCase();
@@ -2036,10 +2036,21 @@ const TC = {
   async fromFile(o, k, f) {
     return TCMixFile.cut(await this.decode(await f.arrayBuffer()), this.span(o, k), song(o[k]).duration, (c, n, sr) => actx.createBuffer(c, n, sr));
   },
-  async fromPart(part) {
+  // A part is downloaded once and then kept on this phone: on a slow connection the same two parts took 1 to 19 s at every
+  // opening of a mix. Its name is made from the song file and the stretch it holds (fr_sync.py), so a kept one is never out
+  // of date. The newest PARTS_KEPT stay (about 100 MB); older ones go, and come again from the site when they are needed.
+  async partBytes(part) {
+    const key = new URL("tc-part/" + part.path, location.href).href; let box = null;
+    try { box = await caches.open("tc-parts-1"); const h = await box.match(key); if (h) return await h.arrayBuffer(); } catch (e) {}
     const u = await urlFor(part.path, PARTS); if (!u) throw new Error("no link");
     const r = await fetch(u); if (!r.ok) throw new Error("the part didn't load");
-    return TCMixFile.part(await this.decode(await r.arrayBuffer()), part.from_s);
+    const ab = await r.arrayBuffer();
+    if (box) box.put(key, new Response(ab.slice(0), { headers: { "content-type": "audio/mpeg" } }))      // a copy: decoding takes the bytes away
+      .then(async () => { const k = await box.keys(); for (const q of k.slice(0, Math.max(0, k.length - PARTS_KEPT))) await box.delete(q); }).catch(() => {});
+    return ab;
+  },
+  async fromPart(part) {
+    return TCMixFile.part(await this.decode(await this.partBytes(part)), part.from_s);
   },
   sound(key, make) {
     let p = this.SND.get(key);
