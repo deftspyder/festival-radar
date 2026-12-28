@@ -299,9 +299,15 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
 ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span class="st ${TC.away() ? "" : "ok"}">${ic(TC.away() ? "bad" : "ok")}</span><div><h3>${!at ? "No PC connected" : TC.away() ? "Not connected" : "Connected"}</h3><p>${p ? pl(p, "change") + " waiting for your PC" : TC.away() ? "Your PC analyzes songs and finds mixes for you" : "Everything is synced"}</p>${at ? `<p>Last heard from ${clock(at)}</p>` : ""}</div></div></section></div>`; },
   };
 
-  const moreSet = () => { const m = Object.assign({ sw: "w", vib: 1, n: 3, wf: "Song sections", lc: "Pink, cyan, yellow" }, S.mk), seg = (k, L) => `<div class="tps s2">${L.map(([v, t]) => `<button class="opt ${m[k] === v ? "on" : ""}" data-a="mk:${k}:${v}" aria-pressed="${m[k] === v}">${t}</button>`).join("")}</div>`;
-    return `<section class="box"><h3 class="h">Hear new music</h3><h4 class="h4">Swipe right means</h4>${seg("sw", [["w", "Want"], ["p", "Pass"]])}<button class="wtg" data-a="mk:vib" role="switch" aria-checked="${!!m.vib}"><span>Vibrate when you choose</span><span class="tog ${m.vib ? "on" : ""}"><i></i></span></button><h4 class="h4">Songs you want go to</h4><p class="cap">Your Tower Control PC. Change how on the PC's Arrivals page.</p></section>
-<section class="box"><h3 class="h">Research</h3><div class="row stp2"><span class="sp">Versions to compare<small>Plays them by itself the first time you hear two songs together</small></span>${key("mk:n:-1", ic("minus"), "sq", 'aria-label="Fewer"')}<b>${m.n}</b>${key("mk:n:1", ic("plus"), "sq", 'aria-label="More"')}</div><h4 class="h4">Lowest score to show</h4><input type="range" min="40" max="95" value="70" aria-label="Lowest score to show"><p class="cap">Set to 70 today</p><div class="li"><div><h3>Mix panel</h3><p>Which mixes show, and their order</p></div>${ic("next")}</div><h4 class="h4">Waveform colors</h4>${seg("wf", [["Song sections", "Song sections"], ["Syndicate", "Syndicate"], ["Serato", "Serato"], ["rekordbox", "rekordbox"]])}<h4 class="h4">Volume, bass and filter lines</h4>${seg("lc", [["Pink, cyan, yellow", "Synthwave"], ["n", "Neon City"], ["o", "Outrun"]])}</section>`; };
+  /* The settings of the other screens, in one place (Bill, 28 Dec 2026). They stay where Audition and Research read them:
+     this phone's storage, under those pages' own names (arrivals/data.js "arr-dev-", research-next.html "tcr-"). */
+  const PREF = { swipe: ["arr-dev-aud_swipe", "right-want"], vib: ["arr-dev-aud_vibrate", true], n: ["tcr-n", 3], thr: ["tcr-thr", 70], skin: ["tcr-skin", "sec"], pal: ["tcr-pal", "synth"] };
+  const pref = k => { let v = null; try { v = localStorage.getItem(PREF[k][0]); if (v && k === "swipe" || k === "vib") v = JSON.parse(v); } catch (e) {} return v == null ? PREF[k][1] : v; };
+  const prefSet = (k, v) => { try { localStorage.setItem(PREF[k][0], PREF[k][0].startsWith("arr-") ? JSON.stringify(v) : v); } catch (e) {} };
+  const moreSet = () => { const opts = (k, L) => `<div class="tps s2">${L.map(([v, t]) => `<button class="opt ${pref(k) === v ? "on" : ""}" data-a="pref:${k}:${v}" aria-pressed="${pref(k) === v}">${t}</button>`).join("")}</div>`, vib = pref("vib") === true;
+    const to = (h, t, p) => `<a class="li" href="${RES}#${h}" data-out><div><h3>${t}</h3><p>${p}</p></div>${ic("next")}</a>`;
+    return `<section class="box" id="set-arrivals"><h3 class="h">Hear new music</h3><h4 class="h4">Swipe right means</h4>${opts("swipe", [["right-want", "Want"], ["right-pass", "Pass"]])}<button class="wtg" data-a="pref:vib:${!vib}" role="switch" aria-checked="${vib}"><span>Vibrate when you choose</span><span class="tog ${vib ? "on" : ""}"><i></i></span></button><h4 class="h4">Songs you want go to</h4><p class="cap">Your Tower Control PC. Change how on the PC's Arrivals page.</p></section>
+<section class="box" id="set-research"><h3 class="h">Research</h3><div class="row stp2"><span class="sp">Versions to compare<small>Plays them by itself the first time you hear two songs together</small></span>${key("more:-1", ic("minus"), "sq", 'aria-label="Fewer"')}<b>${pref("n")}</b>${key("more:1", ic("plus"), "sq", 'aria-label="More"')}</div><h4 class="h4">Lowest score to show</h4><input type="range" min="40" max="95" value="${pref("thr")}" data-i="thr" aria-label="Lowest score to show"><p class="cap">Set to <span id="thrv">${pref("thr")}</span></p>${to("panel", "Mix panel", "Which mixes show, and their order")}${to("people", "People", "Who can open Research")}<h4 class="h4">Waveform colors</h4>${opts("skin", [["sec", "Song sections"], ["syn", "Syndicate"], ["ser", "Serato"], ["rek", "rekordbox"]])}<h4 class="h4">Volume, bass and filter lines</h4>${opts("pal", [["synth", "Synthwave"], ["neon", "Neon City"], ["outrun", "Outrun"]])}</section>`; };
   /* where your music is (music.js) */
   const cloud = k => k === "dropbox" || k === "drive";
   const srcSay = k => { const m = MU.S[k], f = esc(m.folder); return m.status === "reading" ? `Reading, ${pl(m.n, "song")} so far` : m.status === "on" ? m.n ? `${pl(m.n, "song")}${f ? " in " + f : ""}` : cloud(k) ? "Connected. Choose your folders." : "No songs in that folder" : m.status === "ask" ? cloud(k) ? m.n ? `${pl(m.n, "song")}. Sign in again to play them` : "Sign in again" : `Tap to open ${f} again` : m.status === "gone" ? k === "usb" ? "Not plugged in" : "The folder isn't there" : cloud(k) ? "Not connected" : k === "usb" ? "Plug it in, then choose a folder" : "Choose a folder"; };
@@ -583,11 +589,11 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     if (S.view.n === "plot" || S.view.n === "addnew") TC.stopPlan();
     if (S.view.n === "scan" && SC.run) { SC.run.own = false; SC.quiet(true); } stop(); yieldScan(); if (!S.keep) S.toast = null; S.keep = 0; S.view = S.stack.pop() || { n: "home" }; draw();
   });
-  const home = () => { S.stack = []; stop(); swap({ n: "home" }); };
+  const home = () => { S.ext = false; S.stack = []; stop(); swap({ n: "home" }); };
   const setStage = (id, st) => { stages[id] = st; ls.set("tc-stage", stages); };
 
   const A = {
-    back() { if (S.stack.length) history.back(); else home(); }, home, close() { S.sheet = null; if (PL.one) stop(); }, reload() { location.reload(); },
+    back() { if (S.stack.length || S.ext && history.length > 1) history.back(); else home(); }, home, close() { S.sheet = null; if (PL.one) stop(); }, reload() { location.reload(); },
     // Google only signs people in in a real browser: the Android app opens one, a browser goes to Festival Radar
     signin() { if (window.TCApp) TCApp.signIn(); else location.href = "../"; },
     firstok(x) { S.first = false; ls.set("tc-music-asked", 1); ls.set("tc-setup", 0); if ((history.state || {}).first) { S.unpop = 1; history.back(); } if (x === "skip") say("You can connect music later in Settings."); },
@@ -678,7 +684,8 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     },
     cs(n) { S.cs = +n; ls.set("tc-cs", S.cs); }, txt(x) { S.txt = +x; ls.set("tc-txt", S.txt); },
   };
-  A.ofo = () => { S.ofo = !S.ofo; }; A.mk = (k, v) => { S.mk = Object.assign({ sw: "w", vib: 1, n: 3, wf: "Song sections", lc: "Pink, cyan, yellow" }, S.mk); S.mk[k] = k === "vib" ? !S.mk.vib : k === "n" ? Math.max(2, Math.min(5, S.mk.n + +v)) : v; };
+  A.ofo = () => { S.ofo = !S.ofo; };
+  A.pref = (k, v) => prefSet(k, k === "vib" ? v === "true" : v); A.more = d => prefSet("n", Math.max(2, Math.min(5, +pref("n") + +d)));
   A.sheet = (...a) => { if (a[0] === "rep") a = ["rep", a.slice(1).join(":")]; S.sheet = a; S.pq = ""; if (PL.one) stop(); };
   function ask(p) { const q = S.plan; Object.assign(q, { items: null, err: null }); TC.plan(q.s, p, (r, err) => { if (S.plan !== q) return; if (!r) q.err = err || "Your PC couldn't make a plan."; else Object.assign(q, { items: r.items, joins: r.joins, len: r.duration_s, limit: r.limit_s, take: r.take_out || [], rm: {}, lock: Object.fromEntries((p.locked || []).map(k => [k, 1])) }); draw(); }); }
 
@@ -708,7 +715,9 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
   TY.grab(app, { ed: () => S.view.n === "type" && !S.sheet && S.ed, live: line, done: draw });
   addEventListener("resize", () => { if (S.view.n === "type") line(); });
   app.addEventListener("click", e => { const out = e.target.closest('a[href^="../"]'); if (out && noSignal()) { e.preventDefault(); return needsNet(); } const bar = e.target.closest("[data-seek]"); if (bar && audio.duration && PL.set) { const q = bar.getBoundingClientRect(); const R = inSet(), w = R && spot(R), f = (e.clientX - q.left) / q.width; if (w) { if (w.to) audio.currentTime = w.m.at + f * (w.to - w.m.at); } else audio.currentTime = f * audio.duration; return; } const b = e.target.closest("[data-a]"); if (!b || b.disabled) return; const [f, ...a] = b.dataset.a.split(":"); A[f](...a); draw(); });
-  app.addEventListener("input", e => { const i = e.target.dataset.i; if (i === "q" || i === "lq" || i === "pq" || i === "fq") { S[i] = e.target.value; draw(); } if (i === "tname") S.ed.name = e.target.value; if (i === "name" || i === "rname") { const o = i === "name" ? S.nw : S.rn; o.name = e.target.value; app.querySelector("[data-nm]").textContent = dated(o.name, o.day); } });
+  // the mix panel and People open on Research's page: Back from there lands on this part of Settings again
+  app.addEventListener("click", e => { if (e.target.closest("[data-out]")) history.replaceState(history.state, "", "#settings=research"); });
+  app.addEventListener("input", e => { const i = e.target.dataset.i; if (i === "q" || i === "lq" || i === "pq" || i === "fq") { S[i] = e.target.value; draw(); } if (i === "thr") { prefSet("thr", e.target.value); document.getElementById("thrv").textContent = e.target.value; } if (i === "tname") S.ed.name = e.target.value; if (i === "name" || i === "rname") { const o = i === "name" ? S.nw : S.rn; o.name = e.target.value; app.querySelector("[data-nm]").textContent = dated(o.name, o.day); } });
   app.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.i === "name") { e.preventDefault(); A.named(); draw(); } if (e.key === "Enter" && e.target.dataset.i === "rname") { e.preventDefault(); A.renamed(S.sheet[1]); draw(); } if (e.key === "Enter" && e.target.dataset.i === "tname") { e.preventDefault(); A.tnew(); draw(); } });      // the keyboard closes, the rest of the form is in view
 
   /* drag a song by its handle: it lifts and follows the finger, the others slide aside, the mix points change live, and it
@@ -808,18 +817,20 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     if (g === "kept") online.then(x => { if (x === "signin" || x === "invite") { S.gate = x; stop(); S.view = { n: "gate" }; draw(); } });
     else if (g === "signin" && MU.kinds().length) return welcome();
     else if (g !== "ok") { S.gate = g; S.view = { n: "gate" }; return draw(); }
-    const m = /^#set=(.+)$/.exec(location.hash), sets = location.hash === "#sets", prefs = location.hash === "#settings";
+    const m = /^#set=(.+)$/.exec(location.hash), sets = location.hash === "#sets", prefs = location.hash === "#settings", part = (/^#settings=(arrivals|research)$/.exec(location.hash) || [])[1];
     // asked once on each phone, before anything else; not with no signal, and not where music is connected already
     const music = MU.start(); let went = null;
     if (!D.old && !ls.get("tc-music-asked", 0) && MU.kinds().length) { went = await music; if (went || !wired() || ls.get("tc-setup", 0)) S.first = true; else ls.set("tc-music-asked", 1); }
-    S.view = { n: "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search);
-    const P = !S.first && wasAt(m ? decodeURIComponent(m[1]) : sets || prefs ? "-" : "");
+    // opened from the gear of Audition or a mix: Settings, at their part. Back, the button or the phone's own, returns there
+    S.ext = !!part && !S.first; S.view = { n: S.ext ? "settings" : "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search + (S.ext ? location.hash : ""));
+    const P = !S.first && wasAt(m ? decodeURIComponent(m[1]) : sets || prefs || part ? "-" : "");
     if (P) { P.views.forEach(nav); S.sheet = P.sheet; S.pq = P.pq; S.lq = P.lq; S.fq = P.fq; }
     else { if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
       if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); } }
     if (S.first) history.pushState({ d: S.stack.length, first: true }, "", url(S.view));      // so Back closes a panel here instead of leaving
-    if (!D.old) returned(); getFree();
+    if (!D.old && !S.ext) returned(); getFree();
     try { draw(); } catch (e) { if (!P) throw e; S.stack = []; S.sheet = null; S.view = { n: "home" }; draw(); }      // a place that can't be drawn any more: Home
+    if (S.ext) document.getElementById("set-" + part).scrollIntoView();
     if (P) { const B = app.querySelector(".body"), H = app.querySelector(".sheet"); if (B && P.y) B.scrollTop = P.y; if (H && P.sy) H.scrollTop = P.sy; }
     shell(); if (S.at) { const e = [...app.querySelectorAll("[data-a]")].find(x => x.dataset.a === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll(); if (!D.old) SC.share(TC.sb, D.me);
     if (went || await music) { if (!S.first) nav({ n: "settings" }); if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir("dropbox"); draw(); }

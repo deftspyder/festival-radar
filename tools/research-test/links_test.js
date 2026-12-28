@@ -20,7 +20,7 @@ const H = require('./harness.js');
   await p.click('.h-top .o-bk'); ok(await at(p) === '/tower/', 'and it does');
 
   p = await open(db0(), '&from=tower&act=complete&set=set_fri');
-  ok(await pair(p) === 'BB2CC' && /Friday warm-up/.test(await p.textContent('#oPl')) && /1 to go/.test(await p.textContent('#oCt')), 'a set to complete: its mix, its name, only its own count');
+  ok(await pair(p) === 'BB2CC' && /Friday warm-up/.test(await p.textContent('#oPl')) && /1 to approve/.test(await p.textContent('#oCt')), 'a set to complete: its mix, its name, only its own count');
   ok(await p.T(() => window.TC_TEST.PL.paused !== false), 'nothing plays by itself');
   await p.click('#oBk'); ok(await at(p) === '/tower/#set=set_fri', 'Back returns to the set');
   let db = db0(); p = await open(db, '&from=tower&act=complete&set=set_fri');
@@ -30,7 +30,7 @@ const H = require('./harness.js');
   db = db0(); db.asked = []; p = await open(db, '&from=tower&act=complete&set=set_fri');
   ok(db.asked[0] === 'in' && await pair(p) === 'BB2CC', 'a set to complete asks for its own pairs first: ' + db.asked.join(', '));
   ok(await p.T(() => new Promise(y => { const t0 = Date.now(), k = setInterval(() => { const n = Object.keys(window.TC_TEST.OPTS()).length; if (n >= 4 || Date.now() - t0 > 5000) { clearInterval(k); y(n); } }, 50); })) >= 4
-    && db.asked.includes('all') && await pair(p) === 'BB2CC' && /1 to go/.test(await p.textContent('#oCt')), 'the other mixes arrive behind it, and the mix on screen and the count stay');
+    && db.asked.includes('all') && await pair(p) === 'BB2CC' && /1 to approve/.test(await p.textContent('#oCt')), 'the other mixes arrive behind it, and the mix on screen and the count stay');
   db = db0(); db.asked = []; p = await open(db, '&from=tower&act=improve&set=set_fri');
   ok(db.asked[0] === 'in' && await pair(p) === 'AA2BB', 'a set to improve does the same: ' + db.asked.join(', '));
   db = db0(); db.asked = []; p = await open(db, '&from=tower&act=complete&set=set_new');

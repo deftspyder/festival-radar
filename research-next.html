@@ -298,10 +298,11 @@ body.mx-open { overflow: hidden }
 .btn.primary, .mx-key.go { background: var(--acc); border-color: var(--acc); color: #0c0c0d; font: 700 17px/1.15 var(--body); letter-spacing: 0; text-transform: none; border-radius: 12px; min-height: 48px }
 .o-bk, .o-gear { width: 48px; height: 48px; border-radius: 12px }
 .h-act { border-color: var(--line2) } .h-act svg { stroke-width: 2.4 }
-.o-pick { padding: 0 6px 0 9px; gap: 4px; height: 48px } .o-pick .ct { font-size: 15px; gap: 4px } .o-pick .ct svg { width: 16px; height: 16px } .o-pick .ct { font-family: var(--body) }
+.o-pick { padding: 0 6px 0 9px; gap: 4px; height: 48px } .o-pick .ct { font-size: 15px; gap: 4px } .o-pick .ct svg { width: 16px; height: 16px }
 .o-try.icons .o-types button, .mx-tile { font-size: 11.5px; letter-spacing: -.02em }
 .o-rates button i { background: var(--muted) } .o-rates button[aria-pressed="true"] { background: var(--acb); border-color: var(--acc); color: var(--ink) } .o-rates button[aria-pressed="true"] i { background: var(--acc) }
 .mx-top h1 { font: 700 21px/1.15 var(--body); letter-spacing: 0 }
+.vtag { display: inline-block; padding: 0 7px; margin-right: 6px; border-radius: 999px; background: var(--acb); color: var(--acc); font: 700 12px/20px var(--body); vertical-align: 1px }
 </style>
 </head>
 <body>
@@ -695,7 +696,7 @@ function sheet(html) {
   root.querySelectorAll("[data-close]").forEach(b => b.onclick = closeSheet);
   const f = root.querySelector("[data-first]") || root.querySelector("button"); if (f) f.focus({ preventScroll: true });
 }
-function closeSheet() { $("sheetRoot").innerHTML = ""; ui.fv = null; ui.afterRate = null; if (ui.sheetReturn && ui.sheetReturn.focus) ui.sheetReturn.focus({ preventScroll: true }); ui.sheetReturn = null; }
+function closeSheet() { $("sheetRoot").innerHTML = ""; ui.fv = null; ui.afterRate = null; if (ui.sheetReturn && ui.sheetReturn.focus) ui.sheetReturn.focus({ preventScroll: true }); ui.sheetReturn = null; if (ONLY === "people") leave(); }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("sheetRoot").innerHTML) closeSheet(); });
 /* ---------- previews: signed links (an hour), one player ---------- */
 const URLS = {};
@@ -1866,7 +1867,7 @@ function renderStyles(o) {
     // the mix panel: nine types in a fixed 3 by 3 block, each drawn as its own curves (more of them scroll inside it); the six effects in one row under them
     el.innerHTML = `<div class="o-types" id="oTypes">` + list.map(s => { const r = ratedIn(s), ti = tried.indexOf(o.id + "|" + s), look = s === "tower" ? ownStyle(o) : s, own = MX.get(s);
       if (own) return `<button type="button" data-style="${s}" aria-pressed="${s === cur}" aria-label="${esc(MX.said(own))}" class="${s === cur ? "on" : ""}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${MX.tile(own, !o.data.live.def.recipe.both_bass)}${ti >= 0 && new Set(tried).size > 1 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`;
-      return `<button type="button" data-style="${s}" aria-pressed="${s === cur}" aria-label="${esc(styleName(look))}" class="${s === cur ? "on" : ""}" title="${esc(styleName(look) + (STYLE_HINT[look] ? ": " + STYLE_HINT[look] : ""))}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(look, tc && !o.data.live.def.recipe.both_bass)}<span>${esc(styleName(look).replace(" blend", "").replace(", cut out", ", cut"))}</span>${ti >= 0 && new Set(tried).size > 1 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("") + `</div><button type="button" class="o-types-more" id="oTypesMore" hidden></button>`
+      return `<button type="button" data-style="${s}" aria-pressed="${s === cur}" aria-label="${esc(styleName(look))}" class="${s === cur ? "on" : ""}" title="${esc(styleName(look) + (STYLE_HINT[look] ? ": " + STYLE_HINT[look] : ""))}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(look, tc && !o.data.live.def.recipe.both_bass)}<span>${esc(styleName(look))}</span>${ti >= 0 && new Set(tried).size > 1 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("") + `</div><button type="button" class="o-types-more" id="oTypesMore" hidden></button>`
       + (!tc ? "" : `<div class="o-fx">` + (cur === "direct" ? [] : FX_BTN).map(([c, name, d]) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><span>${c}</span></button>`).join("") + "</div>");
     el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oStyle(b.dataset.style, true); });
     el.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; const f = b.dataset.fx;
@@ -2291,6 +2292,8 @@ function waysSheet() {
   root.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { const id = b.dataset.w, i = W.findIndex(o => o.id === id), n = Math.max(2, Math.min(5, SET.n)); ui.bi = Math.floor(i / n); if (ui.cmp) ui.cmp.run = false; closeSheet(); oSelect(id, true); });
   root.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => { askPreview(b.dataset.ask); b.outerHTML = `<span class="pv ask">Asked</span>`; });
 }
+// the mix panel or People, opened from the phone app's Settings: closing it goes back there, once what changed is on its way
+function leave() { Promise.race([flush(), new Promise(r => setTimeout(r, 1500))]).then(() => setTimeout(() => history.back(), 80)); }
 const AT = "tcr-at";
 function gearTo() {
   if (!FROM) return setSheet();
@@ -2408,7 +2411,7 @@ async function boot() {
   for (const e of obMine()) e.next = 0;   // what was saved on this phone and not sent goes out now
   flush();
   loadRest();
-  if (ONLY === "people" && ADMIN) people();
+  if (ONLY === "people" && ADMIN) people(); else if (ONLY === "panel" && MX.on()) MX.panel();
   setInterval(refresh, 30000);
   setInterval(renderSync, 30000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) return obHide(); refresh(); flush(); });
@@ -2417,7 +2420,7 @@ async function boot() {
 }
 // your own mixes, the editor, the panel, and dragging where a song goes out and the next comes in (tower/mixes.js)
 const MX = TcMixes({ $, esc, ui, PL, TC, sb, newId, CAN_TC, STYLES, MIXN, PALS, SET, SECN, FX_BTN, FX_ID, ICON, admin: () => ADMIN, me: () => ME && ME.id, opts: () => OPTS, song, shortT, rating, heard, geom, fxSpans, waveGet, tcOK, liveOK, tcDef, tcStyle, tcLevel, liveFx, ownLevel, barsFor,
-  ownStyle, styleName, styleIcon, toast, sheet, closeSheet, renderOne, tcChange, ctx, flush, link: LINK, byCode: c => (Object.values(SONGS).find(s => s.code === c) || {}).id, loadPlay: oLoadPlay, undo: oUndo, settings: () => ONLY ? location.replace("tower/#settings=research") : FROM ? 0 : setSheet(), ways: () => OP ? ways(OP) : [], barLen: o => 240 / (song(o.a).bpm || 120), render: () => render(), setStyle: s => { ui.style = s; lsSet("tcr-style", s); } });
+  ownStyle, styleName, styleIcon, toast, sheet, closeSheet, renderOne, tcChange, ctx, flush, link: LINK, byCode: c => (Object.values(SONGS).find(s => s.code === c) || {}).id, loadPlay: oLoadPlay, undo: oUndo, settings: () => ONLY ? leave() : FROM ? 0 : setSheet(), ways: () => OP ? ways(OP) : [], barLen: o => 240 / (song(o.a).bpm || 120), render: () => render(), setStyle: s => { ui.style = s; lsSet("tcr-style", s); } });
 boot();
 })();
 </script>

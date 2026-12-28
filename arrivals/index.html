@@ -246,7 +246,7 @@ dialog#exp::backdrop { background: rgba(0, 0, 0, .6) }
 #backBtn { width: 48px; height: 48px; min-height: 48px; padding: 0; border-radius: 12px; background: var(--raised2); border-color: var(--line); flex: none }
 .go, .go.sm, .btn.primary { min-height: 48px; padding: 0 18px; border-radius: 12px; font: 700 17px/1.15 var(--body); letter-spacing: 0 }
 .go.sm[data-act="pcretry"], .acts button, .acts a, .er button.fol { min-height: 48px; border-radius: 12px; border: 1px solid #5c5c60; background: var(--raised2); color: var(--ink); font: 600 15px/1.15 var(--body); letter-spacing: 0; text-transform: none }
-.acts .want.on, .acts .pass.on { outline: 0; border-color: var(--up); background: #122a2e; color: var(--up) }
+.acts .want { background: var(--raised2); border-color: #5c5c60; color: var(--ink) } .acts .want.on, .acts .pass.on { outline: 0; border-color: var(--up); background: #122a2e; color: var(--up) }
 .er button.fol { width: 104px; padding: 0 6px } .er button.fol[aria-pressed="true"] { border-color: var(--up); background: #122a2e; color: var(--up); font-size: 13px; white-space: nowrap }
 .er button.hy { min-height: 48px; border-radius: 12px; color: var(--ink); border-color: #5c5c60 } .er button.hy[aria-pressed="true"] { border-color: var(--up); background: #122a2e; color: var(--up) } .hype { color: var(--ink) }
 .acard.all { background: var(--panel); border-color: var(--line2) } .acard .an { color: var(--ink) }
@@ -423,7 +423,7 @@ function renderAll() {
   head("All charts", true);
   const q = AR.queue();
   const so = AR.pref("arrivals_review_order") || "newest";        // the sort; Audition plays in this order
-  return `<div class="bar"><a class="go sm" href="${aud()}"${q.length ? "" : ' aria-disabled="true"'}>${PHONES} Listen to all charts</a>
+  return `<div class="bar"><a class="go sm" href="${aud()}"${q.length ? "" : ' aria-disabled="true"'}>${PHONES} Listen to all</a>
       <select id="sortSel" aria-label="Sort">${[["newest", "Newest first"], ["position", "Chart position"], ["chart", "By chart"]].map(([v, t]) => `<option value="${v}"${v === so ? " selected" : ""}>${t}</option>`).join("")}</select></div>
     <p class="small muted">${q.length} not yet rated. Each track shows once, on the chart where it placed highest.</p>`
     + (q.length ? `<div class="list">${q.map(r => trk(r, true)).join("")}</div>` : `<div class="empty">All caught up. Tracks land here as they join the charts you follow.</div>`);
