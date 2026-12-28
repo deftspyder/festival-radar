@@ -121,7 +121,17 @@
   /* a song can be added once the PC has scanned it (Bill, 27 Dec 2026): until then the row is gray and says so, and a file the scan
      never takes says why. A minute and 20 minutes are the limits of tower/measured.py. "" = scanned */
   const unscanned = x => { const l = D.ref.get(x.ref) || x, d = l.duration_s || 0; return l.analysed || l.measured || D.songs[l.track] || (!l.state && l.analysed == null) ? "" : d && d < 60 ? "Under a minute, too short to mix" : d > 1200 ? "Over 20 minutes, too long to mix" : l.state === "failed" ? "Your PC couldn't analyze this file" : l.state === "online_only" ? "Online only in Dropbox, your PC can't analyze it" : "Not analyzed yet"; };
-  const songRow = (x, acts, sub, no) => `<div class="li ${no ? "uns" : ""}">${wave(x.track)}<div><h3>${esc(x.title)}</h3><p>${sub || esc(x.artist || "")}</p><p>${no ? `<b>${no}</b>` : bk(x)}</p></div>${acts}</div>`;
+  /* the song you listen to in a list: a wide waveform under its name, tap or drag to where you want to hear (Bill, 28 Dec 2026) */
+  const wide = tid => {
+    const s = D.songs[tid], small = s && TC.wave(tid), e = s && (TC.fine(tid) || (small && [...small].map(v => v / 9)));
+    if (!e) return '<svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path stroke="#6b6380" stroke-width="3" d="M0 20H160"/></svg>';
+    const n = e.length, secs = (s.sections || []).filter(x => x.t1 != null), by = {};
+    e.forEach((v, k) => { const t = (k + .5) / n * s.duration, c = Math.max(0, secs.findIndex(x => t < x.t1)) % 8, h = v * 38 + 1; (by[c] ||= []).push(`M${k + .5} ${20 - h / 2}v${h}`); });
+    return `<svg viewBox="0 0 ${n} 40" preserveAspectRatio="none" aria-hidden="true">${Object.entries(by).map(([c, d]) => `<path stroke="${SEC[c]}" stroke-width=".72" d="${d.join("")}"/>`).join("")}</svg>`;
+  };
+  const jumper = x => { if (PL.one !== x.ref || !PL.on) return ""; const [a, len] = place(), d = len || x.duration_s || 0, f = len ? a / len : 0, w = wide(x.track);
+    return `<div class="jmp"><div class="jw" data-jump role="slider" tabindex="0" aria-label="Where you are in ${esc(x.title)}" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(a)}" aria-valuetext="${mmss(a)}" style="--f:${f}"><div>${w}</div><div class="pd">${w}</div><i></i></div><p><span class="ja">${PL.busy ? "Getting it ready" : mmss(a)}</span><span>${d ? mmss(d) : ""}</span></p></div>`; };
+  const songRow = (x, acts, sub, no, more) => `<div class="li ${no ? "uns" : ""} ${more ? "now" : ""}">${more ? "" : wave(x.track)}<div><h3>${esc(x.title)}</h3><p>${sub || esc(x.artist || "")}</p><p>${no ? `<b>${no}</b>` : bk(x)}</p></div>${acts}${more || ""}</div>`;
   const pcNote = s => D.old ? "No connection. This is what your phone had last. Your changes are kept here and sent when you're back." : D.offline ? "No connection. Your changes are kept on this phone and sent when you're back." : s && s.waiting && TC.away() ? "Your PC hasn't answered for a while. Your changes are kept and made when it's back." : "";
   const note = t => t ? `<p class="pcn" role="status">${t}</p>` : "";
 
@@ -298,7 +308,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const rows = (s, M) => s.items.map((x, i) => { const j = s.joins[i], w = /technical_conflict|exit_passed/.test(x.status || ""), lit = M && here(s, i), act = M ? `jump:${s.id}:${i}` : `sheet:song:${s.id}:${x.occ}`;
     return `<div class="sg ${w ? "warn" : ""} ${lit ? "now" : ""}" data-ix="${i}"><button data-a="${act}" tabindex="-1" aria-hidden="true">${wave(x.track)}</button><button data-a="${act}" aria-label="${M ? "Play from " : ""}${esc(x.title)}${M ? "" : " options"}"><h3>${lit ? ic("ear") : ""}${esc(x.title)}</h3><p>${esc(x.artist)}</p><p>${bk(x)}</p></button><span class="grip" data-g="${s.id}:${i}">${ic("grip")}</span></div>${j ? jn(s, j) : ""}`; }).join("");
   const same = (x, y) => y.ref === x.ref || (x.track && y.track === x.track);
-  const addRow = (s, x) => { const no = unscanned(x); return songRow(x, `<span class="ha">${hearKey(x)}${!has(s, x) ? (no ? key(`noscan:${x.ref}`, "Add", "nos", `aria-disabled="true" aria-label="Add ${esc(x.title)}. ${no}"`) : key(`add:${s.id}:${x.ref}`, "Add")) : s.standby.some(y => !y.placing && same(x, y)) && !s.items.some(y => same(x, y)) ? key(`unadd:${s.id}:${x.ref}`, "Standby", "was", `aria-label="Take ${esc(x.title)} out of Standby"`) : key(`unadd:${s.id}:${x.ref}`, "Added", "was ok", `aria-label="Added. Take ${esc(x.title)} out of the set"`)}</span>`, "", no); };
+  const addRow = (s, x) => { const no = unscanned(x); return songRow(x, `<span class="ha">${hearKey(x)}${!has(s, x) ? (no ? key(`noscan:${x.ref}`, "Add", "nos", `aria-disabled="true" aria-label="Add ${esc(x.title)}. ${no}"`) : key(`add:${s.id}:${x.ref}`, "Add")) : s.standby.some(y => !y.placing && same(x, y)) && !s.items.some(y => same(x, y)) ? key(`unadd:${s.id}:${x.ref}`, "Standby", "was", `aria-label="Take ${esc(x.title)} out of Standby"`) : key(`unadd:${s.id}:${x.ref}`, "Added", "was ok", `aria-label="Added. Take ${esc(x.title)} out of the set"`)}</span>`, "", no, jumper(x)); };
   const gauge = (t, s, lab) => { const g = goal(s), tol = (s.target || {}).tolerance_s || 0; if (!g) return `<div class="gg"><div class="row"><b class="dsp">${mmss(t)}</b><span class="cap">no target length</span></div></div>`;
     const over = t - g - tol, mx = Math.max(t, g + tol) * 1.06; return `<div class="gg"><div class="row"><b class="dsp">${mmss(t)}</b><span class="cap">target ${mmss(g)}${tol ? ` (±${Math.round(tol / 60)})` : ""}</span><span class="sp"></span><span class="gv">${ic(over > 0 ? "bad" : "gd")} ${over > 0 ? mmss(over) + " over" : t < g - tol ? mmss(g - tol - t) + " to fill" : "Fits"}</span></div><div class="bar"><i style="width:${t / mx * 100}%;background:${over > 0 ? `linear-gradient(90deg,var(--st-ok) ${g / t * 100}%,var(--st-bad) 0)` : "var(--st-ok)"}"></i><u style="left:${(g - tol) / mx * 100}%;width:${Math.max(1, 2 * tol / mx * 100)}%"></u></div>${lab ? `<div class="cap">${lab}. The outlined part is your target.</div>` : ""}</div>`; };
   /* the date goes in front of a name, as on the PC; a name that starts with a date stays as typed */
@@ -458,7 +468,22 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   audio.addEventListener("play", () => { told(); if (!PL.on && PL.now) { PL.on = true; draw(); } });
   audio.addEventListener("error", () => { if (PL.set && PL.on && !PL.busy) { say("The connection was lost, so the next one plays."); playFrom(PL.set, PL.i + 1, 1); } });
   for (const n of ["loadedmetadata", "seeked"]) audio.addEventListener(n, () => told());
-  audio.addEventListener("timeupdate", () => { tick(); const b = document.getElementById("lpb"), [a, d] = place(); if (!b || !PL.set) return; b.style.width = (d ? Math.min(1, a / d) * 100 : 0) + "%"; document.getElementById("lpt").textContent = mmss(a); document.getElementById("lpd").textContent = d ? mmss(d) : ""; });
+  /* jump inside the song a list plays: tap or drag on its wide waveform. The page isn't drawn anew while a finger is on it (draw());
+     a finger that moves up or down scrolls the list instead, and then the song stays where it is */
+  let jm = null;
+  const jumpTo = (f, d) => { const e = app.querySelector(".jw"); if (!e || !d) return; const t = f * d; e.style.setProperty("--f", f); e.setAttribute("aria-valuenow", Math.round(t)); e.setAttribute("aria-valuetext", mmss(t)); e.parentNode.querySelector(".ja").textContent = mmss(t); };
+  const jumpNow = () => { const [a, d] = place(); if (PL.one && !jm && d) jumpTo(a / d, d); };
+  const jumpAt = e => { const q = app.querySelector(".jw").getBoundingClientRect(); return Math.max(0, Math.min(.995, (e.clientX - q.left) / q.width)); };
+  app.addEventListener("pointerdown", e => { const w = e.target.closest("[data-jump]"), d = place()[1]; if (!w || jm || e.button || !isFinite(d) || !d) return; jm = { id: e.pointerId, one: PL.one, d, f: jumpAt(e) }; try { w.setPointerCapture(e.pointerId); } catch (x) {} w.classList.add("held"); jumpTo(jm.f, d); });
+  addEventListener("pointermove", e => { if (jm && e.pointerId === jm.id) jumpTo(jm.f = jumpAt(e), jm.d); });
+  for (const n of ["pointerup", "pointercancel"]) addEventListener(n, e => {
+    if (!jm || e.pointerId !== jm.id) return; const g = jm; jm = null; app.querySelector(".jw").classList.remove("held");
+    if (n === "pointerup" && PL.one === g.one && PL.on) { audio.currentTime = g.f * g.d; return draw(); }
+    jumpNow(); if (g.late) setTimeout(draw, 600);      // drawing at once would stop the scroll that has just begun
+  });
+  app.addEventListener("keydown", e => { if (!e.target.closest("[data-jump]") || !/^Arrow(Left|Right)$/.test(e.key)) return; const [a, d] = place(); if (!d) return; e.preventDefault(); audio.currentTime = Math.max(0, Math.min(d - 1, a + (e.key === "ArrowRight" ? 10 : -10))); });
+  audio.addEventListener("seeking", () => jumpNow());
+  audio.addEventListener("timeupdate", () => { tick(); jumpNow(); const b = document.getElementById("lpb"), [a, d] = place(); if (!b || !PL.set) return; b.style.width = (d ? Math.min(1, a / d) * 100 : 0) + "%"; document.getElementById("lpt").textContent = mmss(a); document.getElementById("lpd").textContent = d ? mmss(d) : ""; });
 
   /* ---------- play offline: a set's exact songs, and its mixes made from them, copied to this phone (keep.js) ---------- */
   const size = b => b >= 995e6 ? (b / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB", MIX_SIZE = 14e6;
@@ -647,7 +672,8 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const html = () => { const v = S.first ? { n: "connect" } : S.view; let sh = ""; if (S.sheet) { const h = H[S.sheet[0]](...S.sheet.slice(1)); if (h) sh = `<div class="scrim"><button class="x" data-a="close" aria-label="Close"></button><div class="sheet" role="dialog" aria-modal="true">${h}</div></div>`; else S.sheet = null; }
     return `<div class="ph" style="--t:${S.txt}">${V[v.n](v)}${sh}${S.toast ? `<div class="toast" role="status"><span>${esc(S.toast.t)}</span>${S.toast.u ? `<button data-a="undo:${S.toast.u}">Undo</button>` : ""}</div>` : ""}</div>`; };
   function draw() {
-    if (dr || (S.ed && S.ed.hold)) return;
+    if (jm) jm.late = true;
+    if (dr || jm || (S.ed && S.ed.hold)) return;
     const k = (S.first ? "first" : "") + S.view.n + (S.view.s || "") + (S.view.st || ""), keep = k === last, y = keep && (app.querySelector(".body") || {}).scrollTop, sy = (app.querySelector(".sheet") || {}).scrollTop, wy = keep && (app.querySelector(".wsc") || {}).scrollTop, hx = [...app.querySelectorAll(".body .hs")].map(e => e.scrollLeft);
     const f = document.activeElement, fi = f && f.dataset && (f.dataset.i ? `[data-i="${f.dataset.i}"]` : f.dataset.a ? `[data-a="${CSS.escape(f.dataset.a)}"]` : ""), at = f && f.dataset && f.dataset.i ? f.selectionStart : null;
     app.innerHTML = html();
