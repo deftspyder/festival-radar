@@ -139,11 +139,12 @@ class TcEngine extends AudioWorkletProcessor {
     if (this.next) this.change();
   }
   // A phone's processor is slow for a moment now and then: when the work grows, or for no reason we can see. Then the sound comes
-  // from stock and less is made: never more than 92% of the time is spent on it while there is stock. The stock grows back after.
+  // from stock and less is made: while there is stock, never more than 80% of the time is spent on it (85% when little is left). The
+  // stock grows back after. The phone needs the rest itself: at 92% its sound fell behind and it skipped some (measured, 28 Dec 2026).
   // Date.now counts whole milliseconds, which is right on average.
   refill(n) {
     const x = this.x;
-    this.spare = Math.min(4, this.spare + 920 * n / sampleRate);
+    this.spare = Math.min(4, this.spare + (this.have * 3 > this.most ? 800 : 850) * n / sampleRate);
     for (let k = 0; k < 3 && this.have < this.most && x.tce_playing(this.e) && (!this.have || this.spare > 0); k++) {
       const t = Date.now(), at = (this.first + this.have) % this.most, place = this.place[at];
       this.make(n);
