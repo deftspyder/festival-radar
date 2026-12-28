@@ -11,6 +11,7 @@ class TcEngine extends AudioWorkletProcessor {
     this.e = this.x.tce_create(sampleRate);
     this.out = this.x.malloc(2 * 128 * 4);
     this.sinceReport = 0;
+    this.decks = [null, null];        // the song each deck holds
     this.coming = this.next = null;   // a change of mix: the one the core is preparing or fading in, and the one after that
     this.port.onmessage = (m) => this.on(m.data);
   }
@@ -49,6 +50,10 @@ class TcEngine extends AudioWorkletProcessor {
     if (r === 0) this.coming = this.next;
     this.next = null;
   }
+  put({ p, length }, left, right, at) {
+    const to = new Float32Array(this.x.memory.buffer, p, 2 * length);
+    to.set(left, at); to.set(right, length + at);
+  }
   on({ id, op, args }) {
     const x = this.x, answer = (value, error) => this.port.postMessage({ id, value, error });
     if (op === "close") { x.tce_destroy(this.e); this.e = 0; return; }
@@ -59,11 +64,16 @@ class TcEngine extends AudioWorkletProcessor {
     }
     if (op === "track" || op === "mix") { this.drop("coming"); this.drop("next"); }
     if (op === "track") {
-      const [deck, left, right] = args, n = left.length, p = x.tce_track_buffer(this.e, deck, n);
+      const [deck, left, right, at, length] = args, p = x.tce_track_buffer(this.e, deck, length);
+      this.decks[deck] = p ? { id, p, length } : null;
       if (!p) return answer(null, "Not enough memory for this song.");
-      const to = new Float32Array(x.memory.buffer, p, 2 * n);
-      to.set(left); to.set(right, n);
-      return answer(true);
+      this.put(this.decks[deck], left, right, at);
+      return answer(id);
+    }
+    if (op === "more") {                                                    // more of the song a deck holds, also while it plays
+      const [deck, song, left, right, at] = args, d = this.decks[deck], same = !!d && d.id === song;
+      if (same) this.put(d, left, right, at);
+      return answer(same);
     }
     if (op === "mix") {
       const p = this.text(args[0]), bad = x.tce_load_mix(this.e, p);

@@ -518,6 +518,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const getFree = async () => { if (window.TCFree) try { S.free = +await window.TCFree() || 0; if (window.TCTotal) S.total = +await window.TCTotal().catch(() => 0) || 0; if (D.ready || S.out) draw(); } catch (e) {} };
   let tendT = 0; const tend = () => { clearTimeout(tendT); tendT = setTimeout(tending, 700); };
   async function tending() {
+    if (D.early) return;      // until the database answers, nothing is copied or cleared from an older list
     if (KP.folder && D.ready && !D.old) { if (!PL.on) KP.move(() => PL.on); KP.sets([...D.sets].filter(([, s]) => s && s.name).map(([id, s]) => ({ id, name: s.name, text: JSON.stringify(s, null, 1) }))); }
     if (!D.ready || D.old || D.offline || KP.off || KP.run || SC.run && SC.run.own || !D.lib.length) return; const jobs = []; let moved = false;
     if (KP.want.always) { const N = TC.list().filter(s => !KP.want.sets[s.id]); if (N.length) await KP.wants(w => { w.auto ||= {}; N.forEach(s => { w.sets[s.id] = []; w.auto[s.id] = 1; }); }); }
@@ -708,7 +709,8 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   // the scanning page moves twice a second at most
   let scT = 0, scL = 0; SC.on(() => { const R = SC.run; if (R && R.secs) ls.set("tc-scan-s", R.secs); if (S.view.n === "settings" ? (R ? R.state + R.i : "") === scL : S.view.n !== "scan") return; clearTimeout(scT); const st = R ? R.state + R.i : ""; if (st !== scL || !R) { scL = st; draw(); } else scT = setTimeout(draw, 500); });
   addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.inst = e; if (S.view.n === "settings") draw(); });
-  TC.on(() => { tend(); if (S.ar && S.ar.off && !noSignal()) { S.ar = null; loadArrivals(); } if (S.view.n !== "load" && S.view.n !== "gate") draw(); }, t => say(t));
+  const changed = () => { tend(); if (S.ar && S.ar.off && !noSignal()) { S.ar = null; loadArrivals(); } if (S.view.n !== "load" && S.view.n !== "gate") draw(); };
+  TC.on(changed, t => say(t));
   // signed out: the welcome screen, where signing in is the first step. Music connected before signing in stays connected
   async function welcome() {
     S.out = S.first = true; if (!ls.get("tc-music-asked", 0)) ls.set("tc-setup", 1);
@@ -745,10 +747,22 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
         if (document.readyState !== "complete") await new Promise(r => addEventListener("load", r, { once: true }));
         setTimeout(() => { location.href = to; }, 0); return; } } catch (e) {}
     draw();
-    await Promise.all([KP.start(), SC.start()]);
+    const here = Promise.all([KP.start(), SC.start()]);
     // with no signal, or one too weak to answer, it opens from what the phone kept
     const online = (async () => { const g = await TC.boot(); if (g === "ok") await TC.load(); return g; })().catch(() => "error"), slow = new Promise(r => setTimeout(r, 6000, "slow"));
-    let g = navigator.onLine === false && await TC.recall() ? "kept" : await Promise.race([online, slow]);
+    await here;
+    /* What the phone kept shows at once, and the answer replaces it when it comes: a slow phone showed nothing for up to 6 seconds here.
+       Not when coming back from a mix, or to a set this phone's copy doesn't hold: those need the answer first. */
+    const to = /^#set=(.+)$/.exec(location.hash), away = sessionStorage.getItem("tc-away"), was = ls.get(PLACE, null), need = new Set(to ? [decodeURIComponent(to[1])] : []);
+    if (was && Date.now() - was.t < 4 * 3600e3 && Array.isArray(was.views)) for (const v of was.views) if (v && v.s) need.add(v.s);      // where you were (wasAt)
+    const knows = s => [...need].every(x => s.sets.some(([id]) => id === x));
+    const soon = navigator.onLine !== false && !away && await Promise.race([online.then(() => false), new Promise(r => setTimeout(r, 300, true))]) && await TC.recall(knows) && !!D.early;
+    if (soon) {
+      const lost = async () => { stop(); if (!await KP.get("snap")) return location.reload(); S.view = { n: "gate" }; draw(); };      // signed out, or no longer invited
+      Promise.race([online, slow]).then(x => { if ((x === "slow" || x === "error") && D.early) { D.old = D.early; D.early = false; D.offline = true; changed(); TC.poll(); } });
+      online.then(x => { if (x === "ok") changed(); else if (x === "signin" || x === "invite") { S.gate = x; lost(); } });
+    }
+    let g = soon ? "ok" : navigator.onLine === false && await TC.recall() ? "kept" : await Promise.race([online, slow]);
     if (g === "slow" || g === "error") g = await TC.recall() ? D.old ? "kept" : "ok" : g === "slow" ? await online : g;
     if (g === "kept") online.then(x => { if (x === "signin" || x === "invite") { S.gate = x; stop(); S.view = { n: "gate" }; draw(); } });
     else if (g === "signin" && MU.kinds().length) return welcome();

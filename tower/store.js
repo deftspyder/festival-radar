@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const sb = window.AR && AR.sb, OB = "tc-set-outbox";
-  const D = { me: null, ready: false, sets: new Map(), shared: null, noTable: false, songs: {}, playlists: [], five: new Map(), synced: 0, offline: false, old: false, waves: {}, plan: null, lib: [], ref: new Map(), file: new Map() };
+  const D = { me: null, ready: false, sets: new Map(), shared: null, noTable: false, songs: {}, playlists: [], five: new Map(), synced: 0, offline: false, old: false, early: false, waves: {}, plan: null, lib: [], ref: new Map(), file: new Map() };
   const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   const clone = x => JSON.parse(JSON.stringify(x));
   const uuid = () => crypto.randomUUID ? crypto.randomUUID()
@@ -95,11 +95,12 @@
      account that is still signed in here; signing out drops it. */
   const signedIn = () => { try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^sb-.+-auth-token$/.test(k)) return (JSON.parse(localStorage.getItem(k)).user || {}).id || null; } } catch (e) {} return null; };
   let snapT = 0;
-  const snap = () => { clearTimeout(snapT); snapT = setTimeout(() => { if (D.me && !D.old) TCKeep.put("snap", { uid: D.me, at: Date.now(), sets: [...D.sets], shared: D.shared, songs: D.songs, playlists: D.playlists, five: [...D.five], synced: D.synced }).catch(() => {}); }, 800); };
-  async function recall() {
-    const s = await TCKeep.get("snap"), u = signedIn(); if (D.ready) return true;      // the database answered after all
-    if (!s || !u || s.uid !== u) return false;
-    Object.assign(D, { me: u, sets: new Map(s.sets), shared: s.shared, songs: s.songs, playlists: s.playlists, five: new Map(s.five), synced: s.synced, ready: true, offline: true, old: s.at }); OUT = readOut();
+  const snap = () => { clearTimeout(snapT); snapT = setTimeout(() => { if (D.me && !D.old && !D.early) TCKeep.put("snap", { uid: D.me, at: Date.now(), sets: [...D.sets], shared: D.shared, songs: D.songs, playlists: D.playlists, five: [...D.five], synced: D.synced }).catch(() => {}); }, 800); };
+  // soon: only until the database answers, which it is expected to do in a moment; ready(s) says whether this copy will do
+  async function recall(soon) {
+    const s = await TCKeep.get("snap"), u = signedIn(); if (D.ready && !D.early) return true;      // the database answered after all
+    if (!s || !u || s.uid !== u || (soon && !soon(s))) return false;
+    Object.assign(D, { me: u, sets: new Map(s.sets), shared: s.shared, songs: s.songs, playlists: s.playlists, five: new Map(s.five), synced: s.synced, ready: true, offline: !soon, old: soon ? 0 : s.at, early: soon ? s.at : false }); OUT = readOut();
     loadLib((D.shared || {}).library); return true;
   }
   async function loadSets() {
@@ -150,7 +151,7 @@
       sb.from("tc_meta").select("key,value").eq("key", "sync").maybeSingle(), loadSets(), loadMixes()]);
     D.songs = Object.fromEntries(songs.map(s => [s.id, s])); D.playlists = pls;
     D.synced = ((meta.data || {}).value || {}).at || 0;
-    D.ready = true; D.old = D.offline = false; snap();
+    D.ready = true; D.old = D.offline = D.early = false; snap();
     await settle();
   }
   // which of this phone's edits has the PC answered?
@@ -172,7 +173,7 @@
   async function poll(full) {
     clearTimeout(polling);
     if (navigator.onLine === false) { if (!D.offline) { D.offline = true; onChange(); } }
-    else if (!document.hidden && D.me) {
+    else if (!document.hidden && D.me && !D.early) {      // early: the first answer is still on its way
       try {
         if (mine().some(e => !e.id)) await send();
         if (full || D.old) await load(); else { await loadSets(); await settle(); }

@@ -90,7 +90,7 @@
   function Q(table) {
     const f = []; let one = 0, row = null, r0 = null;
     const run = async () => {
-      await new Promise(r => setTimeout(r, 5));
+      await new Promise(r => setTimeout(r, F.slow || 5));
       if (F.down) return { data: null, error: { message: "Failed to fetch" } };
       if (F.noTable && /^tc_set/.test(table)) return { data: null, error: { code: "PGRST205", message: "no table" } };
       if (row) {
@@ -120,7 +120,7 @@
   window.supabase = { createClient: () => ({
     auth: { getSession: async () => ({ data: { session: F.session ? { user: { id: ME } } : null } }) }, from: Q,
     channel() { const c = { on: () => c, subscribe: () => c }; return c; }, removeChannel() {},
-    rpc: async name => F.down ? { data: null, error: { message: "Failed to fetch" } } : { data: name === "is_admin" ? F.admin : name === "ar_me" ? { allowed: true, admin: F.admin, invited: true } : null, error: null },
+    rpc: async name => (F.slow && await new Promise(r => setTimeout(r, F.slow)), F.down) ? { data: null, error: { message: "Failed to fetch" } } : { data: name === "is_admin" ? F.admin : name === "ar_me" ? { allowed: true, admin: F.admin, invited: true } : null, error: null },
     storage: { from: () => ({ download: async p => ({ data: new Blob([wavefile(+/\d+/.exec(p)[0])]), error: null }), createSignedUrls: async ps => ({ data: ps.map(path => ({ path, signedUrl: beat(path) })), error: null }) }) },
   }) };
   window.DEMO = { F, get DB() { return DB; }, keep, approve(pair, id) { const o = DB.options.find(x => id ? x.id === id : x.pair_code === pair); if (o) o.rating = 5; else { const c = pair.split("2"), a = DB.songs.find(s => s.code === c[0]).id, b = DB.songs.find(s => s.code === c[1]).id; DB.options.push({ id: `${a}-${b}-1`, pair_code: pair, a, b, score: 90, rating: 5, preview_path: `p/${a}-${b}-1.mp3`, data: { pv: { mix: "layer" } } }); } keep(); } };
