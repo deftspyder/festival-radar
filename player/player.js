@@ -16,7 +16,7 @@ class TcPlayer {
     return new C({ sampleRate: 48000 });
   }
   constructor(ctx, module) {
-    this.node = new AudioWorkletNode(ctx, "tc-engine", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module } });
+    this.node = new AudioWorkletNode(ctx, "tc-engine", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module, file: !!window.OfflineAudioContext && ctx instanceof OfflineAudioContext } });
     this.time = this.beat = 0;
     this.playing = false;
     this.onupdate = null;
