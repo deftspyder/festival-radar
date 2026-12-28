@@ -122,6 +122,38 @@ async function playing(T) {
     await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p);
     ok(n >= 2 && !db.fetched.slice(n).some(f => f === partOf('a') || f === partOf('b')), 'opened again: the parts are not downloaded again, and it plays');
   }
+  { // ---- a mix starts from the stretch it plays; the rest of the song comes while it plays
+    const db = db0(), p = await T.phone(db, { w: 360, h: 780 }), B = partOf('b'), size = db.audio[B].length; await p.open('research-next.html');
+    await p.evaluate(() => { const T = window.TcPlayer.prototype, t = T.track, m = T.more; window.__t = []; window.__in = [];
+      const put = (d, b, from, to, at) => { if (d === 1) window.__in.push([at, [0, 1].map(c => b.getChannelData(Math.min(c, b.numberOfChannels - 1)).slice(from, to))]); };
+      T.track = function (d, b, o) { put(d, b, o.from, o.to, o.at); window.__t.push([d, b.length / b.sampleRate, o && o.length ? o.length / b.sampleRate : 0]); return t.apply(this, arguments); };
+      T.more = async function (d, song, b, from, to, at) { const r = await m.apply(this, arguments); if (r) put(d, b, from, to, at); return r; }; });
+    await sel(p, '1-2-4-1'); await plays(p); const t = (await p.evaluate(() => window.__t)).find(x => x[0] === 1);
+    ok(t[2] > 50 && t[1] < 0.8 * t[2], `the second song starts from ${t[1].toFixed(0)} of its ${t[2].toFixed(0)} s`);
+    // everything in the player's hands is what the whole part gives, to one rounding step
+    const worst = await p.evaluate(async () => { const T = TC_TEST, o = T.OPTS()['1-2-4-1'], part = o.data.live.parts.b, f = await T.TC.partFile(part), def = T.heard(o).def, out = [];
+      for (const sr of [48000, 44100]) { const c = new OfflineAudioContext(2, 1, sr), dec = b => c.decodeAudioData(b), w = TCMixFile.part(await dec(await f.all()), part.from_s), n = T.TC.needs(def, 'b');
+        for (const want of [n, [part.from_s + 1, part.from_s + 9], [n[0] + 3.3, n[1] - 5]]) { const s = await TCMixFile.stretch(f.get, part.from_s, want, sr, dec); let m = Math.abs(s.from - w.from) > 1e-9 || s.has[0] > want[0] + 0.1 || s.has[1] < want[1] - 0.1 ? 9 : 0;
+          for (const ch of [0, 1]) { const x = s.buf.getChannelData(ch), y = w.buf.getChannelData(ch); for (let i = s.good; i < s.upto; i++) m = Math.max(m, Math.abs(x[i] - y[s.at + i - s.good])); } out.push(m); } }
+      return Math.max(...out); });
+    ok(worst < 1e-6, `the stretch is the same sound as in the whole part (worst sample ${worst.toExponential(1)})`);
+    await p.click('[data-style="handoff"]').catch(() => {}); await plays(p); await p.waitForFunction(() => !TC_TEST.TC.rest.some(Boolean), null, { timeout: 40000 }); ok(!(await at(p)).paused && await p.evaluate(() => window.__in.length > 2), 'the rest goes in while it plays, in pieces');
+    const all = await p.evaluate(async () => { const T = TC_TEST, o = T.OPTS()['1-2-4-1'], part = o.data.live.parts.b, w = TCMixFile.part(await T.TC.decode(await (await T.TC.partFile(part)).all()), part.from_s), n = Math.round(window.__t.find(x => x[0] === 1)[2] * w.buf.sampleRate); let worst = 0, gaps = 0;
+      for (const ch of [0, 1]) { const x = new Float32Array(n).fill(9), y = w.buf.getChannelData(ch); for (const [at, s] of window.__in) x.set(s[ch].subarray(0, Math.max(0, n - at)), at); for (let i = 0; i < Math.min(n, y.length) - 64; i++) { if (x[i] === 9) gaps++; else worst = Math.max(worst, Math.abs(x[i] - y[i])); } } return [worst, gaps]; });
+    ok(all[0] < 1e-6 && !all[1], `together they are the whole part (worst sample ${all[0].toExponential(1)}, ${all[1]} missing)`);
+    ok(db.bytes.filter(x => x[0] === B).reduce((n, x) => n + x[1], 0) < size + 40000, 'and nothing is downloaded twice');
+    const d2 = db0(); d2.noRange = true; const q = await T.phone(d2, { w: 360, h: 780 }); await q.open('research-next.html'); await sel(q, '1-2-4-1'); await plays(q); ok(d2.fetched.filter(f => f === B).length === 1, 'a site that only gives whole files: asked once, and it plays');
+  }
+  { // ---- a longer mix before the rest is there: it plays on, and gets what it needs. News about other mixes waits until the playing stops
+    const db = db0(), p = await T.phone(db, { w: 360, h: 780 }); await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p); await jump(p, 3); await plays(p);
+    let top = 0; while ((await at(p)).bars > top) { top = (await at(p)).bars; await p.click('#oBars'); }                 // on to the longest
+    while ((await at(p)).bars < top) await p.click('#oBars'); await p.waitForFunction(() => TC_TEST.TC.mix, null, { timeout: 9000 });
+    ok(await p.evaluate(() => { const C = TC_TEST.TC, R = C.rest[1]; return C.def === C.want && (!R || C.covers(R, C.def, 'b')) && !TC_TEST.PL.paused; }), `changed to ${top} bars while it plays`);
+    const row = () => p.evaluate(() => { const e = document.querySelector('#oRow').firstElementChild; if (e.__mine) return true; e.__mine = 1; return false; }); await row();
+    db.options[3].updated_at = '2027-01-01T00:00:00Z'; await p.evaluate(() => TC_TEST.refresh()); ok(await row() && await p.evaluate(() => TC_TEST.ui.due), 'news about another mix does not redraw the page while it plays');
+    await p.evaluate(() => TC_TEST.PL.pause()); await p.waitForFunction(() => !TC_TEST.ui.due); ok(!await row(), 'but does when it stops');
+    await p.click('#oPlay'); await plays(p); await row(); db.options[0].updated_at = '2027-01-02T00:00:00Z'; await p.evaluate(() => TC_TEST.refresh()); ok(!await row(), 'news about the two songs on screen shows at once');
+  }
   { // ---- the first type is how the PC mixed the pair, and older versions go by today's names
     const over = JSON.parse(JSON.stringify(O.blend)); over.def.recipe.mix = 'layer';
     const db = db0({ '1-2-4-1': O.blend, '1-2-2-1': over }), v = db.options[1]; v.data.variant = { n: 2, what: 'Cruise, 8-bar overlap', why: 'You suggested: cruise.', by: 'you' };

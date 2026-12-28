@@ -518,6 +518,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const getFree = async () => { if (window.TCFree) try { S.free = +await window.TCFree() || 0; if (window.TCTotal) S.total = +await window.TCTotal().catch(() => 0) || 0; if (D.ready || S.out) draw(); } catch (e) {} };
   let tendT = 0; const tend = () => { clearTimeout(tendT); tendT = setTimeout(tending, 700); };
   async function tending() {
+    if (D.early) return;      // until the database answers, nothing is copied or cleared from an older list
     if (KP.folder && D.ready && !D.old) { if (!PL.on) KP.move(() => PL.on); KP.sets([...D.sets].filter(([, s]) => s && s.name).map(([id, s]) => ({ id, name: s.name, text: JSON.stringify(s, null, 1) }))); }
     if (!D.ready || D.old || D.offline || KP.off || KP.run || SC.run && SC.run.own || !D.lib.length) return; const jobs = []; let moved = false;
     if (KP.want.always) { const N = TC.list().filter(s => !KP.want.sets[s.id]); if (N.length) await KP.wants(w => { w.auto ||= {}; N.forEach(s => { w.sets[s.id] = []; w.auto[s.id] = 1; }); }); }
@@ -712,19 +713,52 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   // the scanning page moves twice a second at most
   let scT = 0, scL = 0; SC.on(() => { const R = SC.run; if (R && R.secs) ls.set("tc-scan-s", R.secs); if (S.view.n === "settings" ? (R ? R.state + R.i : "") === scL : S.view.n !== "scan") return; clearTimeout(scT); const st = R ? R.state + R.i : ""; if (st !== scL || !R) { scL = st; draw(); } else scT = setTimeout(draw, 500); });
   addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.inst = e; if (S.view.n === "settings") draw(); });
-  TC.on(() => { tend(); if (S.ar && S.ar.off && !noSignal()) { S.ar = null; loadArrivals(); } if (S.view.n !== "load" && S.view.n !== "gate") draw(); }, t => say(t));
+  const changed = () => { tend(); if (S.ar && S.ar.off && !noSignal()) { S.ar = null; loadArrivals(); } if (S.view.n !== "load" && S.view.n !== "gate") draw(); };
+  TC.on(changed, t => say(t));
   // signed out: the welcome screen, where signing in is the first step. Music connected before signing in stays connected
   async function welcome() {
     S.out = S.first = true; if (!ls.get("tc-music-asked", 0)) ls.set("tc-setup", 1);
     S.view = { n: "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search + location.hash); history.pushState({ d: 0, first: true }, "", location.href);
     const music = MU.start(); getFree(); draw(); shell(); if (await music) { if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir("dropbox"); } draw();
   }
+  /* Where you were, kept on the phone whenever the app leaves the front, so a restart (the phone closed the app, the app loaded
+     newer pages, an update) opens on the same set, page, open list and place in it (Bill, 28 Dec 2026). Only screens that
+     hold nothing half done, and only for four hours: after that the app opens on Home as before. */
+  const PLACE = "tc-place", STAY = ["sets", "set", "source", "library", "settings"], PANELS = ["plist", "pls", "stand", "psets", "pset"];
+  function keepPlace() {
+    if (!D.ready || S.first || S.out) return;
+    const B = app.querySelector(".body"), H = app.querySelector(".sheet");
+    ls.set(PLACE, { t: Date.now(), me: D.me, views: S.stack.concat([S.view]), sheet: S.sheet, pq: S.pq, lq: S.lq, fq: S.fq, y: B ? B.scrollTop : 0, sy: H ? H.scrollTop : 0 });
+  }
+  addEventListener("pagehide", keepPlace); document.addEventListener("visibilitychange", () => { if (document.hidden) keepPlace(); else try { localStorage.removeItem(PLACE); } catch (e) {} });      // back at the front: that note is old the moment you move on
+  // asked: the set the address names, "-" for another screen it names, "" for none. A place in another set than the address asks for is not used.
+  function wasAt(asked) {
+    const p = ls.get(PLACE, null); ls.set(PLACE, null);
+    if (!p || p.me !== D.me || !Array.isArray(p.views) || !(Date.now() - p.t < 4 * 3600e3) || asked === "-") return null;
+    const V = []; for (const v of p.views) { if (!v || v.n === "home") continue; if (!STAY.includes(v.n) || v.s && !TC.show(v.s) || v.n === "source" && !MU.S[v.k]) break; V.push(v); }
+    const set = (V.find(v => v.s) || {}).s || "";
+    if (!V.length || asked && asked !== set) return null;
+    const whole = V.length === p.views.filter(v => v && v.n !== "home").length, sh = whole && Array.isArray(p.sheet) && PANELS.includes(p.sheet[0]) && (!p.sheet[1] || TC.show(p.sheet[1])) ? p.sheet : null;
+    return { views: V, sheet: sh, pq: sh && p.pq || "", lq: whole && p.lq || "", fq: whole && p.fq || "", y: whole ? p.y : 0, sy: sh ? p.sy : 0 };
+  }
   async function boot() {
     draw();
-    await Promise.all([KP.start(), SC.start()]);
+    const here = Promise.all([KP.start(), SC.start()]);
     // with no signal, or one too weak to answer, it opens from what the phone kept
     const online = (async () => { const g = await TC.boot(); if (g === "ok") await TC.load(); return g; })().catch(() => "error"), slow = new Promise(r => setTimeout(r, 6000, "slow"));
-    let g = navigator.onLine === false && await TC.recall() ? "kept" : await Promise.race([online, slow]);
+    await here;
+    /* What the phone kept shows at once, and the answer replaces it when it comes: a slow phone showed nothing for up to 6 seconds here.
+       Not when coming back from a mix, or to a set this phone's copy doesn't hold: those need the answer first. */
+    const to = /^#set=(.+)$/.exec(location.hash), away = sessionStorage.getItem("tc-away"), was = ls.get(PLACE, null), need = new Set(to ? [decodeURIComponent(to[1])] : []);
+    if (was && Date.now() - was.t < 4 * 3600e3 && Array.isArray(was.views)) for (const v of was.views) if (v && v.s) need.add(v.s);      // where you were (wasAt)
+    const knows = s => [...need].every(x => s.sets.some(([id]) => id === x));
+    const soon = navigator.onLine !== false && !away && await Promise.race([online.then(() => false), new Promise(r => setTimeout(r, 300, true))]) && await TC.recall(knows) && !!D.early;
+    if (soon) {
+      const lost = async () => { stop(); if (!await KP.get("snap")) return location.reload(); S.view = { n: "gate" }; draw(); };      // signed out, or no longer invited
+      Promise.race([online, slow]).then(x => { if ((x === "slow" || x === "error") && D.early) { D.old = D.early; D.early = false; D.offline = true; changed(); TC.poll(); } });
+      online.then(x => { if (x === "ok") changed(); else if (x === "signin" || x === "invite") { S.gate = x; lost(); } });
+    }
+    let g = soon ? "ok" : navigator.onLine === false && await TC.recall() ? "kept" : await Promise.race([online, slow]);
     if (g === "slow" || g === "error") g = await TC.recall() ? D.old ? "kept" : "ok" : g === "slow" ? await online : g;
     if (g === "kept") online.then(x => { if (x === "signin" || x === "invite") { S.gate = x; stop(); S.view = { n: "gate" }; draw(); } });
     else if (g === "signin" && MU.kinds().length) return welcome();
@@ -734,10 +768,15 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     const music = MU.start(); let went = null;
     if (!D.old && !ls.get("tc-music-asked", 0) && MU.kinds().length) { went = await music; if (went || !wired() || ls.get("tc-setup", 0)) S.first = true; else ls.set("tc-music-asked", 1); }
     S.view = { n: "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search);
-    if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
-    if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); }
+    const P = !S.first && wasAt(m ? decodeURIComponent(m[1]) : sets || prefs ? "-" : "");
+    if (P) { P.views.forEach(nav); S.sheet = P.sheet; S.pq = P.pq; S.lq = P.lq; S.fq = P.fq; }
+    else { if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
+      if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); } }
     if (S.first) history.pushState({ d: S.stack.length, first: true }, "", url(S.view));      // so Back closes a panel here instead of leaving
-    if (!D.old) returned(); getFree(); draw(); shell(); if (S.at) { const e = [...app.querySelectorAll("[data-a]")].find(x => x.dataset.a === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll(); if (!D.old) SC.share(TC.sb, D.me);
+    if (!D.old) returned(); getFree();
+    try { draw(); } catch (e) { if (!P) throw e; S.stack = []; S.sheet = null; S.view = { n: "home" }; draw(); }      // a place that can't be drawn any more: Home
+    if (P) { const B = app.querySelector(".body"), H = app.querySelector(".sheet"); if (B && P.y) B.scrollTop = P.y; if (H && P.sy) H.scrollTop = P.sy; }
+    shell(); if (S.at) { const e = [...app.querySelectorAll("[data-a]")].find(x => x.dataset.a === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll(); if (!D.old) SC.share(TC.sb, D.me);
     if (went || await music) { if (!S.first) nav({ n: "settings" }); if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir("dropbox"); draw(); }
   }
   addEventListener("pageshow", e => { if (e.persisted) location.reload(); });      // back from another page: show what changed there
@@ -750,7 +789,9 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
       if (navigator.serviceWorker) { const had = navigator.serviceWorker.controller; await navigator.serviceWorker.register("sw.js"); const r = await navigator.serviceWorker.ready; await has(); if (had && !D.old) r.active.postMessage("fresh");
         // left open, the app would show old pages for days: each time it comes back to the front it looks again, and loads the newer pages when no music plays
         let newer = false, asked = Date.now();
-        const again = () => { if (!newer || document.hidden || (navigator.mediaSession || {}).playbackState === "playing" || SC.run && SC.run.state !== "paused" || Date.now() - (+sessionStorage.getItem("tc-again") || 0) < 60000) return; sessionStorage.setItem("tc-again", Date.now()); location.reload(); };
+        // Only on the home screen with nothing open: in a set or any other screen it would throw away the place you were at
+        // (Bill, 28 Dec 2026: back from another app in the middle of picking songs, the whole thing started over)
+        const again = () => { if (!newer || document.hidden || S.view.n !== "home" || S.sheet || (navigator.mediaSession || {}).playbackState === "playing" || SC.run && SC.run.state !== "paused" || Date.now() - (+sessionStorage.getItem("tc-again") || 0) < 60000) return; sessionStorage.setItem("tc-again", Date.now()); location.reload(); };
         navigator.serviceWorker.addEventListener("message", e => { if (e.data === "newer") { newer = true; again(); } });
         document.addEventListener("visibilitychange", () => { if (document.hidden || D.old) return; again(); if (Date.now() - asked > 60000 && navigator.serviceWorker.controller) { asked = Date.now(); navigator.serviceWorker.controller.postMessage("fresh"); } }); }
     } catch (e) {}

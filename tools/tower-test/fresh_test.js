@@ -32,7 +32,15 @@ const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/
   deploy = ':root{--deploy:two}';
   await p.evaluate(() => { navigator.mediaSession.playbackState = 'playing'; }); await front(); await p.waitForTimeout(1500);
   assert.strictEqual(await p.evaluate(() => window.__loaded), first, 'never while music plays');
-  await p.evaluate(() => { navigator.mediaSession.playbackState = 'paused'; document.dispatchEvent(new Event('visibilitychange')); });
+  // nor in a set or on any other screen than Home: it would throw away the place you were at
+  await p.evaluate(() => { navigator.mediaSession.playbackState = 'paused'; });
+  await p.click('[data-a^="open:"]'); await p.waitForFunction(() => /#set=/.test(location.hash)); await front(); await p.waitForTimeout(1500);
+  assert.strictEqual(await p.evaluate(() => window.__loaded), first, 'never inside a set');
+  assert.ok(/#set=/.test(p.url()), 'the set is still on screen');
+  await p.evaluate(() => history.back()); await p.waitForSelector('.home'); await p.waitForTimeout(300);
+  assert.strictEqual(await p.evaluate(() => window.__loaded), first, 'and not at the moment you get back to Home either');
+  await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });      // the next time the app comes to the front on Home
+
   await p.waitForFunction(t => window.__loaded && window.__loaded !== t, first, { timeout: 10000 }); await p.waitForSelector('.home');
   assert.strictEqual(await marker(), 'two', 'the newer page is the one on screen');
   const second = await p.evaluate(() => window.__loaded); await p.waitForTimeout(2500);

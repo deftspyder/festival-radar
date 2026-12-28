@@ -14,6 +14,7 @@ window.supabase = { createClient: () => {
     range(a, b) { this.op.range = [a, b]; return this; }
     gt(col, v) { this.op.filters.push(["gt", col, v]); return this; }
     eq(col, v) { this.op.filters.push(["eq", col, v]); return this; }
+    in(col, v) { this.op.filters.push(["in", col, v]); return this; }
     single() { this.op.single = true; return this; }
     maybeSingle() { this.op.maybe = true; return this; }
     then(ok, bad) { return call(this.op).then(ok, bad); }

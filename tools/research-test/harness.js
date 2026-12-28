@@ -81,7 +81,8 @@ function handle(db, uid, op) {
   let rows = { tc_meta: Object.entries(db.meta).map(([key, value]) => ({ key, value, updated_at: '2026-12-10T00:00:00Z' })), tc_songs: db.songs, tc_playlists: db.playlists,
     tc_options: db.options, tc_ratings: db.ratings, tc_sets: db.sets, tc_set_edits: db.edits }[op.table];   // sets, edits: only when a test adds them
   if (!rows) return { data: null, error: { message: 'no such table ' + op.table } };
-  for (const [f, col, v] of op.filters) rows = rows.filter(r => f === 'eq' ? String(r[col]) === String(v) : r[col] > v);
+  if (op.table === 'tc_options' && db.asked) db.asked.push(op.filters.map(f => f[0]).join('+') || 'all');   // a test that wants to know what was asked for, in order
+  for (const [f, col, v] of op.filters) rows = rows.filter(r => f === 'eq' ? String(r[col]) === String(v) : f === 'in' ? v.map(String).includes(String(r[col])) : r[col] > v);
   if (/:value->/.test(op.cols || '')) rows = rows.map(r => Object.fromEntries(op.cols.split(',').map(c => { const [as, at] = c.split(':'); return [as, at.split('->').reduce((v, k) => v == null ? null : v[k] ?? null, r)]; })));   // parts of a JSON column
   if (op.range) rows = rows.slice(op.range[0], op.range[1] + 1);
   if (op.single || op.maybe) return rows.length ? { data: rows[0], error: null } : op.maybe ? { data: null, error: null } : { data: null, error: { code: 'PGRST116', message: 'no rows' } };
@@ -91,7 +92,7 @@ let port = 8830;
 async function start(opts = {}) {
   const myPort = port++ + (process.pid % 50);
   const srv = require('child_process').spawn('python3', ['-m', 'http.server', String(myPort), '-d', root], { stdio: 'ignore' });
-  await new Promise(r => setTimeout(r, 800));
+  for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 250)); if (await fetch(`http://127.0.0.1:${myPort}/index.html`, { method: 'HEAD' }).then(() => true, () => false)) break; }      // a busy computer needs longer than a moment
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const fake = fs.readFileSync(path.join(__dirname, 'fake-supabase.js'), 'utf8');
   const errs = [];
@@ -103,9 +104,12 @@ async function start(opts = {}) {
     await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: fake }));
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: 'text/css', body: '' }));
     // db.audio: file name -> its bytes, or null for one that is not there; anything else is a second of silence
-    await ctx.route('**/__audio/**', r => { const n = decodeURIComponent(r.request().url().split('/__audio/')[1]); (db.fetched = db.fetched || []).push(n);
+    db.fetched = db.fetched || [];
+    await ctx.route('**/__audio/**', r => { const n = decodeURIComponent(r.request().url().split('/__audio/')[1]); db.fetched.push(n);
       if (db.down) return r.abort();
-      const b = (db.audio || {})[n]; return b === null ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: b ? 'audio/mpeg' : 'audio/wav', body: b || wav() }); });
+      const b = (db.audio || {})[n], g = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range || '');      // a stretch of it, as the real storage answers
+      if (b && g && !db.noRange) { const x = b.subarray(+g[1], g[2] ? +g[2] + 1 : b.length); (db.bytes = db.bytes || []).push([n, x.length]); return x.length ? r.fulfill({ status: 206, contentType: 'audio/mpeg', body: x }) : r.fulfill({ status: 416, body: '' }); }
+      return b === null ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: b ? 'audio/mpeg' : 'audio/wav', body: b || wav() }); });
     await ctx.exposeFunction('__sb', op => handle(db, uid, op));
     await ctx.addInitScript(u => { window.__UID = u; }, uid);
     const p = await ctx.newPage();
