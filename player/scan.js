@@ -16,7 +16,6 @@ const argmax = (a) => { let b = 0; for (let i = 1; i < a.length; i++) if (a[i] >
 const range = (n) => Array.from({ length: n }, (_, i) => i);
 const arange = (a, b, step) => range(Math.max(0, Math.ceil((b - a) / step))).map((i) => a + i * step);
 const clip = (x, a, b) => Math.min(b, Math.max(a, x));
-const sig = (x) => 1 / (1 + Math.exp(-x));
 const hann = (n, periodic) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (periodic ? n : n - 1)));
 
 // Two real frames per complex FFT.
@@ -278,38 +277,28 @@ const norm = (r) => Math.sqrt(r.reduce((s, v) => s + v * v, 0)), dot = (a, b) =>
 function novelty(X, k) { const N = unit(X), n = X.length, S = N.map((a) => N.map((b) => dot(a, b))), h = hann(2 * k, false), at = (i) => clip(i - k, 0, n - 1), v = range(n).map((i) => { let s = 0; for (let a = 0; a < 2 * k; a++) for (let b = 0; b < 2 * k; b++) s += S[at(i + a)][at(i + b)] * h[a] * h[b] * ((a < k) === (b < k) ? 1 : -1); return Math.max(0, s); }), m = Math.max(...v) + 1e-9; return v.map((x) => x / m); }
 function phraseOffset(nov, first) { let best = -1, bo = 0; for (let o = 0; o < 8; o++) { let s = 0; nov.forEach((v, i) => { const r = pmod(i - first - o, 8); if (r === 0) s += v; else if (r === 4) s += 0.5 * v; }); if (s > best * 1.05) { best = s; bo = o; } } return bo; }
 
-// ---- the section finder (sections/labeller.py)
-const slope = (v) => { if (v.length < 2) return 0; const c = (v.length - 1) / 2, m = mean(v); let a = 0, b = 0; v.forEach((x, i) => { a += (i - c) * (x - m); b += (i - c) ** 2; }); return a / (b + 1e-9); };
+// ---- where sections start (sections/labeller.py change_table and choose; tests/test_section_starts.py compares the two)
+const STARTS = { step: 0.28, sound: 0.19, drive: 0.49, grid: 0.23, short: 0.91, cost: 0.5 };
 const zs = (v) => { const md = median(v), q = (pct(v, 75) - pct(v, 25)) || std(v) || 1; return v.map((x) => (x - md) / (q / 1.35 + 1e-9)); };
-function findSections(L, lines, duration) {
-  const fps = SR / 512, bars = barsOf(L, lines.filter((d) => d < duration - 0.5), duration, fps), n = bars.length, mask = new Float32Array(L.F); findPeaks(L.onset, pct(L.onset, 70), 1).forEach((i) => { mask[i] = 1; });
-  const f = { energy: [], kick: [], bass: [], hats: [], vocal: [], bright: [], flat: [], dens: [] }, avg = (v, a, b) => mean(v.subarray(a, b));
-  bars.forEach((b, i) => {
-    const a = b.start, e = i + 1 < n ? bars[i + 1].start : Math.min(duration, a + (a - bars[i - 1].start)), fa = Math.trunc(Math.max(0, a) * fps), fb = Math.max(fa + 1, Math.trunc(e * fps));
-    f.energy.push(b.rms_db); f.kick.push(Math.log1p(b.kick * 1e3)); f.bass.push(b.rms_db + 10 * Math.log10(b.bands[0] + b.bands[1] + 1e-9)); f.hats.push(Math.log1p(b.hats * 1e3)); f.vocal.push(b.vox);
-    f.bright.push(avg(L.cen, fa, fb)); f.flat.push(avg(L.flat, fa, fb)); f.dens.push(avg(mask, fa, fb) * Math.min(fb, L.F) - fa * avg(mask, fa, fb)); f.dens[i] /= Math.max(1e-3, (fb - fa) / fps);
-  });
-  const arr = {}; for (const k in f) arr[k] = zs(f[k]); arr.riser = arr.bright.map((v, i) => (v + arr.dens[i] + arr.flat[i]) / 3);
-  const drive = range(n).map((i) => arr.kick[i] + arr.bass[i] + 0.5 * arr.energy[i]), jump = (i) => { const b = drive.slice(Math.max(0, i - 2), i), a = drive.slice(i, i + 2); return a.length && b.length ? mean(a) - mean(b) : 0; };
-  const X = matrix(bars), n4 = novelty(X, 4), n8 = novelty(X, 8), nov = n4.map((v, i) => Math.max(v * 0.8, n8[i])), ph0 = phraseOffset(nov, 0), J = range(n).map((i) => Math.abs(jump(i))), j95 = pct(J, 95) + 1e-9;
-  const prior = (i) => { const r = i - ph0; return r % 16 === 0 ? 1 : r % 8 === 0 ? 0.85 : r % 4 === 0 ? 0.6 : r % 2 === 0 ? 0.4 : 0.3; }, score = nov.map((v, i) => (0.6 * v + 0.4 * clip(J[i] / j95, 0, 1.5)) * prior(i)); score[0] = 0;
-  const cand = new Set(findPeaks(score, 0.16, 4)); for (let i = 2; i < n - 1; i++) if (jump(i) > 2 && arr.kick[i] > -0.5 && arr.kick[i - 1] < -0.8 && ![...cand].some((c) => Math.abs(i - c) < 2)) cand.add(i);
-  const bn = [0, ...[...cand].filter((c) => c > 0 && c < n).sort((a, b) => a - b)], edges = [...bn, n], segs = bn.map((a, i) => [a, edges[i + 1]]);
-  const stat = (a, b) => { const o = { bars: b - a }; for (const k of ['energy', 'kick', 'bass', 'hats', 'vocal', 'riser']) o[k] = mean(arr[k].slice(a, b)); o.slope = slope(arr.riser.slice(a, b)); return o; }, st = segs.map(([a, b]) => stat(a, b)), N = unit(X), ms = segs.map(([a, b]) => N[0].map((_, c) => mean(N.slice(a, b).map((r) => r[c]))));
-  const rep = ms.map((m, i) => { const s = ms.filter((_, j) => Math.abs(j - i) > 1).map((o) => dot(m, o) / (norm(m) * norm(o) + 1e-9)); return sig(12 * ((s.length ? Math.max(...s) : 0) - 0.8)); });
-  let out = segs.map(([a, b], i) => {
-    const s = st[i], prev = st[i - 1], nxt = st[i + 1], { energy: E, kick: K, bass: B, vocal: V, slope: R } = s, full = sig(3 * (K + 0.5)) * sig(3 * (B + 0.5)), nd = nxt ? sig(3 * (nxt.kick + 0.5)) * sig(2 * (nxt.energy - E)) : 0.3;
-    let lead = 0; if (prev) for (const p of [prev, ...(st[i - 2] && prev.bars <= 4 ? [st[i - 2]] : [])]) lead = Math.max(lead, 1 - sig(3 * (p.kick + 0.8)), 0.8 * sig(10 * p.slope - 0.5));
-    const sc = { drop: full * (0.45 + 0.55 * sig(2 * E)) * (0.3 + 0.7 * lead) * (0.6 + 0.4 * sig(1.5 * (a ? jump(a) : 0))), groove: full * (0.75 - 0.35 * sig(2 * E)), breakdown: (1 - sig(3 * (K + 0.8))) * (1 - 0.8 * sig(10 * R - 1)), build: (1 - 0.6 * sig(2 * K)) * sig(10 * R - 0.5) * (0.3 + 0.7 * nd) * (s.bars <= 32 ? 1 : 0.5), vocal: 0.85 * sig(3 * (V - 0.8)) * (1 - 0.5 * full * sig(2 * E)) * (0.45 + 0.55 * sig(3 * (K + 0.8))), hook: 0.9 * rep[i] * sig(2 * E) * sig(2 * (V - 0.3)), intro: i ? 0 : 0.95 * (1 - 0.6 * sig(3 * (E - 0.5))), outro: i === segs.length - 1 ? 0.9 * (1 - 0.5 * sig(3 * (E - 0.5))) : 0, transition: s.bars <= 2 ? 0.9 : s.bars <= 4 ? 0.35 : 0 };
-    return { a, b, label: Object.entries(sc).reduce((x, y) => y[1] > x[1] ? y : x)[1] >= 0.3 ? Object.entries(sc).reduce((x, y) => y[1] > x[1] ? y : x)[0] : 'unclassified' };
-  });
-  for (let i = 0; i < out.length; i++) {
-    const s = out[i], p = out[i - 1]; if (s.label !== 'drop' || !i || p.label === 'build') continue; let best = null;
-    for (const len of [16, 8, 4]) { const a = s.a - len; if (a <= p.a || a < 1) continue; const r = slope(arr.riser.slice(a, s.a)) + 0.5 * (mean(arr.riser.slice(a, s.a)) - mean(arr.riser.slice(p.a, a))); if (r > 0.12 && (!best || r > best[1] * 1.15)) best = [a, r]; }
-    if (best) { p.b = best[0]; out.splice(i, 0, { a: best[0], b: s.a, label: 'build' }); i++; } else if (['breakdown', 'groove', 'unclassified'].includes(p.label) && slope(arr.riser.slice(p.a, p.b)) > 0.1 && p.b - p.a <= 16) p.label = 'build';
+function chooseStarts(bars) {
+  const n = bars.length, db = (x) => 10 * Math.log10(x + 1e-9), P = bars.map((b) => [...b.bands.map((v) => b.rms_db + db(v)), db(b.kick), db(b.hats)]);
+  P[0].forEach((_, c) => { const low = pct(P.map((r) => r[c]), 95) - 30; P.forEach((r) => { if (r[c] < low) r[c] = low; }); });
+  const X = matrix(bars), n4 = novelty(X, 4), n8 = novelty(X, 8), ph0 = phraseOffset(n4.map((v, i) => Math.max(v * 0.8, n8[i])), 0);
+  const en = zs(bars.map((b) => b.rms_db)), ki = zs(bars.map((b) => Math.log1p(b.kick * 1e3))), ba = zs(bars.map((b) => b.rms_db + db(b.bands[0] + b.bands[1]))), dr = en.map((v, i) => ki[i] + ba[i] + 0.5 * v);
+  const jump = range(n).map((i) => i ? Math.abs(mean(dr.slice(i, i + 2)) - mean(dr.slice(Math.max(0, i - 2), i))) : 0);
+  const top = (v) => { const t = pct(v, 95) + 1e-9; return v.map((x) => clip(x / t, 0, 1.5)); }, peak = (v) => v.map((x, i) => x >= Math.max(i ? v[i - 1] : 0, i + 1 < n ? v[i + 1] : 0) ? x : 0.3 * x);
+  const step = peak(P.map((r, i) => i ? r.reduce((s, v, c) => s + Math.min(12, Math.abs(v - P[i - 1][c])), 0) / 24 : 0)), sound = peak(top(n8)), drive = peak(top(jump)), q = STARTS;
+  const best = new Float64Array(n), back = new Int32Array(n);
+  for (let i = 1; i < n; i++) {
+    let m = -Infinity; for (let j = 0; j < i; j++) { const v = best[j] - q.short * Math.max(0, 4 - (i - j)) / 3; if (v > m) { m = v; back[i] = j; } }
+    best[i] = m + q.step * step[i] + q.sound * sound[i] + q.drive * drive[i] - q.cost + (pmod(i - ph0, 8) === 0 ? q.grid : 0);
   }
-  const res = []; for (const s of out) { const r = res[res.length - 1]; if (r && r.label === s.label && s.label !== 'transition') r.b = s.b; else res.push({ ...s }); }
-  return res.map((s) => ({ start_s: Math.round(Math.max(0, bars[s.a].start) * 1000) / 1000, label: s.label, bars: s.b - s.a }));
+  const out = []; for (let i = argmax(best); i > 0; i = back[i]) out.unshift(i);
+  return [0, ...out];
+}
+function sectionStarts(L, lines, duration) {
+  const bars = barsOf(L, lines.filter((d) => d < duration - 0.5), duration, SR / 512);
+  return chooseStarts(bars).map((i) => Math.round(Math.max(0, bars[i].start) * 1000) / 1000);
 }
 
 // ---- the full record (analysis/analyze.py)
@@ -339,9 +328,9 @@ async function scan(y, model, tick = () => {}, tag = null) {
   const [beats, downbeats] = await beatThis(y, model, (p) => tick('beats', p)); lap('beats');
   const g = decide(beats, downbeats, onset, conf, tag); if (!g) return { error: 'The beat is too faint to tell the BPM.', ms };
   const { A, L } = features(y, (p) => tick('sound', p)); lap('sound');
-  const secs = findSections(L, arange(g.bar1, duration, 240 / g.bpm), duration); lap('sections');
-  const rec = record(A, g.bpm, g.bar1, duration, secs.map((s) => s.start_s)), e = parts(rec), R = (v, d) => Math.round(v * 10 ** d) / 10 ** d; lap('record');
+  const starts = sectionStarts(L, arange(g.bar1, duration, 240 / g.bpm), duration); lap('sections');
+  const rec = record(A, g.bpm, g.bar1, duration, starts), e = parts(rec), R = (v, d) => Math.round(v * 10 ** d) / 10 ** d; lap('record');
   rec.bpm_hint = g.bpm; Object.assign(rec.grid, { source: 'own', syndicate_bar1_s: null, steady: R(g.steady, 3), bars: R(g.bars, 3), unsure: g.unsure });
   return { grid: g, rec, measured: { duration: rec.duration, bpm: R(g.bpm, 2), conf, bpm_from: g.from, unsure: g.unsure, loud: R(e.loud, 3), full: R(e.full, 4), wave, cuts: rec.sections.map((s) => R(s.start_s, 1)) }, ms };
 }
-if (typeof module !== 'undefined') module.exports = { scan, notASong };
+if (typeof module !== 'undefined') module.exports = { scan, notASong, chooseStarts };
