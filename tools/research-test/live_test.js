@@ -156,6 +156,12 @@ async function playing(T) {
     const n = db.fetched.length; await jump(p, (await at(p)).secs - 0.3); await p.waitForFunction(f => TC_TEST.ui.sel !== f, first, { timeout: 5000 }); const t0 = Date.now(); await plays(p);
     ok(!db.fetched.slice(n).some(f => L.includes(f)), `then it starts with nothing left to download (${Date.now() - t0} ms)`);
     ok(await p.evaluate(() => TC_TEST.TC.SND.size) <= 4, 'and still never more than two pairs of songs in memory');
+    await p.waitForFunction(() => document.querySelector('#oRow [aria-pressed="true"]').dataset.way === TC_TEST.ui.sel, null, { timeout: 2000 }); ok(true, 'and the page shows the one that plays');
+    // the look every 30 seconds draws nothing while nothing is new
+    await p.click('#oPlay'); await p.evaluate(async () => { await TC_TEST.refresh(); window.__n = 0; new MutationObserver(() => window.__n++).observe(document.getElementById('oRow'), { childList: true }); await TC_TEST.refresh(); await TC_TEST.refresh(); });
+    const n0 = await p.evaluate(() => window.__n); db.ratings.push({ id: 9001, option_id: first, user_id: H.ADMIN, kind: 'rate', rating: 4, winner: null, symptoms: [], good: [], suggest: [], note: null, style: 'tower', created_at: '2026-12-28T00:00:00Z', synced_at: '2026-12-28T00:00:00Z', result: null, client_id: 'c9001', mix_fp: null });
+    await p.evaluate(() => TC_TEST.refresh()); await p.waitForTimeout(50); const n1 = await p.evaluate(() => window.__n);
+    ok(n0 === 0 && n1 > 0, `nothing new: the page is not drawn again (${n0}), a new rating: it is (${n1})`);
   }
   { // ---- a longer mix before the rest is there: it plays on, and gets what it needs. News about other mixes waits until the playing stops
     const db = db0(), p = await T.phone(db, { w: 360, h: 780 }); await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p); await jump(p, 3); await plays(p);

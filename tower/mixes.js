@@ -406,6 +406,7 @@ window.TcMixes = R => {
     el.remove(); PN = H = null; document.body.classList.remove("mx-open"); back(); R.renderOne(); R.settings();
   }
 
-  return { on, load, send, waiting: () => mine().filter(e => !e.id).length, inject, get, recipe, levelOf, nameOf, tile, said, panelIds: () => on() ? state().panel : R.STYLES, all: () => on() ? state().all : R.STYLES, window9, roll,
+  // seen(): what load() brought, to tell whether anything is new
+  return { on, load, seen: () => [SHARED, GAPS, mine()], send, waiting: () => mine().filter(e => !e.id).length, inject, get, recipe, levelOf, nameOf, tile, said, panelIds: () => on() ? state().panel : R.STYLES, all: () => on() ? state().all : R.STYLES, window9, roll,
     canDrag, card, bindRow, mineOK, own, gaps, none, tellWay, draftOf, open, controls, panel, count: () => { const s = state(); return [s.panel.length, s.all.length]; }, moveTo, editing: () => E, dragging: () => !!G };
 };
