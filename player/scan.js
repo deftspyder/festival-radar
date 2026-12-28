@@ -162,7 +162,12 @@ function onsetTempo(y) {
   };
   const coarse = arange(80, 160 + 1e-9, 0.05), s = coarse.map(score), b0 = coarse[argmax(s)], fine = arange(b0 - 0.1, b0 + 0.1 + 1e-9, 0.005), sf = fine.map(score);
   let best = fine[argmax(sf)]; if (Math.abs(best - rint(best)) < 0.03) best = rint(best);
-  return [Math.round(best * 100) / 100, Math.round(Math.max(...sf) / median(s) * 100) / 100];
+  return [Math.round(best * 100) / 100, Math.round(Math.max(...sf) / median(s) * 100) / 100, outline(out)];
+}
+// the small waveform kept with a scan: 320 heights of 0 to 63 as characters (tower/waves.py, outline), from the three bands above
+function outline([a, b, c]) {
+  const n = a.length, h = range(n < 320 ? 0 : 320).map((k) => { let t = 0, i = Math.floor(k * n / 320); const s = i, e = Math.floor((k + 1) * n / 320); for (; i < e; i++) t += a[i] + b[i] + c[i]; return t / (e - s); }), top = Math.max(0, ...h);
+  return top ? h.map((v) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[Math.floor(v / top * 63 + 0.5)]).join('') : '';
 }
 
 // ---- the beats (Beat This! small: its spectrogram, 30 s pieces, its simple peak picking)
@@ -330,13 +335,13 @@ async function scan(y, model, tick = () => {}, tag = null) {
   const now = () => performance.now(), ms = {}, duration = y.length / SR; let t = now(); const lap = (k) => { ms[k] = Math.round(now() - t); t = now(); };
   const no = notASong(duration); if (no) return { error: no, ms };
   tag = parseFloat(String(tag).replace(',', '.')); if (!(tag >= 50 && tag <= 220)) tag = null;
-  const [onset, conf] = onsetTempo(y); lap('tempo'); tick('beats', 0);
+  const [onset, conf, wave] = onsetTempo(y); lap('tempo'); tick('beats', 0);
   const [beats, downbeats] = await beatThis(y, model, (p) => tick('beats', p)); lap('beats');
   const g = decide(beats, downbeats, onset, conf, tag); if (!g) return { error: 'The beat is too faint to tell the BPM.', ms };
   const { A, L } = features(y, (p) => tick('sound', p)); lap('sound');
   const secs = findSections(L, arange(g.bar1, duration, 240 / g.bpm), duration); lap('sections');
   const rec = record(A, g.bpm, g.bar1, duration, secs.map((s) => s.start_s)), e = parts(rec), R = (v, d) => Math.round(v * 10 ** d) / 10 ** d; lap('record');
   rec.bpm_hint = g.bpm; Object.assign(rec.grid, { source: 'own', syndicate_bar1_s: null, steady: R(g.steady, 3), bars: R(g.bars, 3), unsure: g.unsure });
-  return { grid: g, rec, measured: { duration: rec.duration, bpm: R(g.bpm, 2), conf, bpm_from: g.from, unsure: g.unsure, loud: R(e.loud, 3), full: R(e.full, 4) }, ms };
+  return { grid: g, rec, measured: { duration: rec.duration, bpm: R(g.bpm, 2), conf, bpm_from: g.from, unsure: g.unsure, loud: R(e.loud, 3), full: R(e.full, 4), wave, cuts: rec.sections.map((s) => R(s.start_s, 1)) }, ms };
 }
 if (typeof module !== 'undefined') module.exports = { scan, notASong };
