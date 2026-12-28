@@ -782,7 +782,8 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     }
     let g = soon ? "ok" : navigator.onLine === false && await TC.recall() ? "kept" : await Promise.race([online, slow]);
     if (g === "slow" || g === "error") g = await TC.recall() ? D.old ? "kept" : "ok" : g === "slow" ? await online : g;
-    if (g === "kept") online.then(x => { if (x === "signin" || x === "invite") { S.gate = x; stop(); S.view = { n: "gate" }; draw(); } });
+    if (g === "kept") online.then(x => { if (x === "ok") changed();      // the late answer shows the moment it arrives, not at the next 30 second check
+      else if (x === "signin" || x === "invite") { S.gate = x; stop(); S.view = { n: "gate" }; draw(); } });
     else if (g === "signin" && MU.kinds().length) return welcome();
     else if (g !== "ok") { S.gate = g; S.view = { n: "gate" }; return draw(); }
     const m = /^#set=(.+)$/.exec(location.hash), sets = location.hash === "#sets", prefs = location.hash === "#settings";
