@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0a0f">
+<meta name="theme-color" content="#0d0d0e">
 <meta name="robots" content="noindex">
 <title>Tower Control Research (test version)</title>
 <meta name="description" content="Rate Tower Control's mixes from your phone.">
@@ -16,22 +16,21 @@
    Data comes from Supabase (tc_* tables, synced from the PC by tower/fr_sync.py). Ratings go into tc_ratings and
    the PC applies them; only an admin's ratings change the scores, Review and Arrange. */
 :root {
-  --bg: #0b0a0f; --panel: #1c1a22; --panel2: #131218; --raised: #272430; --raised2: #272430;
-  --line: #363143; --line2: #4e4761; --ink: #edeaf2; --muted: #aaa5b5; --faint: #8b8598; --off: #363143;
-  --acc: #29e6f5; --acb: #112c38; --new: #ff4fae; --ok: #4bd98b; --st-bad: #ff6a5d;   /* cyan: on and links; pink: listen and main buttons; green and red: dots only */
+  --bg: #0d0d0e; --panel: #1a1a1c; --panel2: #141415; --raised: #262628; --raised2: #262628;
+  --line: #333336; --line2: #4a4a4e; --ink: #ececee; --muted: #a9a9ae; --faint: #8c8c91; --off: #333336;
+  --acc: #29e6f5; --acb: #122a2e; --new: #29e6f5; --ok: #a9a9ae; --st-bad: #ff4fae;   /* cyan: the main button, links and what is on; pink: still needs you, a dot only (Bill, 28 Dec 2026) */
   --plan: var(--acc); --plan-bg: var(--acb); --plan-ink: var(--acc);
-  --warn: #ffb547; --warn-bg: #2b2112; --bad: var(--st-bad); --bad-bg: #2a1a22;
+  --warn: #ff4fae; --warn-bg: #26161f; --bad: var(--st-bad); --bad-bg: #26161f;
   --sec-peak: #ffa62a; --sec-groove: #35a095; --sec-bassout: #899198; --sec-breakdown: #8a4554; --sec-fade: #596168; --sec-other: #3f8290;
   --display: "Barlow Condensed", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
   --body: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
-  --hair: linear-gradient(90deg, #ff4fae, #9b5cff 50%, #29f0ff);
+  --hair: var(--line2);
   color-scheme: dark;
 }
 * { box-sizing: border-box }
 html { -webkit-text-size-adjust: 100% }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 var(--body); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px) }
-body.playing { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 84px) }
 button, select, input, textarea { font: inherit; color: inherit }
 button { cursor: pointer }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--plan); outline-offset: 2px }
@@ -43,19 +42,19 @@ a { color: var(--plan-ink) }
 .h { font: 700 19px var(--display); letter-spacing: .07em; text-transform: uppercase; margin: 0 }
 
 /* top bar */
-.top { position: sticky; top: 0; z-index: 20; background: rgba(11,10,15,.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+.top { position: sticky; top: 0; z-index: 20; background: rgba(13,13,14,.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line); padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px 8px; display: grid; gap: 6px }
 .top .row { display: flex; align-items: center; gap: 10px; min-width: 0 }
 .brand { font: 700 20px var(--display); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap }
 .brand b { color: inherit }
-.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--hair); box-shadow: 0 0 12px #ff4fae66 }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--hair); box-shadow: none }
 .top .grow { flex: 1; min-width: 0 }
 .syncl { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .syncl i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--plan); margin-right: 6px; vertical-align: 0 }
 .syncl.old i { background: var(--warn) }
 .iconbtn { min-width: 44px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line2); background: var(--raised2); font-weight: 600; padding: 0 10px; white-space: nowrap }
 .back { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; flex: none }
-@media (max-width: 420px) { .brand { font-size: 18px; letter-spacing: .07em } .top .lab { font-size: 12px } .top .row > .lab { display: none } #oneBtn { font-size: 13px; padding: 0 8px } #peopleBtn { display: none } }
+@media (max-width: 420px) { .brand { font-size: 18px; letter-spacing: .07em } .top .lab { font-size: 12px } .top .row > .lab { display: none } #peopleBtn { display: none } }
 
 .wrap { padding: 12px 16px; display: grid; gap: 12px; max-width: 1280px; margin: 0 auto }
 .controls { display: grid; gap: 8px }
@@ -66,74 +65,11 @@ textarea { min-height: 70px; resize: vertical }
 .seg button { flex: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-height: 40px; color: var(--muted); font-weight: 600; white-space: nowrap }
 .seg button[aria-pressed="true"] { background: var(--raised); color: var(--ink); background: var(--acb); border-color: var(--acc) }
 
-/* pairings */
-.cols { display: grid; gap: 12px }
-@media (min-width: 900px) { .cols { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); align-items: start } .pairs { position: sticky; top: 92px; max-height: calc(100vh - 110px); overflow-y: auto } }
-.pairs { display: grid; gap: 6px; align-content: start }
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); min-height: 56px }
-.pair[aria-pressed="true"] { border-color: var(--plan); background: var(--acb) }
-.pair b { font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis }
-.pair .bd { align-self: start; font: 700 11px/20px var(--display); letter-spacing: .08em; padding: 0 8px; border-radius: 999px; color: #0c0c0d; white-space: nowrap }
-.pair .sub { font-size: 12.5px; color: var(--ink) }
-.pair .pcode { font: 500 11.5px var(--mono); color: var(--faint); justify-self: end; align-self: end }
+/* a preview to ask for */
 .empty { padding: 26px 14px; text-align: center; color: var(--muted); border: 1px dashed var(--line2); border-radius: 10px }
-.more { justify-self: center; margin-top: 4px }
-@media (max-width: 899px) { .cols.open .pairs, .cols.open .controls-pairs { display: none } .cols:not(.open) .detail { display: none } }
-
-/* one pairing */
-.detail { display: grid; gap: 10px; min-width: 0 }
-.dhead { display: grid; gap: 2px }
-.dhead .bk { justify-self: start; min-height: 40px; padding: 0 12px 0 8px; border-radius: 8px; border: 1px solid var(--line2); background: var(--raised2); font-weight: 600; margin-bottom: 6px }
-@media (min-width: 900px) { .dhead .bk { display: none } }
-.dtitle { font: 700 22px/1.1 var(--display); letter-spacing: .04em; text-transform: uppercase }
-.opts { display: grid; gap: 8px }
-.opt { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel) }
-.opt.sel { border-color: var(--acc); background: var(--panel) }
-.opt.vari { border-left: 3px solid var(--acc) }
-.opt.dropped { opacity: .6 }
-.opt .r1 { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center }
-.rk { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--raised2); font: 700 14px var(--display) }
-.rk.v { background: var(--acb); color: var(--acc); font-size: 12px }
-.opt .nm { font-weight: 600; font-size: 14px; line-height: 1.25 }
-.opt .why { font-size: 12.5px; color: var(--muted) }
-.vtag { display: inline-block; padding: 0 7px; margin-right: 6px; border-radius: 999px; background: var(--acb); color: var(--acc); font: 700 11px/18px var(--display); letter-spacing: .07em; vertical-align: 1px }
-.foot { display: flex; align-items: center; gap: 8px; justify-content: space-between }
-.out { padding: 5px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--raised2); color: var(--muted) }
-.ocode { font: 500 11.5px var(--mono); color: var(--faint); white-space: nowrap }
-.others { display: flex; flex-wrap: wrap; gap: 4px }
-.others span { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--raised2); border: 1px solid var(--line2) }
-.others span b::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--rc); margin: 0 4px 0 2px }
 .pv { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--raised2); font-weight: 600; white-space: nowrap; justify-content: center }
 .pv.playing { border-color: var(--plan); color: var(--plan) }
 .pv.ask { font-size: 13px; color: var(--muted); padding: 0 12px }
-.rate { display: flex; gap: 4px }
-.rate button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 52px; padding: 3px 1px; border-radius: 7px; border: 1px solid var(--line2); background: var(--raised); font: 700 11px var(--display); letter-spacing: .03em; color: var(--ink) }
-.rate button span { font: 600 10px var(--mono); color: var(--faint) }
-.rate button[aria-pressed="true"] { border: 2px solid var(--rc); background: var(--raised) }
-.rate button.pend { border-style: dashed }
-.rate.off { opacity: .35; pointer-events: none }
-.pendnote { font-size: 12px; color: var(--acc) }
-.crashbtn { justify-self: start; background: none; border: 0; padding: 4px 0; color: var(--ink); font-size: 12.5px; text-decoration: underline }
-.crash { display: grid; gap: 4px; font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line2) }
-
-/* lanes */
-.lanes { display: grid; gap: 6px; position: relative }
-.lane { display: grid; gap: 3px }
-.lane .lc { display: flex; gap: 8px; font-size: 12px; color: var(--muted); min-width: 0 }
-.lane .lc b { font: 700 12.5px var(--display); letter-spacing: .08em; white-space: nowrap }
-.lane .lc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.lane canvas { width: 100%; display: block; border-radius: 6px }
-.beats { position: relative; height: 22px; border-radius: 6px; background: var(--panel2) }
-.beats i { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; font: 600 9.5px/18px var(--mono); color: #0c0c0d; text-align: center; font-style: normal; overflow: hidden }
-.verdict { font-size: 12.5px }
-.phead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; display: none; box-shadow: 0 0 6px rgba(255,255,255,.6) }
-
-/* cards: compare, suggest */
-.card { display: grid; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel2) }
-.cmpgrid { display: grid; gap: 8px; grid-template-columns: 1fr 1fr }
-@media (max-width: 420px) { .cmpgrid { grid-template-columns: 1fr } }
-.cmpside { display: grid; gap: 6px; padding: 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); align-content: start }
-.cmpwin { display: grid; gap: 6px; grid-template-columns: 1fr 1fr 1fr }
 .btn { background: var(--raised2); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 12px; min-height: 44px; font-weight: 600 }
 .btn.primary { background: var(--new); border-color: var(--new); color: #0c0c0d; font: 700 17px/1 var(--display); letter-spacing: .04em; text-transform: uppercase }
 .chips { display: flex; flex-wrap: wrap; gap: 6px }
@@ -161,13 +97,6 @@ textarea { min-height: 70px; resize: vertical }
 .switch { min-width: 88px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line2); background: var(--raised2); font-weight: 600 }
 .switch[aria-pressed="true"] { background: var(--plan-bg); border-color: var(--acc); color: var(--plan-ink) }
 
-/* player */
-.player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--panel2); border-top: 1px solid var(--line2);
-  padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center }
-.player .pn { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.player .pt { font: 500 12px var(--mono); color: var(--muted) }
-.player .prog { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--off); overflow: hidden }
-.player .prog i { display: block; height: 100%; width: 0; background: var(--plan) }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); z-index: 45; max-width: min(560px, calc(100% - 32px));
   background: var(--raised); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 14px; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5) }
 .gate { max-width: 520px; margin: 12vh auto 0; padding: 22px; display: grid; gap: 12px; text-align: center; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel) }
@@ -176,7 +105,7 @@ textarea { min-height: 70px; resize: vertical }
 
 /* one pair at a time: the mix editor of the unified phone design (23 Dec 2026). Everything fits on one screen */
 body.one { padding-bottom: 0 }
-body.one .top, body.one .player { display: none !important }
+body.one .top { display: none !important }
 body.one .wrap { display: block; padding: 0; max-width: none }
 body.one .toast { top: calc(env(safe-area-inset-top, 0px) + 60px); bottom: auto }
 .o { height: 100vh; height: 100dvh; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
@@ -246,7 +175,7 @@ svg.si { display: block; width: calc(100% - 18px); height: 44px } svg.si path { 
 .o-types { grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: inherit; align-content: start; overflow-y: auto; overscroll-behavior: auto; scrollbar-width: none; scroll-snap-type: y proximity; margin-top: -8px; padding-top: 8px } .o-types::-webkit-scrollbar { display: none } .o-types button { scroll-snap-align: start; scroll-margin-top: 8px }
 .o-types button > span:not(.nb):not(.mx-fx) { max-width: 100%; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .o-try.icons .o-types-more { grid-column: 1 / -1; justify-self: center; position: relative; height: 19px; margin-top: -4px; padding: 0 12px; border: 0; background: none; color: var(--acc); font-size: 13px; line-height: 1; flex-direction: row } .o-types-more::after { content: ""; position: absolute; inset: -4px -40px -8px } .o-types-more svg { width: 15px; height: 15px } .o-types-more[hidden] { display: none !important }
-.mx-fx { position: absolute; right: 4px; top: 4px; display: grid; gap: 2px } .mx-fx i { width: 20px; height: 20px; border-radius: 6px; background: #c9a6ff; color: #17101f; display: grid; place-items: center; font: 700 13px/1 var(--display) } .mx-fx svg { width: 14px; height: 14px }
+.mx-fx { position: absolute; right: 4px; top: 4px; display: grid; gap: 2px } .mx-fx i { width: 20px; height: 20px; border-radius: 6px; background: #c4c4c8; color: #0c0c0d; display: grid; place-items: center; font: 700 13px/1 var(--display) } .mx-fx svg { width: 14px; height: 14px }
 button:has(> .mx-fx) svg.si, .mx-tile:has(> .mx-fx) svg.si { width: calc(100% - 38px); align-self: flex-start; margin-left: 7px }
 .o-edit { flex: none; min-height: 36px; margin-block: -5px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); font-size: 13px; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 5px } .o-edit[hidden] { display: none } .o-edit + .o-more { padding-left: 0 }
 /* the ways, big enough to drag where A goes out and B comes in */
@@ -265,15 +194,15 @@ body.mx-open { overflow: hidden }
 .mx-scr > .mx-pic { position: relative; flex: 1 1 200px; min-height: 150px; max-height: 640px; border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; background: var(--panel2); touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none } .mx-pic canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block } .mx-pic .hd { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none }
 .mx-rul { position: relative; height: 18px; font-size: 13px; line-height: 18px; color: var(--muted) } .mx-rul span { position: absolute; transform: translateX(-50%); white-space: nowrap }
 .mx-rd { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 6px } .mx-rd p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.25; color: var(--muted) } .mx-rd p b { display: block; color: var(--ink); font-size: 14px }
-.mx-lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-inline: 6px } .mx-lines button { min-height: 44px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel); font-weight: 600; color: var(--c); display: flex; align-items: center; justify-content: center; gap: 8px } .mx-lines button::before { content: ""; width: 18px; height: 4px; border-radius: 2px; background: currentColor } .mx-lines button[aria-pressed="true"] { background: var(--c); color: #0b0a0f }
+.mx-lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-inline: 6px } .mx-lines button { min-height: 44px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel); font-weight: 600; color: var(--c); display: flex; align-items: center; justify-content: center; gap: 8px } .mx-lines button::before { content: ""; width: 18px; height: 4px; border-radius: 2px; background: currentColor } .mx-lines button[aria-pressed="true"] { background: var(--c); color: #0d0d0e }
 .mx-efx { padding-inline: 6px !important } #mxTr { max-width: 520px; width: 100%; margin-inline: auto } #mxTr .c:nth-child(4) { grid-column: 4 / 6 }
 #mxPan { padding-inline: 12px; gap: 10px } #mxPan .mx-top { padding: 0 } #mxPan h2 { margin: 4px 0 0; font-size: 15px } #mxPan p { margin: -6px 0 0; color: var(--muted); font-size: 14px }
 .mx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px } .mx-grid .cell { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none } .mx-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 6px 4px 7px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel); font-weight: 600; font-size: 13px; line-height: 1.2 } .mx-tile > span:not(.mx-fx) { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .cell .mx-tile { padding-top: 32px; cursor: grab } .cell .mx-fx { top: 34px }
 .cell.lift { z-index: 45; pointer-events: none } .cell.lift .mx-tile { border-color: var(--acc); background: var(--acb); box-shadow: 0 12px 26px #000c; transform: scale(1.07) } .cell.gap .mx-tile { opacity: .25; border-style: dashed }
-.pm { position: absolute; right: 0; top: 0; width: 44px; height: 40px; border: 0; background: none; display: grid; place-items: start end; padding: 5px } .pm.add { pointer-events: none } .pm i { width: 24px; height: 24px; border-radius: 50%; background: #474257; display: grid; place-items: center } .pm.add i { background: var(--acc); color: #06161a } .pm svg { width: 15px; height: 15px; stroke-width: 3 } .cell .own { position: absolute; left: 8px; top: 10px; font-size: 13px; line-height: 1; color: var(--muted); pointer-events: none }
+.pm { position: absolute; right: 0; top: 0; width: 44px; height: 40px; border: 0; background: none; display: grid; place-items: start end; padding: 5px } .pm.add { pointer-events: none } .pm i { width: 24px; height: 24px; border-radius: 50%; background: #5c5c60; display: grid; place-items: center } .pm.add i { background: var(--acc); color: #06161a } .pm svg { width: 15px; height: 15px; stroke-width: 3 } .cell .own { position: absolute; left: 8px; top: 10px; font-size: 13px; line-height: 1; color: var(--muted); pointer-events: none }
 .mx-opt { display: grid; grid-template-columns: 22px minmax(0, 1fr) 78px; gap: 11px; align-items: center; text-align: left; border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; background: var(--raised); width: 100% } .mx-opt::before { content: ""; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--muted) } .mx-opt[aria-checked="true"] { border-color: var(--acc); background: var(--acb) } .mx-opt[aria-checked="true"]::before { border: 6px solid var(--acc) } .mx-opt b, .mx-opt small { display: block } .mx-opt small { font-size: 13px; line-height: 1.3; color: var(--muted) } .mx-opt .mx-tile { padding: 4px 0 }
 .mx-lock { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--muted) } .mx-lock svg { flex: none } .mx-nm { display: grid; gap: 5px; font-size: 14px; font-weight: 600 } .mx-nm input { width: 100%; height: 46px; font-size: 16px } .mx-err { min-height: 19px; margin: -4px 0 0; font-size: 14px }
-.mx-sw { display: flex; justify-content: space-between; align-items: center; min-height: 44px; width: 100%; padding: 0; border: 0; background: none; font-weight: 600; text-align: left } .mx-sw i { width: 46px; height: 26px; border-radius: 13px; background: #514b63; position: relative; flex: none } .mx-sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff } .mx-sw[aria-checked="true"] i { background: var(--acc) } .mx-sw[aria-checked="true"] i::after { left: 23px }
+.mx-sw { display: flex; justify-content: space-between; align-items: center; min-height: 44px; width: 100%; padding: 0; border: 0; background: none; font-weight: 600; text-align: left } .mx-sw i { width: 46px; height: 26px; border-radius: 13px; background: #4a4a4e; position: relative; flex: none } .mx-sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff } .mx-sw[aria-checked="true"] i { background: var(--acc) } .mx-sw[aria-checked="true"] i::after { left: 23px }
 .mx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px } .mx-row { width: 100%; border-width: 1px 0 0; background: none; text-align: left; grid-template-columns: 1fr auto !important; align-items: center; min-height: 60px } .mx-row b, .mx-row small { display: block }
 @media (min-width: 760px) { .mx-scr { padding-inline: max(24px, calc(50vw - 520px)) } .mx-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) } }
 /* transport */
@@ -331,12 +260,12 @@ body.mx-open { overflow: hidden }
 /* Research activity screen: three activities; Complete and Improve open their saved sets underneath, one at a time */
 .h-home { max-width: 520px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; gap: 14px; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 14px) }
 .h-top { position: relative; margin: 0 -12px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px 6px }
-.h-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--hair); box-shadow: 0 0 12px #ff4fae66 }
+.h-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--hair); box-shadow: none }
 .h-tt { flex: 1; min-width: 0; display: grid; gap: 1px }
 .h-tt b { font: 700 22px/1.1 var(--display); letter-spacing: .04em; text-transform: uppercase }
 .h-tt span { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .h-acts { display: grid; gap: 12px }
-.h-act { width: 100%; min-height: 78px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 14px; border: 1.5px solid #62597a; background: var(--panel2); text-align: left }
+.h-act { width: 100%; min-height: 78px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 14px; border: 1.5px solid #4a4a4e; background: var(--panel2); text-align: left }
 .h-act svg { overflow: visible } .h-act > svg:first-child { color: var(--new) }
 .h-act .tx b { display: block; font-size: 19px; color: #fff } .h-act .tx span { display: block; font-size: 14px; line-height: 1.3; color: var(--muted); margin-top: 2px }
 .h-act[aria-expanded="true"] { border-color: var(--new); border-bottom-color: transparent; border-radius: 14px 14px 0 0 } .h-act[aria-expanded="true"] > svg:last-child { transform: rotate(90deg) }
@@ -364,6 +293,15 @@ body.mx-open { overflow: hidden }
 .o-skins { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px }
 .o-skin { height: 46px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600 }
 .o-skin i { width: 8px; height: 22px; border-radius: 2px } .o-skin[aria-pressed="true"] { border-color: var(--acc); background: var(--acb); box-shadow: inset 0 0 0 1px var(--acc) }
+/* The plain look (Bill, 28 Dec 2026): black, gray and white; cyan = the main button, links and what is on; pink = still needs you.
+   Song sections and the volume, bass and filter lines keep their colors. One main button, one back button, one X, 48 to tap. */
+.btn.primary, .mx-key.go { background: var(--acc); border-color: var(--acc); color: #0c0c0d; font: 700 17px/1.15 var(--body); letter-spacing: 0; text-transform: none; border-radius: 12px; min-height: 48px }
+.o-bk, .o-gear { width: 48px; height: 48px; border-radius: 12px }
+.h-act { border-color: var(--line2) } .h-act svg { stroke-width: 2.4 }
+.o-pick { padding: 0 6px 0 9px; gap: 4px; height: 48px } .o-pick .ct { font-size: 15px; gap: 4px } .o-pick .ct svg { width: 16px; height: 16px } .o-pick .ct { font-family: var(--body) }
+.o-try.icons .o-types button, .mx-tile { font-size: 11.5px; letter-spacing: -.02em }
+.o-rates button i { background: var(--muted) } .o-rates button[aria-pressed="true"] { background: var(--acb); border-color: var(--acc); color: var(--ink) } .o-rates button[aria-pressed="true"] i { background: var(--acc) }
+.mx-top h1 { font: 700 21px/1.15 var(--body); letter-spacing: 0 }
 </style>
 </head>
 <body>
@@ -372,7 +310,6 @@ body.mx-open { overflow: hidden }
     <span class="brand">Tower <b>Control</b></span>
     <span class="lab">Research</span>
     <span class="grow"></span>
-    <button type="button" class="iconbtn" id="oneBtn" aria-label="Back to one pair at a time">One pair</button>
     <button type="button" class="iconbtn" id="peopleBtn" hidden>People</button>
   </div>
   <div class="row"><div class="syncl grow" id="syncLine" aria-live="polite"></div><a class="back" href="./">← Festival Radar</a></div>
@@ -380,12 +317,6 @@ body.mx-open { overflow: hidden }
 
 <main class="wrap" id="main"><div class="loading">Loading Tower Control…</div></main>
 
-<div class="player" id="player" hidden>
-  <span class="pn" id="pName"></span>
-  <button type="button" class="pv" id="pStop" aria-label="Stop the preview"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14"/></svg>Stop</button>
-  <span class="pt" id="pTime"></span>
-  <div class="prog"><i id="pBar"></i></div>
-</div>
 <audio id="audio" preload="none" controlslist="nodownload"></audio>
 <div class="toast" id="toast" hidden role="status"></div>
 <div id="sheetRoot"></div>
@@ -423,9 +354,7 @@ const RATE = [
   { n: 4, l: "Smooth", c: "#97C459", r: 0, m: "a good mix, worth refining" },
   { n: 5, l: "G6", c: "#5DCAA5", r: 0, m: "perfect: goes to Arrange" },
 ];
-const plane = (rot, col, w = 24) => `<svg aria-hidden="true" width="${w}" height="${Math.round(w * .58)}" viewBox="0 0 34 20" style="transform:rotate(${rot}deg)"><path d="M2 10 L13 9 L19 2 L22 2 L18 9 L28 9 Q33 10 28 11 L18 11 L22 18 L19 18 L13 11 L2 10 Z M3 10 L6 6 L8 6 L7 10 L8 14 L6 14 Z" fill="${col}"/></svg>`;
-const SEC_VAR = { Peak: "--sec-peak", Groove: "--sec-groove", "Bass out": "--sec-bassout", Breakdown: "--sec-breakdown", Fade: "--sec-fade" };
-const SKIN = { low: "#ff2a9d", mid: "#9b5cff", high: "#29f0ff", bg: "#131218" };
+const SKIN = { low: "#ff2a9d", mid: "#9b5cff", high: "#29f0ff", bg: "#141415" };
 
 let ME = null, ADMIN = false, NAMES = {}, META = { sync: null, feedback: null };
 let SONGS = {}, PLS = [], OPTS = {}, RAT = [], LAST_OPT = null;
@@ -560,11 +489,6 @@ function rating(id) {
 }
 const pending = id => { const p = myLatest(id); return !!(p && !p.synced_at); };
 const billRating = id => OPTS[id] ? OPTS[id].rating : null;
-function othersFor(id) {
-  const by = {};
-  for (const r of RAT) if (r.option_id === id && r.kind === "rate" && r.user_id !== ME.id && r.rating) by[r.user_id] = r;
-  return Object.values(by);
-}
 
 /* ---------- pairings (the PC's Research list) ---------- */
 const song = id => SONGS[id] || { title: "?", sections: [], bpm: 120 };
@@ -576,15 +500,6 @@ const fixingNow = o => !!o.data.fixing_now;
 const hasStems = o => !!(o.data.stems && o.data.stems.a && o.data.pv && o.data.pv.st);
 const hasPv = o => !!o.preview_path || hasStems(o) || tcOK(o);
 const rankKey = o => { const r = rating(o.id); return r == null ? 2.5 : r >= 3 ? r : r - 10; };
-function canCompare(o) {
-  const v = o.data.variant;
-  if (!ADMIN || !v || v.compared || ui.cmpDone.has(o.id) || rating(o.id) != null || !hasPv(o) || fixingNow(o)) return false;
-  const old = OPTS[v.parent || v.base]; return !!(old && hasPv(old));
-}
-function plSet() {
-  const k = String(ui.pl || "all"); if (k === "all") return null;
-  const p = PLS.find(x => String(x.id) === k); return p ? new Set(p.tracks) : null;
-}
 function pairings() {
   const by = {};
   for (const o of Object.values(OPTS)) { const k = o.pair_code; (by[k] = by[k] || { key: o.pair_code, a: o.a, b: o.b, opts: [] }).opts.push(o); }
@@ -601,24 +516,10 @@ function pairings() {
     p.ready = ADMIN ? p.opts.filter(o => o.status === "ready" && !pending(o.id)).length : 0;
     p.fixing = p.opts.filter(o => o.status === "fixing").length;
     p.reprop = p.opts.filter(o => o.data.variant && rating(o.id) == null && hasPv(o) && !fixingNow(o)).length;
-    p.cmp = p.opts.filter(canCompare).length;
     p.heard = p.opts.filter(hasPv).length;
   }
   return out.sort((x, y) => y.raw - x.raw || (x.key < y.key ? -1 : 1));
 }
-const codeQuery = q => { const m = q.trim().toUpperCase().match(/^([A-Z?]{2})2([A-Z?]{2})(?:-(\d+)(?:V(\d+))?)?$/); return m ? { pair: m[1] + "2" + m[2], opt: m[3] ? +m[3] : null, v: m[4] ? +m[4] : null } : null; };
-const FILTERS = () => ADMIN
-  ? [["rate", "To rate", p => p.todo > 0 || p.ready > 0], ["refine", "Review", p => p.n4 > 0], ["arrange", "In Arrange", p => p.n5 > 0], ["fixing", "In progress", p => p.fixing > 0], ["all", "All", () => true]]
-  : [["rate", "To rate", p => p.todo > 0], ["mine", "Rated by you", p => p.mine > 0], ["arrange", "In Arrange", p => p.n5 > 0], ["all", "All", () => true]];
-function pairShown(p, ps, q) {
-  if (ps && !(ps.has(p.a) && ps.has(p.b))) return false;
-  const cq = codeQuery(q);
-  if (cq) return p.key === cq.pair;
-  if (q && !song(p.a).title.toLowerCase().includes(q) && !song(p.b).title.toLowerCase().includes(q)) return false;
-  const f = FILTERS().find(x => x[0] === ui.f) || FILTERS()[0];
-  return f[2](p);
-}
-
 /* ---------- render ---------- */
 function renderSync() {
   const s = META.sync, el = $("syncLine");
@@ -634,190 +535,18 @@ let pairsCache = null;
 function render() {
   if (!ME) return;
   if (ui.view === "home") return renderHome();
-  if (ui.view === "one") return renderOne();
-  renderSync();
-  const main = $("main");
-  if (main.dataset.built === "one" || main.dataset.built === "home") main.dataset.built = "";
-  if (!main.dataset.built) {
-    main.dataset.built = "1";
-    main.innerHTML = `<div class="cols" id="cols">
-      <div class="pairs" id="pairsCol">
-        <div class="controls controls-pairs">
-          <select id="plSel" aria-label="Playlist"></select>
-          <input type="search" id="search" placeholder="Search a song or an ID like GL2LY" aria-label="Search" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <div class="seg" id="fSeg" role="group" aria-label="Show"></div>
-        </div>
-        <div id="pairList" style="display:grid;gap:6px"></div>
-      </div>
-      <section class="detail" id="detail" aria-live="polite"></section>
-    </div>`;
-    $("plSel").onchange = e => { ui.pl = e.target.value; lsSet("tcr-pl", ui.pl); ui.shown = 60; render(); };
-    $("search").oninput = () => { ui.shown = 60; render(); };
-  }
-  const ps = plSet(), q = $("search").value.trim().toLowerCase();
-  // playlists
-  const sel = $("plSel"), plk = String(ui.pl || "all");
-  const plHtml = `<option value="all">All playlists</option>` + PLS.map(p => `<option value="${p.id}">${esc(p.name)} · ${p.tracks.length} analyzed</option>`).join("");
-  if (sel.dataset.h !== plHtml) { sel.innerHTML = plHtml; sel.dataset.h = plHtml; }
-  sel.value = PLS.some(p => String(p.id) === plk) ? plk : "all";
-  const allP = pairings(); pairsCache = allP;
-  const inPl = p => !ps || (ps.has(p.a) && ps.has(p.b));
-  $("fSeg").innerHTML = FILTERS().map(([k, l, fn]) => `<button type="button" aria-pressed="${ui.f === k}" data-f="${k}">${l}${k !== "all" ? " " + allP.filter(p => inPl(p) && fn(p)).length : ""}</button>`).join("");
-  $("fSeg").querySelectorAll("[data-f]").forEach(b => b.onclick = () => { ui.f = b.dataset.f; lsSet("tcr-f", ui.f); ui.shown = 60; render(); });
-  const shown = allP.filter(p => pairShown(p, ps, q));
-  $("pairList").innerHTML = shown.slice(0, ui.shown).map(p => {
-    const bd = p.ready ? ["LISTEN AGAIN", "#ff4fae"] : p.cmp ? ["COMPARE", "#29e6f5"] : p.reprop ? ["RE-PROPOSAL", "#29e6f5"] : p.todo === p.opts.length ? ["NEW", "#f0c72e"] : p.todo ? null : p.fixing ? ["IN PROGRESS", "#ffb547"] : ["DONE", "#4bd98b"];
-    const sub = `${p.opts.length} way${p.opts.length > 1 ? "s" : ""} · best ${Math.round(p.best)}${p.n5 ? ` · ${p.n5} in Arrange` : ""}${p.n4 ? ` · ${p.n4} in Review` : ""}${!ADMIN && p.mine ? ` · you rated ${p.mine}` : ""}`;
-    return `<button type="button" class="pair" aria-pressed="${ui.pair === p.key}" data-pair="${esc(p.key)}"><b>${esc(shortT(song(p.a)))} → ${esc(shortT(song(p.b)))}</b>${bd ? `<span class="bd" style="background:${bd[1]}">${bd[0]}</span>` : "<span></span>"}<span class="sub">${sub}</span><span class="pcode">${esc(p.key)}</span></button>`;
-  }).join("") + (shown.length > ui.shown ? `<button type="button" class="btn more" id="moreBtn">Show more (${shown.length - ui.shown} left)</button>` : "")
-    || `<div class="empty">${Object.keys(OPTS).length ? "No pairings here. Try another filter or playlist." : "Nothing synced from the PC yet."}</div>`;
-  $("pairList").querySelectorAll("[data-pair]").forEach(b => b.onclick = () => openPair(b.dataset.pair, true));
-  if ($("moreBtn")) $("moreBtn").onclick = () => { ui.shown += 60; render(); };
-  const cq = codeQuery(q);
-  if (cq && shown.length === 1 && ui.pair !== shown[0].key && matchMedia("(min-width: 900px)").matches) ui.pair = shown[0].key;
-  renderDetail(allP.find(p => p.key === ui.pair) || null, cq);
+  renderOne();
 }
-function openPair(key, push) {
-  ui.pair = key; ui.opt = null; ui.showDropped = false;
-  if (push) { try { history.pushState({ pair: key }, "", "#" + key); } catch (e) {} }
-  render();
-  if (!matchMedia("(min-width: 900px)").matches) window.scrollTo({ top: 0 });
-}
-function closePair() { ui.pair = null; ui.opt = null; render(); }
-window.addEventListener("popstate", () => { if (ui.view !== "list") return; const k = location.hash.slice(1).toUpperCase(); if (k && pairsCache && pairsCache.some(p => p.key === k)) openPair(k, false); else closePair(); });
 
-function optOutcome(o, p) {
-  const r = billRating(o.id), mr = rating(o.id);
-  if (ADMIN && pending(o.id)) return [mr == null ? "Clearing: waiting for the PC" : `Rated ${mr}: waiting for the PC`, "var(--acb)", "var(--acc)"];
-  if (o.status === "arrange") return [`In Arrange · option ${p.opts.filter(x => billRating(x.id) === 5).indexOf(o) + 1}`, "var(--acb)", "var(--acc)"];
-  const map = { review: ["var(--raised)", "#ffe14d"], looking: ["var(--raised)", "#ffe14d"], dropped: ["var(--raised)", "var(--ink)"], ready: ["#3a1f3a", "#ff9ed8"], fixing: ["var(--raised)", "#ffcf86"], making: ["var(--raised)", "#ffcf86"] };
-  const c = map[o.status];
-  if (!ADMIN && o.status === "todo") return [r == null ? "Bill hasn't rated it" : "", "", ""];
-  return [o.data.out || "Not rated yet", c ? c[0] : "", c ? c[1] : ""];
-}
-function rateButtons(id, cur, attr, off) {
-  const pend = pending(id);
-  return `<div class="rate${off ? " off" : ""}" role="group" aria-label="Rate the landing"${off ? ' aria-hidden="true"' : ""}>${RATE.map(x => `<button type="button" ${attr}="${x.n}" data-id="${esc(id)}" aria-pressed="${cur === x.n}" class="${cur === x.n && pend ? "pend" : ""}" style="--rc:${x.c}" aria-label="${x.n} ${x.l}: ${x.m}"><span>${x.n}</span>${plane(x.r, x.c)}${x.l.toUpperCase()}</button>`).join("")}</div>`;
-}
 function pvBtn(o) {
-  const playing = ui.playing === o.id;
-  if (hasPv(o)) return `<button type="button" class="pv${playing ? " playing" : ""}" data-pv="${esc(o.id)}" aria-label="${playing ? "Stop" : "Play"} the preview">${playing ? '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14"/></svg>Stop' : '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>Play'}</button>`;
   const asked = ui.asked.has(o.id) || mine().some(r => r.option_id === o.id && r.kind === "request" && Date.now() - new Date(r.created_at).getTime() < 3600e3);
   if (asked) return `<span class="pv ask">Asked: up in a few min</span>`;
   if (o.data.make || o.data.fixing_now) return `<span class="pv ask">Being made</span>`;
   return `<button type="button" class="pv ask" data-ask="${esc(o.id)}">${o.data.has_pv ? "Get preview" : "Ask for a preview"}</button>`;
 }
-function crashHtml(rep) {
-  const cause = { preview: "TCM's preview, not the songs", mix: "the way it was mixed: the songs can still work", songs: "the two songs together", mixed: "a bit of both" }[rep.cause] || rep.cause || "";
-  return `<div class="crash"><div><b>Why TCM suggested it:</b> scored ${esc(rep.score)}${rep.strong && rep.strong.length ? `, strongest on ${rep.strong.map(x => `${esc(x.words)} ${(+x.score).toFixed(2)}`).join(", ")}` : ""}. ${esc(rep.why || "")}</div>
-    <div><b>What you heard:</b> ${esc((rep.heard || []).join(", ") || "not said")}. <b>Where it went wrong:</b> ${esc(cause)}.</div>${(rep.lessons || []).map(l => `<div>· ${esc(l)}</div>`).join("")}</div>`;
-}
 // the PC writes "you" meaning Bill: say whose it is when someone else is looking
 const who = s => ADMIN ? String(s || "").replace(/from Bill's ratings/g, "from your ratings")
   : String(s || "").replace(/^Your idea/, "Bill's idea").replace(/^Your pair/, "Bill's pair").replace(/You suggested/g, "Bill suggested").replace(/you asked for/g, "Bill asked for");
-function optCard(o, i, p) {
-  const r = rating(o.id), v = o.data.variant, [out, bg, fg] = optOutcome(o, p), sel = ui.opt === o.id;
-  const sub = v ? `<span class="vtag">RE-PROPOSAL V${v.n}</span>${esc(who(v.why))}`
-    : `score ${Math.round(o.score)}${o.data.adj ? ` (${o.data.adj > 0 ? "+" : "−"}${Math.abs(Math.round(o.data.adj))} from ${ADMIN ? "your" : "Bill's"} ratings)` : ""} · ${esc((o.data.why || {}).short || "")}`;
-  const oth = othersFor(o.id);
-  const othHtml = oth.length ? `<div class="others" aria-label="Other people's ratings">${oth.map(x => { const R = RATE[x.rating - 1]; return `<span style="--rc:${R.c}" title="${esc(x.note || "")}">${esc(NAMES[x.user_id] || "Member")} <b>${x.rating}</b>${x.note ? " · " + esc(x.note.slice(0, 40)) : ""}</span>`; }).join("")}</div>` : "";
-  const dropped = billRating(o.id) === 1 || billRating(o.id) === 2;
-  const crash = ADMIN && o.data.crash;
-  return `<article class="opt${sel ? " sel" : ""}${v ? " vari" : ""}${dropped ? " dropped" : ""}" data-opt="${esc(o.id)}">
-    <div class="r1"><span class="rk${v ? " v" : ""}">${v ? "v" + v.n : i}</span><div style="display:grid;gap:2px;min-width:0"><span class="nm">${esc(who(o.data.name))}</span><span class="why">${sub}</span></div>${pvBtn(o)}</div>
-    ${o.data.held ? `<span class="small"><i class="dot" style="--rc:#ffb547"></i>${esc(o.data.out)}. It comes back to rate when the new preview is ready.</span>` : o.data.beats_off && hasPv(o) ? `<span class="small"><i class="dot" style="--rc:var(--st-bad)"></i>Beat check: the kicks don't line up in this preview. Rate what you hear.</span>` : ""}
-    ${othHtml}
-    ${rateButtons(o.id, r, "data-rate", !hasPv(o) || o.data.held)}
-    ${ADMIN && pending(o.id) ? `<span class="pendnote">${isLocal(o.id) ? "Saved on this phone. It sends by itself when you are online." : "Sent. Your PC applies it on its next sync."}</span>` : ""}
-    ${crash ? `<button type="button" class="crashbtn" data-crash="${esc(o.id)}">${ui.crashOpen === o.id ? "Hide the crash report" : "Why did this crash?"}</button>${ui.crashOpen === o.id ? crashHtml(o.data.crash) : ""}` : ""}
-    <div class="foot">${out ? `<span class="out" style="${bg ? `background:${bg};color:${fg}` : ""}">${esc(out)}</span>` : "<span></span>"}<span class="ocode">${esc(o.opt_code)}</span></div>
-    ${sel ? `<div class="lanes" id="lanes"></div>` : ""}
-  </article>`;
-}
-function renderDetail(p, cq) {
-  const el = $("detail"), cols = $("cols");
-  cols.classList.toggle("open", !!p);
-  if (!p) { el.innerHTML = matchMedia("(min-width: 900px)").matches ? `<div class="empty">Pick a pairing to hear its ways to mix.</div>` : ""; stopLanes(); return; }
-  const A = song(p.a), B = song(p.b);
-  if (cq && cq.opt && ui.optFromCode !== $("search").value) {
-    const hit = p.opts.find(o => o.opt_code === `${p.key}-${cq.opt}${cq.v ? "v" + cq.v : ""}`);
-    if (hit) { ui.opt = hit.id; ui.optFromCode = $("search").value; }
-  }
-  const live = p.opts.filter(o => !(billRating(o.id) === 1 || billRating(o.id) === 2)), dropped = p.opts.filter(o => billRating(o.id) === 1 || billRating(o.id) === 2);
-  if (!p.opts.some(o => o.id === ui.opt)) ui.opt = (live.find(o => rating(o.id) == null && hasPv(o)) || live.find(hasPv) || live[0] || p.opts[0]).id;
-  const famNo = {}; let fn = 0; for (const o of [...live, ...dropped]) if (famNo[fam(o)] == null) famNo[fam(o)] = ++fn;
-  const keep = $("sgNote") ? $("sgNote").value : "";
-  el.innerHTML = `<div class="dhead"><button type="button" class="bk" id="bkBtn">← Pairings</button>
-      <div class="dtitle">${esc(shortT(A))} → ${esc(shortT(B))}</div>
-      <div class="small muted">${esc(p.key)} · ${esc(A.cam)} → ${esc(B.cam)} · ${Math.round(A.bpm)} → ${Math.round(B.bpm)} BPM · energy ${A.energy} → ${B.energy}</div></div>
-    <div id="cmpCard"></div>
-    <div class="opts" id="opts">${live.map(o => optCard(o, famNo[fam(o)], p)).join("")}
-      ${dropped.length ? `<button type="button" class="btn" id="dropBtn" style="justify-self:start">${ui.showDropped ? "Hide" : "Show"} dropped (${dropped.length})</button>` + (ui.showDropped ? dropped.map(o => optCard(o, famNo[fam(o)], p)).join("") : "") : ""}</div>
-    <div id="sgCard"></div>`;
-  $("bkBtn").onclick = () => { if (history.state && history.state.pair) history.back(); else closePair(); };
-  if ($("dropBtn")) $("dropBtn").onclick = () => { ui.showDropped = !ui.showDropped; render(); };
-  el.querySelectorAll("[data-opt]").forEach(c => c.onclick = e => { if (e.target.closest("button")) return; if (ui.opt !== c.dataset.opt) { ui.opt = c.dataset.opt; render(); } });
-  el.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => play(b.dataset.pv));
-  el.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => askPreview(b.dataset.ask));
-  el.querySelectorAll("[data-crash]").forEach(b => b.onclick = () => { ui.crashOpen = ui.crashOpen === b.dataset.crash ? null : b.dataset.crash; render(); });
-  el.querySelectorAll("[data-rate]").forEach(b => b.onclick = () => {
-    const id = b.dataset.id, n = +b.dataset.rate; ui.opt = id;
-    if (rating(id) === n && ADMIN) return clearRating(id);
-    openRate(id, n);
-  });
-  renderCompare(p); renderSuggest(p, keep);
-  signAhead(p.opts);
-  drawLanes();
-}
-
-/* ---------- compare and suggest (as on the PC) ---------- */
-const vlab = o => o.data.variant ? "v" + o.data.variant.n : "v1";
-function renderCompare(p) {
-  const el = $("cmpCard"), o = p.opts.filter(canCompare).sort((x, y) => vn(x) - vn(y))[0];
-  if (!o) { el.innerHTML = ""; return; }
-  const v = o.data.variant, old = OPTS[v.parent || v.base], r = rating(old.id);
-  el.innerHTML = `<div class="card">
-    <div><span class="lab" style="color:var(--acc)">Compare: which is better?</span><div class="small muted">${v.by === "you" ? "TCM made the change you asked for" : "TCM tried a change after your rating"}. Listen to both, then pick.</div></div>
-    <div class="cmpgrid">
-      <div class="cmpside"><span><span class="vtag">${vlab(old).toUpperCase()} · BEFORE</span></span><b class="small">${esc(old.data.variant ? old.data.variant.what : old.data.name)}</b><span class="small muted">${r ? `Rated ${r} · ${RATE[r - 1].l}` : "Not rated yet"}</span>${pvBtn(old)}</div>
-      <div class="cmpside" style="border-color:var(--acc)"><span><span class="vtag">${vlab(o).toUpperCase()} · THE CHANGE</span></span><b class="small">${esc(v.what)}</b><span class="small muted">${esc(who(v.why))}</span>${pvBtn(o)}</div>
-    </div>
-    <button type="button" class="btn" id="cmpBoth">Play ${vlab(old)} then ${vlab(o)}</button>
-    <div class="cmpwin"><button type="button" class="btn" data-win="old">${vlab(old)} is better</button><button type="button" class="btn" data-win="same">About the same</button><button type="button" class="btn primary" data-win="new">${vlab(o)} is better</button></div>
-  </div>`;
-  el.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => play(b.dataset.pv));
-  el.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => askPreview(b.dataset.ask));
-  $("cmpBoth").onclick = () => { ui.queue = [o.id]; play(old.id, true); };
-  el.querySelectorAll("[data-win]").forEach(b => b.onclick = () => sendCompare(o, old, b.dataset.win));
-}
-async function sendCompare(o, old, win) {
-  const row = await send({ option_id: o.id, kind: "compare", winner: win });
-  if (!row) return;
-  ui.cmpDone.add(o.id); stop();
-  if (win === "new") { const pr = rating(old.id); ui.opt = o.id; openRate(o.id, Math.min(5, (pr || 3) + 1), `You picked ${vlab(o)} (${o.data.variant.what}) over ${vlab(old)}${pr ? `, which you rated ${pr}` : ""}. Rate ${vlab(o)}: a 5 sends it to Arrange.`); }
-  else { toast(win === "same" ? `About the same: ${vlab(o)} gets the same rating when your PC syncs.` : `The earlier version stays ahead. ${vlab(o)} goes one rating below it when your PC syncs.`); render(); }
-}
-function renderSuggest(p, keep) {
-  const el = $("sgCard"), o = OPTS[ui.opt], r = o && rating(o.id), sug = (META.feedback && META.feedback.suggest) || [];
-  if (!o || !(r === 3 || r === 4) || !sug.length || !hasPv(o)) { el.innerHTML = ""; return; }
-  if (ui.sgFor !== o.id) { ui.sgFor = o.id; ui.sg = new Set(); }
-  const kids = Object.values(OPTS).filter(x => x.data.variant && x.data.variant.base === fam(o));
-  const next = 2 + kids.length, sel = ui.sg;
-  el.innerHTML = `<div class="card">
-    <div><span class="lab" style="color:var(--acc)">${ADMIN ? "Not there yet? Suggest the next try" : "Got an idea? Send it to Bill"}</span><div class="small muted">for ${o.data.variant ? "v" + o.data.variant.n : "this option"}, rated ${r} · ${RATE[r - 1].l}</div></div>
-    <div class="chips">${sug.map(s => `<button type="button" class="schip" aria-pressed="${sel.has(s.id)}" data-sg="${esc(s.id)}" title="${esc(s.what || "")}">${esc(s.label)}</button>`).join("")}</div>
-    <input type="text" id="sgNote" placeholder="Or say it in your own words" aria-label="Your idea for this mix" maxlength="500">
-    <button type="button" class="btn primary" id="sgMake">${ADMIN ? (sel.size > 1 ? `Make v${next} to v${next + sel.size - 1}` : `Make v${next}`) : "Send the idea"}</button>
-    <div class="small muted">${ADMIN ? "Each idea becomes its own re-proposal, made on your PC in the background (never while a deck plays). When it's ready it shows up here to compare." : "Bill sees it next to this mix. Only his ratings change the mixes."}</div>
-  </div>`;
-  $("sgNote").value = keep || "";
-  el.querySelectorAll("[data-sg]").forEach(b => b.onclick = () => { const k = b.dataset.sg; sel.has(k) ? sel.delete(k) : sel.add(k); const v = $("sgNote").value; renderSuggest(p, v); });
-  $("sgMake").onclick = async () => {
-    const body = { option_id: o.id, kind: "suggest", suggest: [...sel], note: $("sgNote").value.trim() || null };
-    if (!body.suggest.length && !body.note) return toast("Pick an idea or type one first");
-    if (await send(body)) { ui.sg = new Set(); toast(ADMIN ? "Sent. Your PC makes the re-proposal on its next sync." : "Sent to Bill."); renderSuggest(p, ""); }
-  };
-}
 
 /* ---------- sending: a row in tc_ratings, which the PC picks up ----------
    Nothing you rate is lost (10 Dec 2026). Every rating gets its own id here and is saved on this phone first (the
@@ -844,7 +573,6 @@ const newId = () => crypto.randomUUID ? crypto.randomUUID()
 // a rating that is still only on this phone, shaped like a row of tc_ratings so the page shows it at once
 const obLocal = e => Object.assign({ id: "local:" + e.cid, client_id: e.cid, user_id: e.uid, kind: "rate", rating: null, winner: null, symptoms: [], good: [],
   suggest: [], note: null, style: null, mix_fp: null, created_at: e.at, synced_at: null, result: null, local: true }, e.row);
-const isLocal = id => { const p = myLatest(id); return !!(p && p.local); };
 async function send(row) {
   if (!ME) return null;
   row = Object.assign({}, row);
@@ -952,7 +680,6 @@ function showResult(r, res) {
     <div class="small" style="border-top:1px solid var(--line);padding-top:8px">${esc(res.message || "")}</div>
     <div class="actions"><button type="button" class="btn primary" data-close>Done</button></div>`);
 }
-async function clearRating(id) { if (await send({ option_id: id, kind: "clear" })) { toast("Clearing the rating: your PC applies it on its next sync."); render(); } }
 async function askPreview(id) {
   ui.asked.add(id); render();
   const o = OPTS[id];
@@ -970,54 +697,6 @@ function sheet(html) {
 }
 function closeSheet() { $("sheetRoot").innerHTML = ""; ui.fv = null; ui.afterRate = null; if (ui.sheetReturn && ui.sheetReturn.focus) ui.sheetReturn.focus({ preventScroll: true }); ui.sheetReturn = null; }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("sheetRoot").innerHTML) closeSheet(); });
-function openRate(id, r, ctx) { ui.fv = { id, r, chips: new Set(), good: new Set(), sugg: new Set(), ctx: ctx || "" }; rateSheet(); }
-function rateSheet() {
-  const fv = ui.fv; if (!fv) return;
-  const o = OPTS[fv.id], FB = META.feedback || { symptoms: [], good: [], groups: [], suggest: [] };
-  const r = fv.r, low = r <= 3, R = RATE[r - 1], keep = $("fbNote") ? $("fbNote").value : "";
-  const groups = FB.groups && FB.groups.length ? FB.groups : [{ id: "", label: "", note: "" }];
-  const gcol = { preview: "#ffb547", mix: "#3fe0c5", songs: "#ff9f2e" };
-  const chip = s => `<button type="button" class="fbc${fv.chips.has(s.id) ? " on" : ""}" aria-pressed="${fv.chips.has(s.id)}" data-chip="${esc(s.id)}"><span class="bx"></span><b>${esc(s.label)}</b>${s.meaning ? `<span class="mn">${esc(s.meaning)}</span>` : s.hint ? `<span class="mn">${esc(s.hint)}</span>` : ""}${ADMIN && s.tcm ? `<span class="tc">TCM: ${esc(s.tcm)}</span>` : ""}</button>`;
-  const body = low ? groups.map(g => { const items = (FB.symptoms || []).filter(s => (s.group || "") === g.id && s.id !== "unsure");
-      return items.length ? `<div class="fbg">${g.label ? `<div><span class="lab" style="color:${gcol[g.id] || "var(--muted)"}">${esc(g.label)}</span> <span class="small muted">${esc(g.note || "")}</span></div>` : ""}<div class="fbgrid">${items.map(chip).join("")}</div></div>` : ""; }).join("")
-      + `<div class="fbgrid">${(FB.symptoms || []).filter(s => s.id === "unsure").map(chip).join("")}</div><label class="small muted" for="fbNote" style="display:grid;gap:4px">Anything else? (optional)<textarea id="fbNote" maxlength="500"></textarea></label>`
-    : `<div class="fbgrid">${(FB.good || []).map(g => `<button type="button" class="fbc${fv.good.has(g.id) ? " on" : ""}" aria-pressed="${fv.good.has(g.id)}" data-good="${esc(g.id)}"><span class="bx"></span><b>${esc(g.label)}</b></button>`).join("")}</div>
-      ${r === 4 && (FB.suggest || []).length ? `<div class="lab" style="color:var(--acc)">What would get it to a G6? <span class="small muted" style="text-transform:none;letter-spacing:0;font-family:var(--body)">optional${ADMIN ? " · each becomes a re-proposal to rate" : ""}</span></div><div class="chips">${FB.suggest.map(s => `<button type="button" class="schip" aria-pressed="${fv.sugg.has(s.id)}" data-sugg="${esc(s.id)}">${esc(s.label)}</button>`).join("")}</div>` : ""}
-      <label class="small muted" for="fbNote" style="display:grid;gap:4px">${r === 4 ? "Or say it in your own words (optional)" : "Anything else? (optional)"}<textarea id="fbNote" maxlength="500"></textarea></label>`;
-  const q = r <= 2 ? "What did you hear?" : r === 3 ? "What would make it better?" : "What made it good? (optional)";
-  sheet(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 class="h" id="shTitle">Rate the landing</h2><span class="rpill"><i class="dot" style="--rc:${R.c}"></i>${r} · ${R.l}</span></div>
-    <div class="pairnm">${esc(o.opt_code)} · ${esc(shortT(song(o.a)))} → ${esc(shortT(song(o.b)))}</div>
-    ${fv.ctx ? `<div class="small" style="color:var(--acc)">${esc(fv.ctx)}</div>` : ""}
-    ${rateButtons(fv.id, r, "data-fr")}
-    <div class="small muted">${esc(R.m)}${ADMIN ? (r === 5 ? ". It goes to Arrange's approved mixes." : r === 4 ? ". Kept for refining, not for a set yet." : "") : ". Bill sees your rating; only his move the mixes."}</div>
-    <div class="lab" style="color:var(--ink)">${q}</div>
-    ${low ? `<div class="small muted">Pick everything that fits, grouped by who is probably to blame.</div>` : ""}
-    ${body}
-    <div class="actions"><button type="button" class="btn" id="fbSkip">Skip, just rate it</button><button type="button" class="btn primary" id="fbSend" data-first>Send</button></div>`);
-  if ($("fbNote")) $("fbNote").value = keep;
-  const root = $("sheetRoot");
-  root.querySelectorAll("[data-fr]").forEach(b => b.onclick = () => { fv.r = +b.dataset.fr; rateSheet(); });
-  root.querySelectorAll("[data-chip]").forEach(b => b.onclick = () => { const k = b.dataset.chip, on = !fv.chips.has(k); if (k === "unsure" && on) fv.chips.clear(); else if (on) fv.chips.delete("unsure"); on ? fv.chips.add(k) : fv.chips.delete(k); rateSheet(); });
-  root.querySelectorAll("[data-good]").forEach(b => b.onclick = () => { const k = b.dataset.good; fv.good.has(k) ? fv.good.delete(k) : fv.good.add(k); rateSheet(); });
-  root.querySelectorAll("[data-sugg]").forEach(b => b.onclick = () => { const k = b.dataset.sugg; fv.sugg.has(k) ? fv.sugg.delete(k) : fv.sugg.add(k); rateSheet(); });
-  $("fbSkip").onclick = () => sendRate(true);
-  $("fbSend").onclick = () => sendRate(false);
-}
-async function sendRate(skip) {
-  const fv = ui.fv; if (!fv || fv.sent) return; fv.sent = true;
-  const low = fv.r <= 3, note = skip ? "" : (($("fbNote") || {}).value || "").trim();
-  const row = { option_id: fv.id, kind: "rate", rating: fv.r, note: note || null,
-    symptoms: skip || !low ? [] : [...fv.chips], good: skip || low ? [] : [...fv.good], suggest: skip || fv.r !== 4 ? [] : [...fv.sugg] };
-  if (fv.style) row.style = fv.style;
-  const ok = await send(row);
-  if (!ok) { fv.sent = false; return; }
-  const after = ui.afterRate;
-  closeSheet();
-  if (after) return after();
-  toast(ADMIN ? `Rated ${fv.r} · ${RATE[fv.r - 1].l}. Your PC applies it on its next sync.` : `Rated ${fv.r} · ${RATE[fv.r - 1].l}. Bill sees it.`);
-  render();
-}
-
 /* ---------- previews: signed links (an hour), one player ---------- */
 const URLS = {};
 async function signAhead(opts) {
@@ -1041,37 +720,10 @@ async function urlFor(path, bucket = BUCKET) {
   URLS[path] = { url: data.signedUrl, exp: Date.now() + 3300e3 }; return data.signedUrl;
 }
 const audio = $("audio");
-async function play(id, keepQueue) {
-  const o = OPTS[id]; if (!o) return;
-  if (!o.preview_path && (hasStems(o) || tcOK(o))) { ui.cp = o.pair_code; ui.sel = o.id; return setView("one"); }   // mixed live there
-  if (!o.preview_path) return;
-  if (!keepQueue && ui.playing !== id) ui.queue = [];
-  if (ui.playing === id) { stop(); return; }
-  ui.opt = id; ui.playing = id;
-  const cached = URLS[o.preview_path] && URLS[o.preview_path].exp > Date.now() ? URLS[o.preview_path].url : null;
-  const url = cached || await urlFor(o.preview_path);
-  if (!url || ui.playing !== id) { if (!url) toast("Couldn't get the preview. Try again in a moment."); return; }
-  audio.src = url; audio.dataset.id = ""; if (o.data.fp) HEARD[o.id] = o.data.fp;
-  audio.play().catch(() => toast("Tap Play again to start the preview"));
-  $("pName").textContent = `${o.opt_code} · ${o.data.variant ? o.data.variant.what : who(o.data.name)}`;
-  $("player").hidden = false; document.body.classList.add("playing");
-  render(); tick();
-}
-function stop() { audio.pause(); ui.playing = null; ui.queue = []; $("player").hidden = true; document.body.classList.remove("playing"); render(); }
-$("pStop").onclick = stop;
-audio.addEventListener("ended", () => { if (ui.view === "one") return oEnded(); const nx = (ui.queue || []).shift(); if (nx) { ui.playing = null; play(nx, true); } else stop(); });
+audio.addEventListener("ended", () => { if (ui.view === "one") oEnded(); });
 const fmt = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00";
-function tick() {
-  if (!ui.playing) return;
-  const d = audio.duration || (OPTS[ui.playing] && OPTS[ui.playing].data.pv && OPTS[ui.playing].data.pv.secs) || 30, t = audio.currentTime || 0;
-  $("pBar").style.width = Math.min(100, t / d * 100) + "%"; $("pTime").textContent = `${fmt(t)} / ${fmt(d)}`;
-  const ph = $("phead"), o = OPTS[ui.opt];
-  if (ph) { if (ui.playing === ui.opt && o && o.data.pv) { ph.style.display = "block"; ph.style.left = `calc(${Math.min(100, t / (o.data.pv.secs || d) * 100)}% - 1px)`; } else ph.style.display = "none"; }
-  requestAnimationFrame(tick);
-}
-
-/* ---------- lanes: A out, B in, the mix (the PC's Research lanes) ---------- */
-const WV = {}, MIXW = {};
+/* ---------- waveforms ---------- */
+const WV = {};
 function waveGet(tid) {
   const s = SONGS[tid]; if (!s || !s.wave_path) return { state: "none" };
   if (WV[tid]) return WV[tid];
@@ -1079,42 +731,11 @@ function waveGet(tid) {
   sb.storage.from(BUCKET).download(s.wave_path).then(({ data, error }) => { if (error) throw error; return data.text(); }).then(txt => {
     const j = JSON.parse(txt), bin = atob(j.data), a = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-    WV[tid] = { state: "ok", n: j.n, rate: j.rate, bar1: j.bar1_s, barLen: j.bar_len, data: a }; drawLanes(true); oDraw();
+    WV[tid] = { state: "ok", n: j.n, rate: j.rate, bar1: j.bar1_s, barLen: j.bar_len, data: a }; oDraw();
   }).catch(() => { WV[tid] = { state: "none" }; oDraw(); });
   return WV[tid];
 }
-function mixWave(o) {
-  const k = o.preview_path; if (MIXW[k]) return MIXW[k];
-  MIXW[k] = { state: "loading" };
-  urlFor(k).then(u => fetch(u)).then(r => r.arrayBuffer()).then(buf => {
-    const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const ctx = new AC(1, 44100, 44100);
-    return new Promise((res, rej) => { const p = ctx.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
-  }).then(ab => {
-    const sr = ab.sampleRate, ch = [...Array(ab.numberOfChannels)].map((_, i) => ab.getChannelData(i)), n = ab.length;
-    const hop = Math.round(sr / 100), frames = Math.floor(n / hop), acc = [new Float32Array(frames), new Float32Array(frames), new Float32Array(frames)];
-    const k1 = Math.exp(-2 * Math.PI * 200 / sr), k2 = Math.exp(-2 * Math.PI * 2500 / sr);
-    let l1 = 0, l2 = 0;
-    for (let i = 0; i < frames * hop; i++) {
-      let x = 0; for (const c of ch) x += c[i]; x /= ch.length;
-      l1 = (1 - k1) * x + k1 * l1; l2 = (1 - k2) * x + k2 * l2;
-      const f = (i / hop) | 0; acc[0][f] += l1 * l1; acc[1][f] += (l2 - l1) * (l2 - l1); acc[2][f] += (x - l2) * (x - l2);
-    }
-    const data = new Uint8Array(frames * 3);
-    for (let b = 0; b < 3; b++) {
-      const v = acc[b].map(s => Math.sqrt(s / hop)), srt = Array.from(v).sort((a, c) => a - c), ref = srt[Math.floor(srt.length * .995)] || 1;
-      for (let f = 0; f < frames; f++) data[f * 3 + b] = Math.round(Math.min(1, Math.pow(v[f] / ref, .75)) * 255);
-    }
-    MIXW[k] = { state: "ok", n: frames, rate: 100, data }; drawLanes(true);
-  }).catch(() => { MIXW[k] = { state: "none" }; });
-  return MIXW[k];
-}
 const barLen = tid => (WV[tid] && WV[tid].state === "ok" && WV[tid].barLen) || 240 / (song(tid).bpm || 120);
-function bar1(tid) {
-  const w = WV[tid]; if (w && w.state === "ok" && w.bar1 != null) return w.bar1;
-  const t = song(tid), s = (t.sections || []).find(x => x.t0 > 0) || (t.sections || [])[0];
-  return s ? s.t0 - s.bar * barLen(tid) : 0;
-}
 function geom(o) {
   const pv = o.data.pv; if (!pv) return null;
   const A = song(o.a), B = song(o.b), barA = 240 / A.bpm, sa = sec(o.a, o.data.a_sec), lp = o.data.loop;
@@ -1131,74 +752,12 @@ function canvasOf(cv) {
   if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
   const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return { g, w, h };
 }
-function lane(cv, o) {
-  if (!cv) return;
-  const { g, w, h } = canvasOf(cv);
-  g.fillStyle = SKIN.bg; g.fillRect(0, 0, w, h);
-  const mid = h / 2, amp = h / 2 - 4, wv = o.wave, tOf = x => x / w * o.secs;
-  if (wv && wv.state === "ok") {
-    for (const [k, band, sc] of [["low", 0, 1], ["mid", 1, .72], ["high", 2, .48]]) {
-      g.fillStyle = SKIN[k];
-      for (let x = 0; x < w; x++) {
-        const s0 = o.map(tOf(x)), s1 = o.map(tOf(x + 1)); if (s0 == null) continue;
-        let fa = Math.floor(s0 * wv.rate), fb = Math.floor((s1 != null && s1 > s0 ? s1 : s0 + o.secs / w) * wv.rate);
-        if (fb <= fa) fb = fa + 1; if (fb <= 0 || fa >= wv.n) continue;
-        let m = 0; for (let f = Math.max(0, fa); f < Math.min(wv.n, fb); f++) { const v = wv.data[f * 3 + band]; if (v > m) m = v; }
-        const hh = m / 255 * amp * sc; if (hh > .4) g.fillRect(x, mid - hh, 1, hh * 2);
-      }
-    }
-  } else { g.fillStyle = "#6f737a"; g.font = "12px system-ui"; g.fillText(wv && wv.state === "loading" ? "Loading the waveform…" : "No waveform yet", 10, mid + 4); }
-  if (o.dimBefore != null) { g.fillStyle = "rgba(12,12,13,.6)"; g.fillRect(0, 0, o.dimBefore / o.secs * w, h); }
-  if (o.dimAfter != null) { g.fillStyle = "rgba(12,12,13,.6)"; const x = o.dimAfter / o.secs * w; g.fillRect(x, 0, w - x, h); }
-  for (const tk of o.ticks || []) {
-    let prev = null;
-    for (let x = 0; x < w; x++) {
-      const s = tk.map(tOf(x)); if (s == null) { prev = null; continue; }
-      const bar = Math.floor((s - tk.bar1) / tk.barLen);
-      if (prev != null && bar !== prev) { g.fillStyle = tk.c; g.fillRect(x, tk.top ? 0 : h - 9, 2, 9); if (tk.line) { g.globalAlpha = .2; g.fillRect(x, 0, 1, h); g.globalAlpha = 1; } }
-      prev = bar;
-    }
-  }
-  for (const mk of o.marks || []) { const x = mk.t / o.secs * w; g.strokeStyle = "#3fe0c5"; g.lineWidth = 2; g.setLineDash(mk.dash || []); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.setLineDash([]); }
-}
-function stopLanes() { const el = $("lanes"); if (el) { el.innerHTML = ""; delete el.dataset.id; } }
-function drawLanes(redrawOnly) {
-  const el = $("lanes"); if (!el) return;
-  const o = OPTS[ui.opt];
-  if (!o) { stopLanes(); return; }
-  const gm = geom(o);
-  if (!gm || !o.preview_path) { delete el.dataset.id; el.innerHTML = `<div class="empty small">${o.data.has_pv ? "This preview isn't on your phone yet. Tap Get preview." : "No preview for this option yet."}</div>`; return; }
-  const sa = sec(o.a, o.data.a_sec) || {}, sb_ = sec(o.b, o.data.b_sec) || {};
-  if (el.dataset.id !== o.id) {
-    if (redrawOnly) return;
-    el.dataset.id = o.id;
-    el.innerHTML = `<div class="lane"><div class="lc"><b style="color:#ffb547">A · OUT</b><span>${esc(shortT(gm.A))} · ${esc(sa.label || "")}, bar ${sa.bar ?? ""}</span></div><canvas id="lnA" style="height:52px"></canvas></div>
-      <div class="lane"><div class="lc"><b style="color:#6fb6ff">B · IN</b><span>${esc(shortT(gm.B))} · ${esc(sb_.label || "")}, bar ${sb_.bar ?? ""}</span></div><canvas id="lnB" style="height:52px"></canvas></div>
-      <div class="lane" style="position:relative"><div class="lc"><b>THE MIX</b><span>the preview, both grids</span></div><div style="position:relative"><canvas id="lnM" style="height:76px"></canvas><span class="phead" id="phead"></span></div></div>
-      <div class="lane"><div class="lc"><span>Beats, bar by bar</span></div><div class="beats" id="lnBeats"></div></div>
-      <div class="verdict" id="lnVerdict"></div>`;
-  }
-  const wA = waveGet(o.a), wB = waveGet(o.b), wM = mixWave(o);
-  const tA = { map: gm.mapA, bar1: bar1(o.a), barLen: barLen(o.a), c: "#ffb547", top: true }, tB = { map: gm.mapB, bar1: bar1(o.b), barLen: barLen(o.b), c: "#6fb6ff", top: false };
-  const marks = [{ t: gm.bIn }, { t: gm.swap, dash: [4, 3] }, { t: gm.aOut, dash: [4, 3] }];
-  lane($("lnA"), { wave: wA, map: gm.mapA, secs: gm.secs, ticks: [{ ...tA, line: true }], marks: [marks[0]], dimAfter: gm.aOut });
-  lane($("lnB"), { wave: wB, map: gm.mapB, secs: gm.secs, ticks: [{ ...tB, top: true, line: true }], marks: [{ t: gm.bHeard }], dimBefore: gm.bHeard });
-  lane($("lnM"), { wave: wM, map: t => t, secs: gm.secs, ticks: [tA, tB], marks });
-  const qc = gm.pv.qc, offs = (qc && qc.bar_offsets_ms) || [], bw = (gm.aOut - gm.bIn) / Math.max(1, offs.length);
-  $("lnBeats").innerHTML = offs.map((x, i) => { const a = Math.abs(x), left = (gm.bIn + i * bw) / gm.secs * 100, wd = bw / gm.secs * 100;
-    return `<i style="left:calc(${left.toFixed(2)}% + 1px);width:calc(${wd.toFixed(2)}% - 2px);background:${a <= 8 ? "#4bd98b" : a <= 20 ? "#ffb547" : "#ff6a5d"}" title="Bar ${i + 1}: B ${a.toFixed(1)} ms ${x < 0 ? "early" : "late"}">${Math.round(a)}</i>`; }).join("");
-  const good = qc && qc.beats_max_ms <= 15;
-  $("lnVerdict").innerHTML = !qc ? `<span class="muted">No beat check for this preview.</span>`
-    : `<i class="dot" style="--rc:${good ? "#4bd98b" : "#ff6a5d"}"></i><b>${good ? "Beats line up." : "Beats flam."}</b> <span class="muted">Orange ticks are A's bars, blue are B's; in the mix they should sit on top of each other. Median ${(+qc.beats_median_ms).toFixed(1)} ms, worst ${(+qc.beats_max_ms).toFixed(1)} ms.</span>`;
-}
-let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => drawLanes(true), 150); });
-
 /* ---------- one pair at a time: the v2 phone Research ----------
    One pairing fills the screen. TCM's ways to mix it sit in a row (best first); Compare plays them in turn the
    first time you hear a pair. A rating waits 3 s (tap another to change it), then the next pair loads and plays.
-   The list above stays as "Every pairing" in Settings, for compare cards, ideas and going back to old ones. */
+   The full list of pairs and its compare cards were taken out (Bill, 28 Dec 2026). */
 const SET = { thr: +(lsGet("tcr-thr") || 70), n: +(lsGet("tcr-n") || 3), skin: lsGet("tcr-skin") || "sec", loop: lsGet("tcr-loop") !== "0", auto: lsGet("tcr-auto") === "1" };   // auto: move to the next pair after a good rating (off unless switched on)
-ui.view = lsGet("tcr-view") === "list" ? "list" : "one";
+ui.view = "one";
 const SECN = ["#4f9dff", "#36c9b4", "#9bd24a", "#f2c53d", "#ff9440", "#f2647c", "#c46cf0", "#7d84f5"];   // one colour per section, in song order: the same in the waveform and the little maps
 const SKINS = {
   sec: { name: "SONG", label: "Each part of the song in its own colour", c: [SECN[0], SECN[1], SECN[5]], p: "#29e6f5", bySec: true },
@@ -1208,17 +767,17 @@ const SKINS = {
 };
 const OR = [["#E24B4A", "#2A0808"], ["#EF9F27", "#412402"], ["#FAC775", "#412402"], ["#97C459", "#173404"], ["#5DCAA5", "#04342C"]];
 const ICON = {
+  mixes: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 3v8M6 3v8M10 4.5v5M14 6v2M10 16v2M14 14.5v5M18 13v8M22 13v8"/></svg>`,
+  shut: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
   left: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>`,
   ok: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
-  ear: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0118 0v2M4 14h2a1 1 0 011 1v5a1 1 0 01-1 1H4a1 1 0 01-1-1v-5a1 1 0 011-1zM18 14h2a1 1 0 011 1v5a1 1 0 01-1 1h-2a1 1 0 01-1-1v-5a1 1 0 011-1z"/></svg>`,
-  eared: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0117.400-3.200M4 14h2a1 1 0 011 1v5a1 1 0 01-1 1H4a1 1 0 01-1-1v-5a1 1 0 011-1zM19.200 13.700a1.700 1.700 0 012.400 2.400L15 22.800l-3.300.900.900-3.300z"/></svg>`,
   chev: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`,
   play: `<svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true"><path d="M5 3.2c0-1.5 1.6-2.4 2.9-1.6l15.2 9.9c1.2.8 1.2 2.5 0 3.3L7.9 24.6C6.6 25.4 5 24.5 5 23V3.2z" fill="currentColor"/></svg>`,
   pause: `<svg width="24" height="26" viewBox="0 0 24 26" aria-hidden="true"><rect x="3" y="2" width="6.5" height="22" rx="2" fill="currentColor"/><rect x="14.5" y="2" width="6.5" height="22" rx="2" fill="currentColor"/></svg>`,
   back: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 20L9 12l10-8v16z"/><path d="M5 19V5"/></svg>`,
   loop: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>`,
   cmp: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h16M16 4l4 4-4 4"/><path d="M20 16H4M8 12l-4 4 4 4"/></svg>`,
-  gear: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
+  gear: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9a3 3 0 100 6 3 3 0 000-6zM19.4 14a7.6 7.6 0 000-4l2-1.500-2-3.400-2.300 1a7.600 7.600 0 00-3.500-2L13.200 1.500h-2.500l-.4 2.600a7.600 7.600 0 00-3.500 2l-2.300-1-2 3.400L4.600 10a7.600 7.600 0 000 4l-2 1.500 2 3.400 2.300-1a7.600 7.600 0 003.500 2l.4 2.600h2.500l.4-2.600a7.600 7.600 0 003.500-2l2.300 1 2-3.400z"/></svg>`,
   down: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`,
   right: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`,
 };
@@ -1328,6 +887,7 @@ if (FROM) {
   addEventListener("pagehide", () => { gone = 1; localStorage.removeItem(K); }); addEventListener("pageshow", () => { gone = 0; });
   document.addEventListener("visibilitychange", () => { if (gone) return; if (document.hidden) localStorage.setItem(K, JSON.stringify({ t: Date.now(), u: location.pathname.split("/").slice(-2).join("/") + location.search + location.hash })); else localStorage.removeItem(K); }); })();
 }
+const ONLY = FROM && /^#(panel|people)$/.test(location.hash) ? location.hash.slice(1) : "";   // just that screen, opened from the phone app's Settings
 const LINK = { act: clean("act"), pair: clean("pair").toUpperCase(), opt: clean("opt"), set: clean("set") === "all" ? "" : clean("set") };
 ui.direct = false;                 // on the list or pair the app opened: Back leaves the page
 ui.dp = null;                      // the one pair the app opened
@@ -1340,8 +900,8 @@ async function leave() {           // ratings are safe in this phone's outbox al
 ui.impSkip = new Set();            // Improve: pairs skipped this visit (only here: a skip is not sent to the PC)
 const ACTS = {
   complete: { t: "Complete a set", d: "Approve the mixes a set still needs", i: "ok" },
-  improve: { t: "Improve a set", d: "Find more good mixes for a set", i: "eared" },
-  all: { t: "All mixes", d: "Every pair of songs, no set to pick", i: "ear" },
+  improve: { t: "Improve a set", d: "Find more good mixes for a set", i: "mixes" },
+  all: { t: "All mixes", d: "Every pair of songs, no set to pick", i: "mixes" },
 };
 const hasApprovals = () => ADMIN && !!(META.approval && (META.approval.sets || []).length);
 const hasImprove = () => ((META.approval || {}).sets || []).some(s => Array.isArray(s.improve));   // an older PC does not send it
@@ -1416,6 +976,7 @@ function renderHome() {
   pairsCache = pairings();
   const lastAct = lsGet("tcr-act"), lastSet = lsGet("tcr-aset") || "all";
   if (ui.hOpen === undefined) ui.hOpen = lastAct === "complete" || lastAct === "improve" ? lastAct : null;
+  const approve = n => `${n} mix${n === 1 ? "" : "es"} to approve`;
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const row = (act, id, name, n, sub, hear, last) => `<button type="button" class="h-row${id === "all" ? " all" : ""}" data-act="${act}" data-set="${esc(id)}" data-name="${esc(name.toLowerCase())}"
       ${last ? `aria-current="true"` : ""} ${hear ? "" : "disabled"} aria-label="${esc(name)}: ${esc(sub)}">
@@ -1426,11 +987,11 @@ function renderHome() {
     const rows = [];
     if (act === "complete") {
       const a = C.all;
-      rows.push(row(act, "all", "All Sets", a.n, a.hear ? `${plural(a.hear, "pair")} to hear` : "nothing to hear right now", a.hear, isLast("all")));
+      rows.push(row(act, "all", "All Sets", a.n, a.hear ? `${approve(a.hear)}` : "nothing to hear right now", a.hear, isLast("all")));
       for (const st of sets) {
         if (st.unreadable) { rows.push(`<button type="button" class="h-row" disabled data-name="${esc(st.name.toLowerCase())}"><span class="nm"><span>${esc(st.name)}</span><small>Your PC couldn't read this set</small></span></button>`); continue; }
         const c = C[st.id], bits = [];
-        if (c.hear) bits.push(`${c.hear} to hear`);
+        if (c.hear) bits.push(approve(c.hear));
         if (c.pc) bits.push(`${c.pc} need${c.pc === 1 ? "s" : ""} your PC`);
         if (!c.n) bits.push("every join approved");
         rows.push(row(act, st.id, st.name, c.n, bits.join(" · ") || "nothing to hear right now", c.hear, isLast(st.id)));
@@ -1473,7 +1034,7 @@ function renderHome() {
   if (cur && list) list.scrollTop = Math.max(0, cur.offsetTop - list.offsetTop - list.clientHeight / 2);
   if ($("hFind")) $("hFind").oninput = e => { const t = e.target.value.trim().toLowerCase();
     $("hList").querySelectorAll(".h-row").forEach(r => { r.hidden = !!t && !r.classList.contains("all") && !r.dataset.name.includes(t); }); };
-  $("oGear").onclick = setSheet;
+  $("oGear").onclick = gearTo;
   $("oOut").onclick = obTap; obShow();
 }
 function remember(act, set) { lsSet("tcr-act", act); if (set) { ui.aset = set; lsSet("tcr-aset", set); } }
@@ -1527,7 +1088,7 @@ function renderOne() {
     <section class="o-next" id="oNext" aria-label="Up next" hidden></section>`;
     $("oBk").onclick = goHome;
     $("oPick").onclick = () => ui.aq || (ui.dp && LINK.set) ? goHome() : plSheet();
-    $("oGear").onclick = setSheet;
+    $("oGear").onclick = gearTo;
     $("oOut").onclick = obTap; obShow();
     $("oPlay").onclick = () => PL.playing(OPTS[ui.sel]) ? PL.pause() : oHear();
     $("oBack").onclick = () => { const o = OPTS[ui.sel], gm = o && geom(heard(o)); if (gm) oSeek(gm.bIn); };
@@ -1549,7 +1110,7 @@ function renderOne() {
   const t = tally(OL), plName = ui.aq ? aqLabel() : ui.dp && LINK.set ? setName(LINK.set) || "This set" : String(ui.pl || "all") === "all" ? "All playlists" : (PLS.find(x => String(x.id) === String(ui.pl)) || {}).name || "All playlists";
   const finished = t.total > 0 && t.done === t.total;
   $("oPick").classList.toggle("done", finished);
-  $("oPl").textContent = plName; $("oCt").innerHTML = finished ? "✓ Done" : t.total ? `${ICON.eared}${t.total - t.done} to go` : "";
+  $("oPl").textContent = plName; $("oCt").innerHTML = finished ? "✓ Done" : t.total ? `${ICON.mixes}${t.total - t.done} to approve` : "";
   $("oPick").setAttribute("aria-label", ui.aq ? `${ACTS[ui.aq].t}: ${plName}, ${t.done} of ${t.total} done. Back to ${ui.direct ? "Tower Control" : "Research activities"}` : ui.dp && LINK.set ? `${plName}. Back to the set` : `Playlist ${plName}, ${t.done} of ${t.total} reviewed. Change playlist`);
   // the pair on screen stays put until you rate it or pick another
   OP = OL.find(p => p.key === ui.cp) || null;
@@ -1565,9 +1126,8 @@ function renderOne() {
       : ui.aq ? `<b>${t.total && t.done === t.total ? "✓ Nothing left to hear for " + esc(plName) : "Nothing to hear for " + esc(plName) + " right now"}</b><span>New mixes come when your PC syncs.</span><button type="button" class="btn" id="oHome">Back to ${ui.direct ? LINK.set ? "the set" : "Tower Control" : "Research activities"}</button>`
       : ui.dp && LINK.set ? `${MX.none(ui.dp) ? `<b>TCM has no mix to suggest for these two songs</b><span>None of them scored well enough. Another song may fit better here.</span>` : `<b>Nothing to hear for these two songs yet</b><span>Mixes come when your PC has made them.</span>`}<button type="button" class="btn" id="oHome">Back to the set</button>`
       : !t.total ? `<b>No pairs score ${SET.thr} or higher here</b><span>Lower the threshold in Settings, or pick another playlist.</span>`
-      : `<b>${t.done === t.total ? "✓ All " + t.total + " reviewed" : "Nothing left you can play here"}</b>${t.noPv ? `<span>${t.noPv} pair${t.noPv > 1 ? "s don't" : " doesn't"} have a preview on your phone yet.</span><button type="button" class="btn primary" id="oAsk">Ask for the next ${Math.min(10, t.noPv)}</button>` : ""}<button type="button" class="btn" id="oList">See every pairing</button>`;
+      : `<b>${t.done === t.total ? "✓ All " + t.total + " reviewed" : "Nothing left you can play here"}</b>${t.noPv ? `<span>${t.noPv} pair${t.noPv > 1 ? "s don't" : " doesn't"} have a preview on your phone yet.</span><button type="button" class="btn primary" id="oAsk">Ask for the next ${Math.min(10, t.noPv)}</button>` : ""}`;
     if ($("oAsk")) $("oAsk").onclick = askNext;
-    if ($("oList")) $("oList").onclick = () => setView("list");
     if ($("oHome")) $("oHome").onclick = goHome;
   } else if (o.data.mine && !tcOK(o)) {   // your own spot, and this phone has no music for it yet
     const sent = o.data.sent; em.hidden = false; em.classList.add("slim");
@@ -1601,7 +1161,7 @@ function renderOne() {
     // just the name of what's playing; what each style does is in Settings > Styles
     const hp = heard(o).data.pv || {}, v = o.data.variant;
     const nm = MX.nameOf(hp.mix, heard(o).def) || (liveOK(o) ? MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower) : v ? (v.mix && MIXN[v.mix]) || v.what || "" : MIXN[hp.mix] || (hp.style === "cut" ? "Quick cut" : MIXN.tower));
-    $("oLine").innerHTML = `<b>${esc(nm)}</b>${o.data.stale && !pending(o.id) ? ` · <span><i class="dot" style="--rc:#ffb547"></i>changed since you rated it: rate again</span>` : ""}${ro ? ` · <span><i class="dot" style="--rc:${OR[ro - 1][0]}"></i>${RATE[ro - 1].l.replace("-", " ")}</span>` : ""}${o.data.beats_off ? ` · <span><i class="dot" style="--rc:var(--st-bad)"></i>beats off</span>` : ""}`;
+    $("oLine").innerHTML = `<b>${esc(nm)}</b>${o.data.stale && !pending(o.id) ? ` · <span><i class="dot" style="--rc:#ff4fae"></i>changed since you rated it: rate again</span>` : ""}${ro ? ` · <span><i class="dot" style="--rc:${OR[ro - 1][0]}"></i>${RATE[ro - 1].l.replace("-", " ")}</span>` : ""}${o.data.beats_off ? ` · <span><i class="dot" style="--rc:var(--st-bad)"></i>beats off</span>` : ""}`;
     const A = song(o.a), B = song(o.b);
     $("oScore").textContent = MX.own(o) ? "No score yet" : `Score ${Math.round(o.score)}`;
     $("oA").innerHTML = `<b>A</b>${esc(shortT(A))} <small>${esc(A.cam || "")} · ${Math.round(A.bpm)}</small>`;
@@ -2283,7 +1843,7 @@ function styleIcon(s, keep) {
   else if (flt === "hp_half") fA = t => .5 * lin(t, half, 1);
   const path = (fn, floor, off) => { let d = ""; for (let k = 0; k <= 32; k++) { const t = k / 32; d += (k ? "L" : "M") + (3 + t * 44).toFixed(1) + " " + (floor - off - fn(t) * 10).toFixed(1); } return d; };
   const ln = (fn, floor, off, col) => fn ? `<path d="${path(fn, floor, off)}" stroke="${col}"/>` : "";
-  return `<svg class="si" viewBox="1 0 48 30" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M2 15.5H48" stroke="#5a5468" style="stroke-width:1"/><g stroke-linejoin="round" stroke-linecap="round">`
+  return `<svg class="si" viewBox="1 0 48 30" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M2 15.5H48" stroke="#5c5c60" style="stroke-width:1"/><g stroke-linejoin="round" stroke-linecap="round">`
     + ln(fA, 13, 2, P.f) + ln(fB, 28, 2, P.f) + ln(eA, 13, 1, P.e) + ln(eB, 28, 1, P.e) + ln(gA, 13, 0, P.v) + ln(gB, 28, 0, P.v) + `</g></svg>`;
 }
 // effects sit beside the styles; only Tower Control's own player can do them, so they show only when it plays the mix
@@ -2429,7 +1989,7 @@ function oDraw(full) {
     const off = document.createElement("canvas"), r = window.devicePixelRatio || 1;
     off.width = Math.round(w * r); off.height = Math.round(h * r);
     const c = off.getContext("2d"); c.setTransform(r, 0, 0, r, 0, 0);
-    c.fillStyle = "#131218"; c.fillRect(0, 0, w, h);
+    c.fillStyle = "#141415"; c.fillRect(0, 0, w, h);
     if (gm) waveBody(c, w, h, o, gm, wa, wb);
     oCache = { key, off };
   }
@@ -2517,7 +2077,7 @@ function fxSpans(g, def, fx) {
     echo: () => [out, out + 10 * (P("echo").delay_beats || 1) * beat] };                              // its ten repeats
   return Object.keys(S).filter(k => fx.includes(k)).map(k => { const [t0, t1] = S[k](); return { k, t0, t1: Math.min(t1, g.secs), out, beat, fb: P("echo").feedback || .75, rt: P("reverb").rt60_s || 4, lv: P("reverb").level ?? 1 }; });
 }
-const FX_WORD = { flanger: "Flanger", filter_sweep: "Sweep", loop_roll: "Loop roll", brake: "Brake", reverb: "Reverb", echo: "Echo" }, FX_COL = "#c9a6ff";
+const FX_WORD = { flanger: "Flanger", filter_sweep: "Sweep", loop_roll: "Loop roll", brake: "Brake", reverb: "Reverb", echo: "Echo" }, FX_COL = "#c4c4c8";
 function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall, clear = w }) {   // tall[x]: how high A stands at pixel x; clear: names stay left of it
   if (!spans.length) return;
   const X = t => t / g.secs * w, up = (x, h, a, wide = 1) => { c.globalAlpha = a; c.fillRect(x, mid - h, wide, h); };
@@ -2552,9 +2112,9 @@ function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall, clear = w }) {   // 
   const step = Math.max(11, Math.min(17, (mid - y0) / rows.length)), tall1 = Math.min(15, step - 1);   // all of them stay on A's half
   for (const [s, r, x0, x1, tx, lo, hi] of boxes) {
     const y = y0 + r * step;
-    c.globalAlpha = .82; c.fillStyle = "#0b0a0f"; c.fillRect(lo, y, hi - lo, tall1);
+    c.globalAlpha = .82; c.fillStyle = "#0d0d0e"; c.fillRect(lo, y, hi - lo, tall1);
     c.globalAlpha = .3; c.fillStyle = FX_COL; c.fillRect(x0, y, x1 - x0, tall1); c.globalAlpha = 1; c.fillRect(x0, y, 2, tall1); c.fillRect(x1 - 1, y, 1, tall1);
-    if (tx > x0) { c.globalAlpha = .9; c.fillStyle = "#0b0a0f"; c.fillRect(tx + 3, y, hi - tx - 3, tall1); c.globalAlpha = 1; }
+    if (tx > x0) { c.globalAlpha = .9; c.fillStyle = "#0d0d0e"; c.fillRect(tx + 3, y, hi - tx - 3, tall1); c.globalAlpha = 1; }
     c.fillStyle = "#f0e8ff"; c.fillText(FX_WORD[s.k], tx + 6, y + tall1 / 2 + .5);
   }
   c.restore();
@@ -2596,8 +2156,8 @@ function waveBody(c, w, h, o, gm, wa, wb) {
   c.globalAlpha = .55;
   const okA = half(wa, gm.mapA, -1, null, MX.gA, MX.bandA, gm.A.sections || []), okB = half(wb, gm.mapB, 1, gm.bHeard, MX.gB, MX.bandB, gm.B.sections || []);
   c.globalAlpha = 1;
-  if (!okA || !okB) { c.fillStyle = "#aaa5b5"; c.font = "12px system-ui"; c.textAlign = "center"; c.fillText(wa.state === "loading" || wb.state === "loading" ? "Loading the waveform…" : "No waveform for this song yet", w / 2, okA ? mid + amp / 2 : mid - amp / 2); }
-  c.strokeStyle = "#6a6379"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, mid + .5); c.lineTo(w, mid + .5); c.stroke();
+  if (!okA || !okB) { c.fillStyle = "#a9a9ae"; c.font = "12px system-ui"; c.textAlign = "center"; c.fillText(wa.state === "loading" || wb.state === "loading" ? "Loading the waveform…" : "No waveform for this song yet", w / 2, okA ? mid + amp / 2 : mid - amp / 2); }
+  c.strokeStyle = "#5c5c60"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, mid + .5); c.lineTo(w, mid + .5); c.stroke();
   // the mix lines: volume, bass (EQ) and filter, A above the middle line, B below; glowing like the mockup
   const line = (fn, dir, col, inset, under = 4) => {   // under: how far from the top it stops, so the bass stays visible beside the volume
     const pts = []; for (let x = 0; x <= w; x += 2) { const v = fn(x / w * gm.secs); pts.push(v == null ? null : [x, (dir < 0 ? mid : h - 1) - inset - v * (amp - inset - under)]); }
@@ -2642,7 +2202,7 @@ function oRate(n) {
 // to know what to fix; without it, all it can do is push the pair down
 const LOW = r => r <= 3;
 function whyWait() { const p = ui.pend; if (!p) return; if (!LOW(p.r)) p.why.clear(); p.wait = LOW(p.r) ? 7000 : 3000; p.t0 = Date.now(); }
-const WHY_C = { preview: "#ffb547", mix: "#3fe0c5", songs: "#c58cff", other: "#B8B8C2" };   // the preview, the mix, the songs themselves
+const WHY_C = { preview: "#ff4fae", mix: "#3fe0c5", songs: "#c58cff", other: "#B8B8C2" };   // the preview, the mix, the songs themselves
 const WHY_OFF = ["long", "short"];   // the length is yours to set now (the bars control), so these aren't needed
 const WHY_GROUPS = [["preview", "The preview"], ["mix", "The mix"], ["songs", "The songs"]];
 const WHY_SHORT = { click: "Glitch", moment: "Bad entry", long: "Too long", fit: "Don't fit" };
@@ -2681,10 +2241,6 @@ async function oSkip() {
   if (row) oNextPair();
 }
 function oUndo() { if (ui.pend) clearInterval(ui.pend.timer); ui.pend = null; oPrompt(); renderStyles(OPTS[ui.sel]); }
-function oDetails() {
-  const p = ui.pend; if (!p) return; clearInterval(p.timer); ui.pend = null; oPrompt(); renderStyles(OPTS[ui.sel]);
-  ui.sheetReturn = $("oRates"); openRate(p.id, p.r); if (ui.fv) { ui.fv.style = p.style; if (p.why) { p.why.forEach(k => ui.fv.chips.add(k)); rateSheet(); } } ui.afterRate = oNextPair;
-}
 function oNextPair() {
   if (ui.dp && LINK.set) return leave();
   ui.dp = null;
@@ -2709,7 +2265,7 @@ function plSheet() {
   const rows = [{ id: "all", name: "All playlists" }, ...PLS].map(p => { const t = tally(pairsIn(p.id, all)), done = t.total > 0 && t.done === t.total;
     return `<button type="button" class="o-li" data-pl="${esc(p.id)}" aria-pressed="${String(ui.pl || "all") === String(p.id)}"><span class="nm"><span>${String(ui.pl || "all") === String(p.id) ? "● " : ""}${esc(p.name)}</span></span><span class="ct" style="color:${done ? "var(--acc)" : "var(--ink)"}">${done ? "✓ " : ""}${t.done}/${t.total}</span></button>`; }).join("");
   ui.sheetReturn = $("oPick");
-  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Playlist</h2><button type="button" class="btn" data-close>Close</button></div>
+  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Playlist</h2><button type="button" class="o-bk" data-close aria-label="Close">${ICON.shut}</button></div>
     ${hasApprovals() ? `<button type="button" class="btn primary" id="shHome" style="justify-self:start">Research activities</button>` : ""}
     <div class="small muted">Reviewed / pairs scoring ${SET.thr} or higher</div><div class="o-list">${rows}</div>`);
   if ($("shHome")) $("shHome").onclick = () => { closeSheet(); if (!ui.pend) ui.direct = false; goHome(); };
@@ -2725,8 +2281,8 @@ function waysSheet() {
   const li = (o, i) => { const [nm, h] = wayName(o, i === 0 && !o.data.variant), r = rating(o.id);
     return `<button type="button" class="o-li" data-w="${esc(o.id)}"><span class="nm"><span>${esc(nm)}${h ? " · " + esc(h) : ""}</span><small>${esc(who(o.data.name))} · ${MX.own(o) ? "no score yet" : "score " + Math.round(o.score)}</small></span><span class="ct" style="font:600 13px var(--body);color:var(--muted)">${r ? `<i class="dot" style="--rc:${OR[r - 1][0]}"></i>` + RATE[r - 1].l.replace("-", " ") : o.id === ui.sel ? "playing" : ""}</span></button>`; };
   ui.sheetReturn = $("oMore");
-  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Every way to mix it</h2><button type="button" class="btn" data-close>Close</button></div>
-    <div class="pairnm">${esc(OP.key)} · ${esc(shortT(song(OP.a)))} → ${esc(shortT(song(OP.b)))}</div>
+  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Every way to mix it</h2><button type="button" class="o-bk" data-close aria-label="Close">${ICON.shut}</button></div>
+    <div class="pairnm">${esc(shortT(song(OP.a)))} → ${esc(shortT(song(OP.b)))}</div>
     <div class="o-list">${W.map(li).join("")}${other.map(o => `<div class="o-li"><span class="nm"><span>${esc(who(o.data.name))}</span><small>${esc(o.data.out || "")}</small></span>${pvBtn(o)}</div>`).join("")}</div>
     ${ideas.length && cur ? `<div class="lab" style="margin-top:6px">${ADMIN ? "Ask your PC for another version" : "Suggest to Bill"}</div>
     <div class="o-try" id="shTry" style="flex-wrap:wrap;margin:0;padding:0;overflow:visible">${ideas.map(x => tryChip(cur, x)).join("")}</div>` : ""}`);
@@ -2735,13 +2291,24 @@ function waysSheet() {
   root.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { const id = b.dataset.w, i = W.findIndex(o => o.id === id), n = Math.max(2, Math.min(5, SET.n)); ui.bi = Math.floor(i / n); if (ui.cmp) ui.cmp.run = false; closeSheet(); oSelect(id, true); });
   root.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => { askPreview(b.dataset.ask); b.outerHTML = `<span class="pv ask">Asked</span>`; });
 }
+const AT = "tcr-at";
+function gearTo() {
+  if (!FROM) return setSheet();
+  if (ui.pend) return toast("Finish this rating first");
+  PL.stop(); PL.paused = true;
+  const { view, aq, aset, hOpen, cp, sel, dp, direct, style } = ui;
+  try { sessionStorage.setItem(AT, JSON.stringify({ q: location.search, t: Date.now(), ui: { view, aq, aset, hOpen, cp, sel, dp, direct, style } })); } catch (e) {}
+  location.href = "tower/#settings=research";
+}
+function wasAt() { let a = null; try { a = JSON.parse(sessionStorage.getItem(AT)); sessionStorage.removeItem(AT); } catch (e) {} return a && FROM && a.q === location.search && Date.now() - a.t < 3600e3 ? a.ui : null; }
+window.addEventListener("pageshow", e => { if (e.persisted && FROM) location.reload(); });   // back from Settings: with what was changed there
 function setSheet() {
   const s = META.sync, ago = s && s.at ? Date.now() / 1000 - s.at : null;
   const when = ago == null ? "hasn't synced yet" : ago < 90 ? "synced just now" : ago < 3600 ? `synced ${Math.round(ago / 60)} min ago` : ago < 86400 ? `synced ${Math.round(ago / 3600)} h ago` : "synced " + new Date(s.at * 1000).toLocaleDateString();
   const waiting = mine().filter(r => !r.synced_at && !r.local && r.kind !== "request").length, onPhone = obMine().length;
   const music = ADMIN && CAN_TC && CAN_FOLDER && Object.values(OPTS).some(o => o.data.live && o.data.live.def);
   ui.sheetReturn = $("oGear");
-  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Settings</h2><button type="button" class="btn" data-close>Done</button></div>
+  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Settings</h2><button type="button" class="o-bk" data-close aria-label="Close">${ICON.shut}</button></div>
     <div class="o-set"><label class="t" for="sThr">Transition threshold: <span id="sThrV" style="color:var(--acc)">${SET.thr}</span></label>
       <div class="d">Only pairs scoring this or higher count toward a playlist.</div>
       <input type="range" id="sThr" min="40" max="95" step="1" value="${SET.thr}">
@@ -2760,8 +2327,6 @@ function setSheet() {
       <div class="d" id="sMusicN" aria-live="polite"></div>
       <a class="btn" href="tower/#settings" style="justify-self:start;display:inline-grid;place-items:center;text-decoration:none;color:var(--ink)">${TCKeep.used().songs ? TCKeep.used().songs + " songs kept on this phone" : "Keep the songs on this phone"}</a>
       <button type="button" class="btn" id="sMusic" style="justify-self:start">Choose music folder</button><input type="file" id="sMusicF" webkitdirectory multiple hidden aria-label="Music folder"></div>` : ""}
-    <div class="o-set"><div class="t">Every pairing</div><div class="d">The full list: compare cards, ideas for the next try, and going back to ones you've rated.</div>
-      <button type="button" class="btn" id="sList" style="justify-self:start">Open the list</button></div>
     <div class="o-set"><div class="d">Your PC ${when}${onPhone ? ` · ${onPhone} of your ratings saved on this phone, not sent yet` : ""}${waiting ? ` · ${waiting} sent, waiting for your PC` : ""}. It applies ratings when the helper is running and no deck is playing.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${ADMIN ? `<button type="button" class="btn" id="sPeople">People</button>` : ""}<a class="btn" href="./" style="display:inline-grid;place-items:center;text-decoration:none;color:var(--ink)">← Festival Radar</a></div></div>`);
   const root = $("sheetRoot");
@@ -2778,16 +2343,8 @@ function setSheet() {
     $("sMusicF").onchange = e => { if (!e.target.files.length) return; addMusic(e.target.files); renderOne(); say(); };
   }
   if ($("sPanel")) $("sPanel").onclick = () => { closeSheet(); MX.panel(); };
-  $("sList").onclick = () => { closeSheet(); setView("list"); };
   if ($("sPeople")) $("sPeople").onclick = () => { closeSheet(); ui.sheetReturn = $("oGear"); people(); };
 }
-function setView(v) {
-  ui.view = v; lsSet("tcr-view", v); PL.stop(); PL.paused = true;
-  document.body.classList.toggle("one", v === "one");
-  $("main").dataset.built = ""; render();
-  window.scrollTo({ top: 0 });
-}
-$("oneBtn").onclick = () => { stop(); setView("one"); };
 window.addEventListener("resize", () => { if (ui.view === "one") { oDraw(true); MX.roll(); } });
 
 /* ---------- people (admin): who can open Research ---------- */
@@ -2798,7 +2355,7 @@ async function people() {
   // Arrivals beta (arrivals/): a second switch per person, granted and checked in the database (ar_access, ar_set_access)
   const arOn = list.some(m => "arrivals" in m), arMe = arOn ? ((await sb.rpc("ar_me")).data || {}) : {};
   const sw = (m, app, on) => m.admin ? `<span class="small muted">Always</span>` : `<button type="button" class="switch" aria-pressed="${!!on}" data-uid="${esc(m.id)}" data-app="${app}" aria-label="${app === "ar" ? "Arrivals" : "Research"} for ${esc(m.name)}">${on ? "On" : "Off"}</button>`;
-  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Who can open Research${arOn ? " and Arrivals" : ""}</h2><button type="button" class="btn" data-close>Close</button></div>
+  sheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 class="h" id="shTitle">Who can open Research${arOn ? " and Arrivals" : ""}</h2><button type="button" class="o-bk" data-close aria-label="Close">${ICON.shut}</button></div>
     <div class="small muted">People you turn on for Research can listen and rate on this page. Their ratings show next to yours by name; only yours change your scores, Review and Arrange.${arOn ? ` Arrivals is separate: people you turn on there review Beatport charts on their own; their picks never reach yours.` : ""}</div>
     ${arOn && !arMe.sharing_on ? `<div class="small" style="color:var(--warn)">Arrivals beta sharing is off: people switched on for Arrivals can't open it until it's turned on.</div>` : ""}
     ${arOn ? `<div class="person small muted"><span></span><span style="display:flex;gap:18px"><span>Research</span><span>Arrivals</span></span></div>` : ""}
@@ -2844,12 +2401,14 @@ async function boot() {
     else if (LINK.act === "all") { ui.direct = true; ui.view = "one"; remember("all"); }
     else ui.view = hasApprovals() ? "home" : "one";
   }
+  const at = wasAt(); if (at) Object.assign(ui, at);
   render();
   if (h && pairsCache && pairsCache.some(p => p.key === h)) { ui.pair = h; ui.cp = h; render(); }
   for (const r of mine()) if (!r.local && !r.synced_at && Date.now() - new Date(r.created_at).getTime() < 3600e3) watch(r.id);
   for (const e of obMine()) e.next = 0;   // what was saved on this phone and not sent goes out now
   flush();
   loadRest();
+  if (ONLY === "people" && ADMIN) people();
   setInterval(refresh, 30000);
   setInterval(renderSync, 30000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) return obHide(); refresh(); flush(); });
@@ -2858,7 +2417,7 @@ async function boot() {
 }
 // your own mixes, the editor, the panel, and dragging where a song goes out and the next comes in (tower/mixes.js)
 const MX = TcMixes({ $, esc, ui, PL, TC, sb, newId, CAN_TC, STYLES, MIXN, PALS, SET, SECN, FX_BTN, FX_ID, ICON, admin: () => ADMIN, me: () => ME && ME.id, opts: () => OPTS, song, shortT, rating, heard, geom, fxSpans, waveGet, tcOK, liveOK, tcDef, tcStyle, tcLevel, liveFx, ownLevel, barsFor,
-  ownStyle, styleName, styleIcon, toast, sheet, closeSheet, renderOne, tcChange, ctx, flush, link: LINK, byCode: c => (Object.values(SONGS).find(s => s.code === c) || {}).id, loadPlay: oLoadPlay, undo: oUndo, settings: setSheet, ways: () => OP ? ways(OP) : [], barLen: o => 240 / (song(o.a).bpm || 120), render: () => render(), setStyle: s => { ui.style = s; lsSet("tcr-style", s); } });
+  ownStyle, styleName, styleIcon, toast, sheet, closeSheet, renderOne, tcChange, ctx, flush, link: LINK, byCode: c => (Object.values(SONGS).find(s => s.code === c) || {}).id, loadPlay: oLoadPlay, undo: oUndo, settings: () => ONLY ? location.replace("tower/#settings=research") : FROM ? 0 : setSheet(), ways: () => OP ? ways(OP) : [], barLen: o => 240 / (song(o.a).bpm || 120), render: () => render(), setStyle: s => { ui.style = s; lsSet("tcr-style", s); } });
 boot();
 })();
 </script>
