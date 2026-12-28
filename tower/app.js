@@ -25,12 +25,20 @@
   const stages = ls.get("tc-stage", {}), asked = ls.get("tc-asked", {});
 
   /* ---------- small pieces ---------- */
-  const wave = (tid, cls = "wv") => {
-    const e = tid && TC.wave(tid), s = D.songs[tid];
-    if (!e) return `<svg class="${cls}" viewBox="0 0 64 20" preserveAspectRatio="none" aria-hidden="true"><path stroke="#4e4761" d="M0 10H64"/></svg>`;
-    const secs = (s.sections || []).filter(x => x.t1 != null), by = {};
-    for (let k = 0; k < 64; k++) { const t = (k + .5) / 64 * s.duration, c = Math.max(0, secs.findIndex(x => t < x.t1)) % 8, h = +e[k] / 9 * 19 + 1; (by[c] ||= []).push(`M${k + .5} ${10 - h / 2}v${h}`); }
-    return `<svg class="${cls}" viewBox="0 0 64 20" preserveAspectRatio="none" aria-hidden="true">${Object.entries(by).map(([c, d]) => `<path stroke="${SEC[c]}" d="${d.join("")}"/>`).join("")}</svg>`;
+  // a song's waveform in 64 heights or 160 (0 to 1), and where its sections end. Songs Syndicate knows: the file the PC sends. All
+  // others: the one made when the song was analyzed, on the PC or here (320 heights of 0 to 63, as characters; Bill, 28 Dec 2026)
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const outline = (w, m) => { const g = w.length / m, v = Array.from({ length: m }, (_, k) => { let t = 0; for (let i = k * g; i < (k + 1) * g; i++) t += B64.indexOf(w[i]); return t; }), top = Math.max(1, ...v); return v.map(h => h / top); };
+  const shape = (x, m) => {
+    const s = x && D.songs[x.track], small = s && TC.wave(x.track), e = m > 64 && s && TC.fine(x.track) || small && [...small].map(v => v / 9);
+    if (e) return { e, ends: (s.sections || []).filter(y => y.t1 != null).map(y => y.t1), len: s.duration };
+    const l = x && !(s && s.wave_path) && (D.ref.get(x.ref) || x), h = l && l.file && SC.have.get(SC.key({ name: l.file, size: l.size }));
+    return h && h.wave ? { e: outline(h.wave, m), ends: (h.cuts || []).slice(1).concat(h.duration), len: h.duration } : null;
+  };
+  const bars = ({ e, ends, len }, tall, most) => { const by = {}; e.forEach((v, k) => { const t = (k + .5) / e.length * len, c = Math.max(0, ends.findIndex(x => t < x)) % 8, h = v * most + 1; (by[c] ||= []).push(`M${k + .5} ${tall / 2 - h / 2}v${h}`); }); return Object.entries(by); };
+  const wave = (x, cls = "wv") => {
+    const w = shape(x, 64);
+    return `<svg class="${cls}" viewBox="0 0 64 20" preserveAspectRatio="none" aria-hidden="true">${w ? bars(w, 20, 19).map(([c, d]) => `<path stroke="${SEC[c]}" d="${d.join("")}"/>`).join("") : '<path stroke="#4e4761" d="M0 10H64"/>'}</svg>`;
   };
   const key = (act, html, c = "", x = "") => `<button class="key ${c}" data-a="${esc(act)}" ${x}>${html}</button>`;
   const top = (t, sub, r = "") => `<div class="top">${key("back", ic("back"), "sq", 'aria-label="Back"')}<div class="tt"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ""}</div>${r}</div>`;
@@ -122,16 +130,14 @@
      never takes says why. A minute and 20 minutes are the limits of tower/measured.py. "" = scanned */
   const unscanned = x => { const l = D.ref.get(x.ref) || x, d = l.duration_s || 0; return l.analysed || l.measured || D.songs[l.track] || (!l.state && l.analysed == null) ? "" : d && d < 60 ? "Under a minute, too short to mix" : d > 1200 ? "Over 20 minutes, too long to mix" : l.state === "failed" ? "Your PC couldn't analyze this file" : l.state === "online_only" ? "Online only in Dropbox, your PC can't analyze it" : "Not analyzed yet"; };
   /* the song you listen to in a list: a wide waveform under its name, tap or drag to where you want to hear (Bill, 28 Dec 2026) */
-  const wide = tid => {
-    const s = D.songs[tid], small = s && TC.wave(tid), e = s && (TC.fine(tid) || (small && [...small].map(v => v / 9)));
-    if (!e) return '<svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path stroke="#6b6380" stroke-width="3" d="M0 20H160"/></svg>';
-    const n = e.length, secs = (s.sections || []).filter(x => x.t1 != null), by = {};
-    e.forEach((v, k) => { const t = (k + .5) / n * s.duration, c = Math.max(0, secs.findIndex(x => t < x.t1)) % 8, h = v * 38 + 1; (by[c] ||= []).push(`M${k + .5} ${20 - h / 2}v${h}`); });
-    return `<svg viewBox="0 0 ${n} 40" preserveAspectRatio="none" aria-hidden="true">${Object.entries(by).map(([c, d]) => `<path stroke="${SEC[c]}" stroke-width=".72" d="${d.join("")}"/>`).join("")}</svg>`;
+  const wide = x => {
+    const w = shape(x, 160);
+    if (!w) return '<svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path stroke="#6b6380" stroke-width="3" d="M0 20H160"/></svg>';
+    return `<svg viewBox="0 0 ${w.e.length} 40" preserveAspectRatio="none" aria-hidden="true">${bars(w, 40, 38).map(([c, d]) => `<path stroke="${SEC[c]}" stroke-width=".72" d="${d.join("")}"/>`).join("")}</svg>`;
   };
-  const jumper = x => { if (PL.one !== x.ref || !PL.on) return ""; const [a, len] = place(), d = len || x.duration_s || 0, f = len ? a / len : 0, w = wide(x.track);
+  const jumper = x => { if (PL.one !== x.ref || !PL.on) return ""; const [a, len] = place(), d = len || x.duration_s || 0, f = len ? a / len : 0, w = wide(x);
     return `<div class="jmp"><div class="jw" data-jump role="slider" tabindex="0" aria-label="Where you are in ${esc(x.title)}" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(a)}" aria-valuetext="${mmss(a)}" style="--f:${f}"><div>${w}</div><div class="pd">${w}</div><i></i></div><p><span class="ja">${PL.busy ? "Getting it ready" : mmss(a)}</span><span>${d ? mmss(d) : ""}</span></p></div>`; };
-  const songRow = (x, acts, sub, no, more) => `<div class="li ${no ? "uns" : ""} ${more ? "now" : ""}">${more ? "" : wave(x.track)}<div><h3>${esc(x.title)}</h3><p>${sub || esc(x.artist || "")}</p><p>${no ? `<b>${no}</b>` : bk(x)}</p></div>${acts}${more || ""}</div>`;
+  const songRow = (x, acts, sub, no, more) => `<div class="li ${no ? "uns" : ""} ${more ? "now" : ""}">${more ? "" : wave(x)}<div><h3>${esc(x.title)}</h3><p>${sub || esc(x.artist || "")}</p><p>${no ? `<b>${no}</b>` : bk(x)}</p></div>${acts}${more || ""}</div>`;
   const pcNote = s => D.old ? "No connection. This is what your phone had last. Your changes are kept here and sent when you're back." : D.offline ? "No connection. Your changes are kept on this phone and sent when you're back." : s && s.waiting && TC.away() ? "Your PC hasn't answered for a while. Your changes are kept and made when it's back." : "";
   const note = t => t ? `<p class="pcn" role="status">${t}</p>` : "";
 
@@ -247,14 +253,14 @@ ${ok ? '<p class="cap gap">Start the set from Perform on your PC.</p>' : ""}${of
 
     addnew() {
       const p = S.plan, s = TC.show(p.s), N = fresh().filter(x => p.sel[x.ref]), t = (s.duration_s || 0) + N.reduce((a, x) => a + (x.duration_s || 0), 0);
-      return top("Add your new songs", nm(s)) + `<div class="body">${gauge(t, s, N.length ? "If you keep every song" : "Now")}<h3 class="h">Newest downloads, not in any set</h3>${fresh().map(x => `<button class="li" data-a="pickn:${x.ref}" aria-pressed="${!!p.sel[x.ref]}">${wave(x.track)}<div><h3>${esc(x.title)}</h3><p>${esc(x.artist)}</p><p>${bk(x)}${x.found ? " · " + ago(x.found) : ""}</p></div><span class="tick ${p.sel[x.ref] ? "on" : ""}">${p.sel[x.ref] ? ic("ok") : ""}</span></button>`).join("")}</div><div class="foot">${key("tostandby", "To Standby", "", N.length ? "" : "disabled")}${key("plot", N.length ? "Plot " + pl(N.length, "song") : "Plot", "pri", N.length ? "" : "disabled")}</div>`; },
+      return top("Add your new songs", nm(s)) + `<div class="body">${gauge(t, s, N.length ? "If you keep every song" : "Now")}<h3 class="h">Newest downloads, not in any set</h3>${fresh().map(x => `<button class="li" data-a="pickn:${x.ref}" aria-pressed="${!!p.sel[x.ref]}">${wave(x)}<div><h3>${esc(x.title)}</h3><p>${esc(x.artist)}</p><p>${bk(x)}${x.found ? " · " + ago(x.found) : ""}</p></div><span class="tick ${p.sel[x.ref] ? "on" : ""}">${p.sel[x.ref] ? ic("ok") : ""}</span></button>`).join("")}</div><div class="foot">${key("tostandby", "To Standby", "", N.length ? "" : "disabled")}${key("plot", N.length ? "Plot " + pl(N.length, "song") : "Plot", "pri", N.length ? "" : "disabled")}</div>`; },
 
     plot() {
       const p = S.plan, s = TC.show(p.s);
       if (!p.items) return top("Best places", nm(s)) + `<div class="body"><div class="done">${p.err ? `<h2>That didn't work</h2><p>${esc(p.err)}</p>${key("plot", "Plot again", "pri")}` : `<span class="spin big"></span><h2>Your PC is finding the best places</h2><p>${D.offline ? "No connection right now. It starts when you're back." : TC.away() ? "Your PC hasn't answered for a while. It has to be on for this." : "This can take up to a minute."}</p>`}</div></div>`;
       const E = p.items.filter(x => !p.rm[x.key]), outs = p.items.filter(x => p.rm[x.key]), J = planJ(E), bad = J.filter(j => !j).length, mark = marks(), n = mark.length, loose = E.some(x => x.new && !p.lock[x.key]);
       return top("Best places", nm(s), key("replot", ic("loop") + "Plot again", "", loose ? "" : "disabled")) + `<div class="body">${gauge(planLen(), s, "")}${goal(s) ? `<div class="need ${n ? "" : "ok"}" role="status">${ic(n ? "bad" : "gd")}<b class="dsp">${n ? `Take out about ${n} more` : "Everything fits"}</b>${n ? key("takeall", "Take out marked") : ""}</div>` : ""}<p class="cap gap">Drag to move. Lock a song to hold its place when you plot again. Songs are never cut short.</p>
-${E.map((x, k) => { const L = p.lock[x.key], m = mark.includes(x.key); return `<div class="sg pr ${m ? "out" : x.new ? "fresh" : ""}" data-ix="${k}">${wave(x.track)}<div><h3>${esc(x.title)}</h3><p>${L ? "Locked" : m ? ic("bad") + "Take this one out?" : x.new ? "New song" : esc(x.artist)}</p><p>${bk(x)}</p></div><button class="key sq ${L ? "on" : ""}" data-a="lock:${x.key}" aria-label="${L ? "Unlock" : "Lock"} ${esc(x.title)}" aria-pressed="${!!L}">${ic(L ? "lock" : "open")}</button><button class="key sq" data-a="rm:${x.key}" aria-label="Take out ${esc(x.title)}">${ic("minus")}</button>${L ? "<span></span>" : `<span class="grip" data-g="plan:${k}">${ic("grip")}</span>`}</div>${k < E.length - 1 ? `<div class="jn ${J[k] ? "" : "bad"}"><span class="dot">${ic(J[k] ? "ok" : "warn")}</span><span class="nm">${J[k] ? "Approved mix" : "No mix approved yet"}</span></div>` : ""}`; }).join("")}
+${E.map((x, k) => { const L = p.lock[x.key], m = mark.includes(x.key); return `<div class="sg pr ${m ? "out" : x.new ? "fresh" : ""}" data-ix="${k}">${wave(x)}<div><h3>${esc(x.title)}</h3><p>${L ? "Locked" : m ? ic("bad") + "Take this one out?" : x.new ? "New song" : esc(x.artist)}</p><p>${bk(x)}</p></div><button class="key sq ${L ? "on" : ""}" data-a="lock:${x.key}" aria-label="${L ? "Unlock" : "Lock"} ${esc(x.title)}" aria-pressed="${!!L}">${ic(L ? "lock" : "open")}</button><button class="key sq" data-a="rm:${x.key}" aria-label="Take out ${esc(x.title)}">${ic("minus")}</button>${L ? "<span></span>" : `<span class="grip" data-g="plan:${k}">${ic("grip")}</span>`}</div>${k < E.length - 1 ? `<div class="jn ${J[k] ? "" : "bad"}"><span class="dot">${ic(J[k] ? "ok" : "warn")}</span><span class="nm">${J[k] ? "Approved mix" : "No mix approved yet"}</span></div>` : ""}`; }).join("")}
 ${outs.length ? `<h3 class="h">Taken out, goes to Standby</h3>${outs.map(x => songRow(x, key("rm:" + x.key, "Put back"))).join("")}` : ""}</div><div class="foot wrap"><div class="st ${bad ? "" : "ok"}">${ic(bad ? "bad" : "ok")}${bad ? `${pl(bad, "mix point")} to approve after this` : "Every mix approved"}</div>${key("back", "Back")}${key("useplan", "Use this plan", "pri", E.length ? "" : "disabled")}</div>`; },
 
     listen(v) {
@@ -304,9 +310,9 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     return `<button class="${on ? "on" : ""}" data-a="${!off ? "sheet:src:" : cloud(k) ? "dbin:" : "srcpick:"}${k}">${m.status === "reading" ? '<span class="spin"></span>' : ic(cloud(k) ? "cloud" : k)}<span>${MU.NAMES[k]}</span><small>${t}</small></button>`; };
   const srcAsk = k => { const m = MU.S[k]; return cloud(k) ? m.status === "on" ? `<p class="cap gap">Choose the folders with your music.</p>${key(`dbdir:${k}:`, "Choose folders", "pri big")}` : `<p class="cap gap">You sign in with ${k === "drive" ? "Google" : "Dropbox"} itself. Tower Control can only read.${k === "drive" ? " Google signs you out after an hour, so it may open its window again when you play a song." : ""}</p>${key("dbin:" + k, m.status === "ask" ? "Sign in again" : "Connect " + MU.NAMES[k], "pri big")}`
     : `<p class="cap gap">${m.status === "ask" ? "Your phone asks before it opens the folder again." : m.status === "gone" ? k === "usb" ? "Plug the drive in, then open it again." : "It may have been moved or renamed." : k === "usb" ? "Plug the drive into your phone, then choose the folder your music is in." : "Choose the folder your music is in."}</p>${m.status === "ask" || m.status === "gone" ? key("srcopen:" + k, "Open " + esc(m.folder), "pri big") : ""}${key("srcpick:" + k, m.status === "off" ? "Choose a folder" : "Choose another folder", m.status === "off" ? "pri big" : "big")}`; };
-  const strip = (s, big) => { const tl = s.items.reduce((t, x) => t + (x.duration_s || 1), 0); return `<div class="strip ${big ? "big" : ""}" ${big ? "" : 'aria-hidden="true"'}>${s.items.map((x, i) => { const j = s.joins[i], ok = j && !TC.isOpen(j), t = big ? "button" : "div"; return `<${t} style="flex:${(x.duration_s || 1) / tl}" ${big ? `data-a="jump:${s.id}:${i}" aria-label="Play from ${esc(x.title)}"` : ""} class="${big && here(s, i) ? "now" : ""}">${wave(x.track)}${j ? `<em class="${ok ? "ok" : ""}">${ok ? "✓" : "!"}</em>` : ""}</${t}>`; }).join("")}</div>`; };
+  const strip = (s, big) => { const tl = s.items.reduce((t, x) => t + (x.duration_s || 1), 0); return `<div class="strip ${big ? "big" : ""}" ${big ? "" : 'aria-hidden="true"'}>${s.items.map((x, i) => { const j = s.joins[i], ok = j && !TC.isOpen(j), t = big ? "button" : "div"; return `<${t} style="flex:${(x.duration_s || 1) / tl}" ${big ? `data-a="jump:${s.id}:${i}" aria-label="Play from ${esc(x.title)}"` : ""} class="${big && here(s, i) ? "now" : ""}">${wave(x)}${j ? `<em class="${ok ? "ok" : ""}">${ok ? "✓" : "!"}</em>` : ""}</${t}>`; }).join("")}</div>`; };
   const rows = (s, M) => s.items.map((x, i) => { const j = s.joins[i], w = /technical_conflict|exit_passed/.test(x.status || ""), lit = M && here(s, i), act = M ? `jump:${s.id}:${i}` : `sheet:song:${s.id}:${x.occ}`;
-    return `<div class="sg ${w ? "warn" : ""} ${lit ? "now" : ""}" data-ix="${i}"><button data-a="${act}" tabindex="-1" aria-hidden="true">${wave(x.track)}</button><button data-a="${act}" aria-label="${M ? "Play from " : ""}${esc(x.title)}${M ? "" : " options"}"><h3>${lit ? ic("ear") : ""}${esc(x.title)}</h3><p>${esc(x.artist)}</p><p>${bk(x)}</p></button><span class="grip" data-g="${s.id}:${i}">${ic("grip")}</span></div>${j ? jn(s, j) : ""}`; }).join("");
+    return `<div class="sg ${w ? "warn" : ""} ${lit ? "now" : ""}" data-ix="${i}"><button data-a="${act}" tabindex="-1" aria-hidden="true">${wave(x)}</button><button data-a="${act}" aria-label="${M ? "Play from " : ""}${esc(x.title)}${M ? "" : " options"}"><h3>${lit ? ic("ear") : ""}${esc(x.title)}</h3><p>${esc(x.artist)}</p><p>${bk(x)}</p></button><span class="grip" data-g="${s.id}:${i}">${ic("grip")}</span></div>${j ? jn(s, j) : ""}`; }).join("");
   const same = (x, y) => y.ref === x.ref || (x.track && y.track === x.track);
   const addRow = (s, x) => { const no = unscanned(x); return songRow(x, `<span class="ha">${hearKey(x)}${!has(s, x) ? (no ? key(`noscan:${x.ref}`, "Add", "nos", `aria-disabled="true" aria-label="Add ${esc(x.title)}. ${no}"`) : key(`add:${s.id}:${x.ref}`, "Add")) : s.standby.some(y => !y.placing && same(x, y)) && !s.items.some(y => same(x, y)) ? key(`unadd:${s.id}:${x.ref}`, "Standby", "was", `aria-label="Take ${esc(x.title)} out of Standby"`) : key(`unadd:${s.id}:${x.ref}`, "Added", "was ok", `aria-label="Added. Take ${esc(x.title)} out of the set"`)}</span>`, "", no, jumper(x)); };
   const gauge = (t, s, lab) => { const g = goal(s), tol = (s.target || {}).tolerance_s || 0; if (!g) return `<div class="gg"><div class="row"><b class="dsp">${mmss(t)}</b><span class="cap">no target length</span></div></div>`;
@@ -352,7 +358,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     pset(id, from) { const s = TC.show(id), f = TC.show(from), L = usable(f), N = L.filter(x => canAdd(s, x)); return `<div class="row">${key("sheet:psets:" + id, ic("back"), "sq", 'aria-label="Back to your sets"')}<h2 class="sp">${nm(f)}</h2>${N.length ? key(`addset:${id}:${from}`, `Add all ${N.length}`, "pri") : ""}</div><div class="list">${L.map(x => addRow(s, x)).join("")}</div>`; },
     arr(id) { const s = TC.show(id); return `<h2>New from Arrivals</h2><div class="list">${arrivals().map(x => addRow(s, x)).join("")}</div>`; },
     plist(id, pid) { const s = TC.show(id), p = D.playlists.find(x => String(x.id) === pid), L = p.tracks.filter(t => D.songs[t]).map(lib), N = L.filter(x => canAdd(s, x)), q = S.pq.toLowerCase().split(/\s+/).filter(Boolean), M = L.filter(x => q.every(w => `${x.title} ${x.artist}`.toLowerCase().includes(w))); return `<div class="row">${key("sheet:pls:" + id, ic("back"), "sq", 'aria-label="Back to the playlists"')}<h2 class="sp">${esc(p.name)}</h2>${N.length && !q.length ? key(`addall:${id}:${pid}`, `Add all ${N.length}`, "pri") : ""}</div><input type="search" data-i="pq" value="${esc(S.pq)}" placeholder="Search this playlist" aria-label="Search this playlist" autocomplete="off">${hearNote(L)}<div class="list tall">${M.map(x => addRow(s, x)).join("") || '<p class="none">No songs match.</p>'}</div>`; },
-    song(id, occ) { const s = TC.show(id), x = s.items.find(y => y.occ === occ); return x ? `<h2>${esc(x.title)}</h2><p class="cap">${esc(x.artist)} · ${bk(x)}</p><div class="bw">${wave(x.track)}</div>${TC.fileOf(x) ? key("song:" + x.ref, ic(PL.one === x.ref && PL.on ? "pause" : "play") + (PL.one === x.ref && PL.on ? "Pause" : "Listen"), "big") : ""}${key(`tostand:${id}:${occ}`, "To Standby", "big")}` : ""; },
+    song(id, occ) { const s = TC.show(id), x = s.items.find(y => y.occ === occ); return x ? `<h2>${esc(x.title)}</h2><p class="cap">${esc(x.artist)} · ${bk(x)}</p><div class="bw">${wave(x)}</div>${TC.fileOf(x) ? key("song:" + x.ref, ic(PL.one === x.ref && PL.on ? "pause" : "play") + (PL.one === x.ref && PL.on ? "Pause" : "Listen"), "big") : ""}${key(`tostand:${id}:${occ}`, "To Standby", "big")}` : ""; },
     stand(id) { const s = TC.show(id); return `<div class="row"><h2 class="sp">Standby</h2>${key(`stage:${id}:discover`, ic("plus") + "Add songs")}</div><p class="cap">Songs you are considering for ${nm(s)}</p><div class="list">${s.standby.map(x => songRow(x, x.placing ? '<span class="cap">Being placed</span>' : key(`unstand:${id}:${x.occ}`, ic("minus"), "sq", `aria-label="Take ${esc(x.title)} out of Standby"`) + key(`sheet:place:${id}:${x.occ}:0`, "Place", "pri"))).join("") || '<p class="none">Nothing in Standby.</p>'}</div>`; },
     place(id, occ, k) {
       const s = TC.show(id); occ = (s.keys || {})[occ] || occ; const x = s.standby.find(y => y.occ === occ); if (!x) return "";
@@ -365,7 +371,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     },
     mix(id, jk) { const s = TC.show(id), j = s.joins.find(x => x.key === jk); if (!j) return ""; const [a, b] = ends(s, j);
       return `<h2>${esc(a.title)}</h2><p class="cap">into ${esc(b.title)}</p><div class="list">${joinMixes(s, j).map(o => { const on = o.id === j.mix_id; return `<div class="li"><div><h3>${styleOf(o) || "Mix"}</h3><p>Score ${Math.round(o.score)}${on ? TC.isOpen(j) ? " · in this set now, doesn't fit here" : " · in this set" : ""}</p></div>${canHear(o) ? key("hear:" + o.id, ic(PL.one === o.id && PL.on ? "pause" : "play"), "sq", `aria-label="${PL.one === o.id && PL.on ? "Pause" : "Listen"}"`) : ""}${on ? ic("ok") : key(`use:${id}:${jk}:${o.id}`, "Use", "pri")}</div>`; }).join("")}</div>${key(`toresearch:${id}:${jk}`, "Open the mix editor", "big")}`; },
-    rep(ref) { const n = S.nw, src = TC.show(n.from), R = reps(), x = arrivals().find(y => y.ref === ref), tk = Object.entries(n.rp).filter(e => e[0] !== ref && n.sw[e[0]]).map(e => e[1]); return `<h2>${esc(x.title)} replaces</h2><div class="list">${src.items.filter(y => !tk.includes(y.occ)).map(y => `<button class="li" data-a="rep:${ref}:${y.occ}">${wave(y.track)}<div><h3>${esc(y.title)}</h3><p>${esc(y.artist)}</p><p>${bk(y)}</p></div>${R[ref] === y.occ ? ic("ok") : ""}</button>`).join("")}</div>`; },
+    rep(ref) { const n = S.nw, src = TC.show(n.from), R = reps(), x = arrivals().find(y => y.ref === ref), tk = Object.entries(n.rp).filter(e => e[0] !== ref && n.sw[e[0]]).map(e => e[1]); return `<h2>${esc(x.title)} replaces</h2><div class="list">${src.items.filter(y => !tk.includes(y.occ)).map(y => `<button class="li" data-a="rep:${ref}:${y.occ}">${wave(y)}<div><h3>${esc(y.title)}</h3><p>${esc(y.artist)}</p><p>${bk(y)}</p></div>${R[ref] === y.occ ? ic("ok") : ""}</button>`).join("")}</div>`; },
   };
 
   /* ---------- sound: approved mixes, or whole songs, one after another. It goes on with the screen off (nowplaying.js) ---------- */
@@ -560,11 +566,15 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const url = v => { const h = hash(v); return location.pathname + location.search + (h === " " ? "" : h); };
   function nav(v) { S.stack.push(S.view); S.view = v; S.sheet = null; S.toast = null; if (v.n !== "listen") stop(); history.pushState({ d: S.stack.length }, "", url(v)); }
   function swap(v) { S.view = v; S.sheet = null; history.replaceState({ d: S.stack.length }, "", url(v)); }
+  // Back only closed a panel: step forward again onto the screen's own entry. Not a new entry: Chrome's Back button skips
+  // the screen before one that was added without a tap, so the next Back left the app instead of going Home (28 Dec 2026)
+  let unT = 0;
+  function stay() { S.unpop = 1; clearTimeout(unT); unT = setTimeout(() => { S.unpop = 0; }, 800); history.forward(); }
   addEventListener("popstate", () => {
     if (S.unpop) { S.unpop = 0; return; }
     if (S.first && !S.sheet) { S.stack = []; S.view = { n: "home" }; return history.back(); }      // Back on the first screen leaves, as on Home
-    if (S.sheet) { S.sheet = null; if (PL.one) stop(); history.pushState({ d: S.stack.length, first: S.first }, "", url(S.view)); return draw(); }
-    if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }
+    if (S.sheet) { S.sheet = null; if (PL.one) stop(); stay(); return draw(); }
+    if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; stay(); return draw(); }
     if (S.view.n === "new") { S.view = { n: "name" }; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }      // one step back: the name
     if (S.view.n === "plot" || S.view.n === "addnew") TC.stopPlan();
     if (S.view.n === "scan" && SC.run) { SC.run.own = false; SC.quiet(true); } stop(); yieldScan(); if (!S.keep) S.toast = null; S.keep = 0; S.view = S.stack.pop() || { n: "home" }; draw();
@@ -764,6 +774,14 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     return { views: V, sheet: sh, pq: sh && p.pq || "", lq: whole && p.lq || "", fq: whole && p.fq || "", y: whole ? p.y : 0, sy: sh ? p.sy : 0 };
   }
   async function boot() {
+    // the phone closed the app while a mix or Arrivals was open in the background: back there (those pages note it)
+    try { const u = JSON.parse(localStorage.getItem("tc-place-url") || "null"); localStorage.removeItem("tc-place-url");
+      if (u && navigator.onLine !== false && Date.now() - u.t < 4 * 3600e3 && !location.hash && !location.search && /^(festival-radar\/|[^/]*\/)?(research-next\.html|arrivals\/(audition\.html)?)\?[^#]*from=tower/.test(u.u)) {
+        // as its own step after this page has loaded, so the phone's Back leads here again: to the set the mix belongs to, else Home
+        const to = "../" + u.u.replace(/^.*?(research-next\.html|arrivals\/)/, "$1"), set = (/[?&]set=([\w~.:-]+)/.exec(to) || [])[1];
+        if (set) history.replaceState(history.state, "", "#set=" + set);
+        if (document.readyState !== "complete") await new Promise(r => addEventListener("load", r, { once: true }));
+        setTimeout(() => { location.href = to; }, 0); return; } } catch (e) {}
     draw();
     const here = Promise.all([KP.start(), SC.start()]);
     // with no signal, or one too weak to answer, it opens from what the phone kept

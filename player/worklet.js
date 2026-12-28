@@ -11,6 +11,8 @@ class TcEngine extends AudioWorkletProcessor {
     this.e = this.x.tce_create(sampleRate);
     this.out = this.x.malloc(2 * 128 * 4);
     this.sinceReport = 0;
+    this.file = options.processorOptions.file;                             // makes a file, not live sound: nothing to wait for
+    this.waiting = false;             // asked to play, but the core still warms up
     this.decks = [null, null];        // the song each deck holds
     this.coming = this.next = null;   // a change of mix: the one the core is preparing or fading in, and the one after that
     this.port.onmessage = (m) => this.on(m.data);
@@ -62,7 +64,7 @@ class TcEngine extends AudioWorkletProcessor {
       this.next = { id, json: args[0] };
       return this.change();
     }
-    if (op === "track" || op === "mix") { this.drop("coming"); this.drop("next"); }
+    if (op === "track" || op === "mix") { this.waiting = false; this.drop("coming"); this.drop("next"); }
     if (op === "track") {
       const [deck, left, right, at, length] = args, p = x.tce_track_buffer(this.e, deck, length);
       this.decks[deck] = p ? { id, p, length } : null;
@@ -80,22 +82,32 @@ class TcEngine extends AudioWorkletProcessor {
       x.free(p);
       return bad ? answer(null, this.error()) : answer(this.mixInfo());
     }
-    if (op === "play") x.tce_play(this.e, args[0] ? 1 : 0);
-    if (op === "seek") x.tce_seek(this.e, args[0]);
+    if (op === "play") this.play(!!args[0]);
+    if (op === "seek") { const on = this.playing(); x.tce_play(this.e, 0); x.tce_seek(this.e, args[0]); this.play(on); }
     if (op === "gain") args[0] === null ? x.tce_safe_gain(this.e) : x.tce_set_gain(this.e, args[0]);
     this.report();
     answer(true);
   }
+  // Starting at a new place takes a moment of work. Done at once it stops the sound of a slow phone, so the core does it in
+  // small steps first (about 0.15 s) and then plays.
+  play(on) {
+    this.waiting = on && !this.file && !this.x.tce_ready(this.e);
+    this.x.tce_play(this.e, on && !this.waiting ? 1 : 0);
+  }
+  playing() { return this.waiting || !!this.x.tce_playing(this.e); }
   report() {
     this.sinceReport = 0;
-    this.port.postMessage({ time: this.x.tce_time(this.e), beat: this.x.tce_beat(this.e), playing: !!this.x.tce_playing(this.e) });
+    this.port.postMessage({ time: this.x.tce_time(this.e), beat: this.x.tce_beat(this.e), playing: this.playing() });
   }
   process(inputs, [out]) {
     if (!this.e) return false;                                              // closed: the browser may let go of it
     const n = out[0].length;
+    if (this.waiting) this.play(true);
     this.x.tce_process(this.e, this.out, this.out + 4 * 128, n);
-    out[0].set(new Float32Array(this.x.memory.buffer, this.out, n));
-    if (out[1]) out[1].set(new Float32Array(this.x.memory.buffer, this.out + 4 * 128, n));
+    if (!this.heard || this.heard[0].buffer !== this.x.memory.buffer || this.heard[0].length !== n)      // the core's memory moves when it grows
+      this.heard = [0, 1].map((c) => new Float32Array(this.x.memory.buffer, this.out + c * 4 * 128, n));
+    out[0].set(this.heard[0]);
+    if (out[1]) out[1].set(this.heard[1]);
     if (this.coming && !this.x.tce_changing(this.e)) {                      // the new mix is what is heard now
       this.port.postMessage({ id: this.coming.id, value: this.mixInfo() });
       this.coming = null;

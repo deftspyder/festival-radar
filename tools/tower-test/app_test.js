@@ -60,7 +60,8 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     async moving() {
       const p = await phone(); await p.tap('go:sets'); await p.fill('[data-i="q"]', 'ware'); ok((await p.$$('.cards .sc')).length === 1 && await p.inputValue('[data-i="q"]') === 'ware', 'search finds a set and keeps what was typed');
       await p.fill('[data-i="q"]', ''); await p.tap('filter:Complete'); ok((await p.$$('.cards .sc')).length === 2, 'only complete sets');
-      await p.tap('open:' + A); ok(p.url().endsWith('#set=' + A), 'a set has its own address'); await p.tap(`sheet:stand:${A}`); await p.back(); ok(!(await p.has('.sheet')) && await p.title() === 'Rooftop', "the phone's Back closes a panel first");
+      await p.tap('open:' + A); ok(p.url().endsWith('#set=' + A), 'a set has its own address'); const hl = await p.evaluate(() => history.length); await p.tap(`sheet:stand:${A}`); await p.back(); ok(!(await p.has('.sheet')) && await p.title() === 'Rooftop', "the phone's Back closes a panel first");
+      ok(await p.evaluate(() => history.length) === hl && p.url().endsWith('#set=' + A), 'without adding a page to the history (Chrome\'s Back would skip Home after one)');
       await p.back(); ok(await p.title() === 'Sets', 'then goes back to Sets'); await p.back(); ok(await p.title() === 'Tower Control', 'then home');
       await p.go('#set=' + B); ok(await p.title() === 'Warehouse', 'a link opens a set'); await p.tap('back'); await p.waitForTimeout(100); ok(await p.title() === 'Tower Control', 'and Back leads home');
       await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'a link opens Settings'); await p.done();
@@ -178,6 +179,20 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
   };
   // a second of silence as a wav, and a folder made of the browser's own private storage in place of the phone's
   const wav = Buffer.alloc(8044, 128); wav.write('RIFF', 0); wav.writeUInt32LE(8036, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(8000, 40);
+  // back at the front (28 Dec 2026): everything is read again only when the PC has sent since; sets and his own changes always
+  parts.light = async () => {
+    const p = await phone({ flags: { syncAt: 500 } }); await p.waitForFunction(() => TC.D.ready && TC.D.synced === 500);
+    const name = () => p.evaluate(() => Object.values(TC.D.songs)[0].title), was = await name();
+    await p.evaluate(() => { DEMO.DB.songs[0].title = 'Changed on the PC'; DEMO.DB.sets.find(x => !x.id.startsWith('_')).value.name = 'Renamed on the PC'; });
+    await p.evaluate(() => TC.poll(true)); ok(await name() === was, 'the PC has sent nothing new: the songs are not read again');
+    ok(await p.evaluate(() => [...TC.D.sets.values()].some(v => v.name === 'Renamed on the PC')), 'sets are read every time');
+    await p.evaluate(() => { DEMO.F.syncAt = 501; }); await p.evaluate(() => TC.poll(true)); ok(await name() === 'Changed on the PC', 'the PC has sent: everything is read again');
+    // while a change of his waits for the PC, the 3 second check reads only that set
+    const [A2, B2] = await p.evaluate(() => DEMO.DB.sets.filter(x => !x.id.startsWith('_')).map(x => x.id)); await p.evaluate(() => { DEMO.F.pcOff = 1; }); await p.evaluate(() => TC.poll());
+    await p.evaluate(a => TC.save(a), A2); await p.evaluate(([a, b]) => { DEMO.DB.sets.find(x => x.id === b).value.name = 'Other, changed'; DEMO.DB.sets.find(x => x.id === a).value.marker = 7; }, [A2, B2]);
+    await p.waitForFunction(a => TC.D.sets.get(a).marker === 7, A2, { timeout: 8000 }); ok(await p.evaluate(b => TC.D.sets.get(b).name !== 'Other, changed', B2), 'a change waits: only its set is read every 3 seconds, and it is read');
+    await p.done();
+  };
   parts.folder = async () => {
     const setup = c => c.addInitScript(b64 => { if (location.protocol !== 'http:') return;
       window.showDirectoryPicker = async () => { if (window.__cancel) throw new DOMException('no', 'AbortError'); const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('My music', { create: true }), sub = await d.getDirectoryHandle('House', { create: true });
@@ -300,6 +315,17 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.go('', true); ok(p.url().endsWith('#set=' + B), 'then that set is the place');
     await p.back(); await p.go('', true); ok(await p.has('.home') && !/#/.test(p.url()), 'left on Home: opens on Home');
     await p.tap('open:' + A); await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'an address that names another screen wins too');
+    // Arrange is a page of the set, so it comes back too; a mix or Arrivals left in the background comes back by its address
+    await p.go('#set=' + A); await p.tap(`stage:${A}:arrange`); const arr = await p.txt('.body'); await p.go('', true); ok(await p.txt('.body') === arr && p.url().endsWith('#set=' + A), 'closed on Arrange: opens on Arrange');
+    const mix = 'research-next.html?from=tower&act=all&set=' + A, note = (u, t) => p.evaluate(([u, t]) => localStorage.setItem('tc-place-url', JSON.stringify({ t, u })), [u, t]);
+    await note('festival-radar/' + mix, Date.now()); await p.goto('about:blank'); await p.goto(p.home); await p.waitForURL(/research-next/, { timeout: 4000 }).catch(() => {}); ok(p.url().endsWith('/' + mix), 'closed while a mix was open: opens on that mix');
+    await p.goBack(); await p.waitForSelector('.top h2'); ok(p.url().endsWith('#set=' + A) && await p.title() === 'Rooftop', "the phone's Back from that mix is its set"); await note('festival-radar/' + mix, Date.now()); await p.goto('about:blank'); await p.goto(p.home); await p.waitForURL(/research-next/, { timeout: 4000 }).catch(() => {});
+    await p.goto('about:blank'); await p.goto(p.home); await p.waitForSelector('.top h2'); ok(/\/tower\/(#|$)/.test(p.url()), 'only once: Back from the mix is the app');
+    await note('festival-radar/' + mix, Date.now() - 5 * 3600e3); await p.go('', true); ok(/\/tower\//.test(p.url()), 'not after four hours');
+    await note('https://elsewhere.example/x?from=tower', Date.now()); await p.go('', true); ok(/\/tower\//.test(p.url()), 'never to an address that is not a mix or Arrivals');
+    await p.addInitScript(() => { try { if (location.protocol === 'http:' && sessionStorage.getItem('off')) Object.defineProperty(navigator, 'onLine', { get: () => false }); } catch (e) {} });
+    await p.goto(p.home); await p.evaluate(() => sessionStorage.setItem('off', '1')); await note('festival-radar/' + mix, Date.now()); await p.goto('about:blank'); await p.goto(p.home); await p.waitForTimeout(600); ok(/\/tower\//.test(p.url()), 'no signal: the mix page would not open, so the app opens as usual'); await p.evaluate(() => sessionStorage.removeItem('off'));
+    await note('arrivals/audition.html?from=tower-arrivals', Date.now()); await p.goto('about:blank'); await p.goto(p.home); await p.waitForURL(/audition/, { timeout: 4000 }).catch(() => {}); ok(/arrivals\/audition\.html\?from=tower-arrivals$/.test(p.url()), 'the same for Arrivals');
     // seen on the test phone, 28 Dec 2026: in a playlist, over to another app and back, Back twice to Home, the app is ended: it opened in the old playlist
     await p.go('#set=' + A); await p.tap(`stage:${A}:discover`); await p.tap(`sheet:pls:${A}`); await p.tap(`sheet:plist:${A}:3`);
     const front = h => p.evaluate(h => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, h), noted = () => p.evaluate(() => localStorage.getItem('tc-place'));
@@ -398,6 +424,19 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.tap(`sheet:psets:${D}`); await p.click(`.sheet [data-a^="sheet:pset:${D}:"]`); const first = await p.$eval('.sheet .hk:not(.no)', e => e.dataset.a); await p.tap(first); await sound(); q = await box(); await p.mouse.click(q.x + q.width / 2, q.y + 30); await near(150, 'previous sets have it too'); await p.tap('close', { position: { x: 5, y: 5 } });
     await p.tap('sheet:arr:' + D); await p.tap('hsong:f:17x'); await sound(); q = await box(); await p.mouse.click(q.x + q.width / 2, q.y + 30); await near(150, 'New from Arrivals too'); await p.tap('close', { position: { x: 5, y: 5 } });
     await p.tap(`library:${D}`); await p.tap('hsong:t:3'); await sound(); q = await box(); await p.mouse.click(q.x + q.width / 2, q.y + 30); await near(150, 'and Music on your PC'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll'); await p.done(); slow.closeAllConnections(); slow.close();
+  };
+  // a song Syndicate doesn't know draws the waveform its own analysis kept, in both sizes, as one it knows does; without one: the plain line
+  parts.waves = async () => {
+    const p = await phone({ at: '#set=' + D }), F = 'f:ms'; await p.waitForFunction(() => TC.D.ref.get('f:ms') && TCScan.have);
+    await p.evaluate(() => { const M = TCMusic; M.S.phone.files = new Map(TC.D.lib.map(x => [M.fold(x.file), { name: x.file, size: x.size, folder: 'M', url: async () => Object.values(await TC.urls(['a']))[0] }])); M.S.phone.status = 'on'; });
+    await p.tap(`stage:${D}:discover`); const open = async r => { await p.tap(`library:${D}`); await p.waitForSelector(`[data-a="hsong:${r}"]`); }, row = (r, css) => p.evaluate(([r, css]) => { const v = document.querySelector(`[data-a="hsong:${r}"]`).closest('.li').querySelector(css); return v && { box: v.getAttribute('viewBox'), colors: [...v.querySelectorAll('path')].map(e => e.getAttribute('stroke')), bars: v.innerHTML.match(/M[\d.]+ [\d.]+v[\d.]+/g) || [] }; }, [r, css]);
+    await open(F); await p.waitForFunction(() => document.querySelector('[data-a="hsong:t:1"]').closest('.li').querySelectorAll('.wv path').length > 1); let own = await row(F, '.wv'), syn = await row('t:1', '.wv');
+    ok(syn.bars.length === 64 && syn.colors.length > 1, 'a song Syndicate knows: 64 bars in the colors of its sections'); ok(!own.bars.length && own.colors.length === 1, 'measured before there were waveforms: a plain line'); await p.back();
+    await p.evaluate(() => { const x = TC.D.ref.get('f:ms'); TCScan.have.set(TCScan.key({ name: x.file, size: x.size }), { bpm: 126, duration: 260, wave: 'f'.repeat(160) + '_'.repeat(160), cuts: [.1, 65, 130] }); });
+    await open(F); own = await row(F, '.wv'); const h = own.bars.map(b => +b.split('v')[1]); ok(own.bars.length === 64 && own.box === syn.box && h.filter(v => v === 20).length === 32 && Math.abs(h[0] - 10.35) < .3, 'its own waveform, drawn the same way ' + [h[0], h[63]]);
+    ok(own.colors.join() === '#4f9dff,#36c9b4,#9bd24a', 'its colors change where its sections start ' + own.colors);
+    for (const r of [F, 't:1']) { await p.tap('hsong:' + r); await p.waitForFunction(() => document.querySelector('.jw .pd path[d^="M"]') && document.querySelectorAll('.jw .pd path').length > 1, null, { timeout: 8000 }); const w = await row(r, '.jw .pd svg'); ok(w.box === '0 0 160 40' && w.bars.length === 160 && w.colors.length > 2, `the wide one while it plays, ${r}: ${w.bars.length} bars`); }
+    await p.done();
   };
   const only = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => ok(false, `${k}: ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/app_test\.js:\d+:\d+/g) || []).join(' ')}`))));

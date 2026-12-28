@@ -27,7 +27,7 @@ const MAKE = `(secs, bpm, key) => { const r = 22050, n = r * secs, x = new Int16
   const parts = {
     async whole() {
       const P = await phone(); await P.go(['a.wav', 'short.wav', 'bad.mp3']); await P.done(); const h = Object.fromEntries((await P.have()).map(x => [x.name, x])), a = h['a.wav'];
-      ok(a && Math.abs(a.bpm - 126) < .02 && a.cam === '11A' && a.key_name === 'F#m' && a.title === 'Made up 126', 'a song: BPM, key and title ' + JSON.stringify(a)); ok(/too short/.test(h['short.wav'].error) && /can't open/.test(h['bad.mp3'].error), 'a short one and a broken one say why');
+      ok(a && Math.abs(a.bpm - 126) < .02 && a.cam === '11A' && a.key_name === 'F#m' && a.title === 'Made up 126', 'a song: BPM, key and title ' + JSON.stringify(a)); ok(/^[\w-]{320}$/.test(a.wave) && a.wave.includes('_') && a.cuts.length > 1 && a.cuts.every((t, i) => !i || t > a.cuts[i - 1]), 'its waveform, and where its colors change'); ok(/too short/.test(h['short.wav'].error) && /can't open/.test(h['bad.mp3'].error), 'a short one and a broken one say why');
       const r = await P.p.evaluate(() => TCScan.record(F['a.wav'])); ok(r.sections.length > 1 && r.grid.source === 'own' && r.bar_energy.length === r.n_bars, `the full analysis is kept, ${r.sections.length} sections`);
       await P.p.reload(); await P.boot(); const n = P.net.asked; await P.go(['a.wav', 'short.wav', 'bad.mp3']); await P.done(); ok(P.net.asked === n && (await P.have()).length === 3, 'remembered on the next visit, nothing scanned twice'); await P.ctx.close();
     },
