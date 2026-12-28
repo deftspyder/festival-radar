@@ -92,7 +92,7 @@ let port = 8830;
 async function start(opts = {}) {
   const myPort = port++ + (process.pid % 50);
   const srv = require('child_process').spawn('python3', ['-m', 'http.server', String(myPort), '-d', root], { stdio: 'ignore' });
-  await new Promise(r => setTimeout(r, 800));
+  for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 250)); if (await fetch(`http://127.0.0.1:${myPort}/index.html`, { method: 'HEAD' }).then(() => true, () => false)) break; }      // a busy computer needs longer than a moment
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const fake = fs.readFileSync(path.join(__dirname, 'fake-supabase.js'), 'utf8');
   const errs = [];
