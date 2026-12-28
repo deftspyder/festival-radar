@@ -26,6 +26,15 @@ const H = require('./harness.js');
   let db = db0(); p = await open(db, '&from=tower&act=complete&set=set_fri');
   await p.click('[data-or="5"]'); ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 1 && db.ratings[0].rating === 5, 'the last mix of the set approved: rating arrived, back at the set');
 
+  // a set's mixes to approve ask for the ways of that set's pairs first; every other mix comes in behind (Bill, 28 Dec 2026: 8 to 9 seconds to open)
+  db = db0(); db.asked = []; p = await open(db, '&from=tower&act=complete&set=set_fri');
+  ok(db.asked[0] === 'in' && await pair(p) === 'BB2CC', 'a set to complete asks for its own pairs first: ' + db.asked.join(', '));
+  ok(await p.T(() => new Promise(y => { const t0 = Date.now(), k = setInterval(() => { const n = Object.keys(window.TC_TEST.OPTS()).length; if (n >= 4 || Date.now() - t0 > 5000) { clearInterval(k); y(n); } }, 50); })) >= 4
+    && db.asked.includes('all') && await pair(p) === 'BB2CC' && /1 to go/.test(await p.textContent('#oCt')), 'the other mixes arrive behind it, and the mix on screen and the count stay');
+  db = db0(); db.asked = []; p = await open(db, '&from=tower&act=improve&set=set_fri');
+  ok(db.asked[0] === 'in' && await pair(p) === 'AA2BB', 'a set to improve does the same: ' + db.asked.join(', '));
+  db = db0(); db.asked = []; p = await open(db, '&from=tower&act=complete&set=set_new');
+  ok(db.asked[0] === 'all', 'a set the PC sent nothing for asks for the whole list');
   p = await open(db0(), '&from=tower&act=improve&set=all');
   ok(/^Improve · All Sets$/.test(await p.textContent('#oPl')), 'improve, all sets'); await p.click('#oBk'); ok(await at(p) === '/tower/', 'Back goes home');
   p = await open(db0(), '&from=tower&act=all');
