@@ -566,11 +566,15 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const url = v => { const h = hash(v); return location.pathname + location.search + (h === " " ? "" : h); };
   function nav(v) { S.stack.push(S.view); S.view = v; S.sheet = null; S.toast = null; if (v.n !== "listen") stop(); history.pushState({ d: S.stack.length }, "", url(v)); }
   function swap(v) { S.view = v; S.sheet = null; history.replaceState({ d: S.stack.length }, "", url(v)); }
+  // Back only closed a panel: step forward again onto the screen's own entry. Not a new entry: Chrome's Back button skips
+  // the screen before one that was added without a tap, so the next Back left the app instead of going Home (28 Dec 2026)
+  let unT = 0;
+  function stay() { S.unpop = 1; clearTimeout(unT); unT = setTimeout(() => { S.unpop = 0; }, 800); history.forward(); }
   addEventListener("popstate", () => {
     if (S.unpop) { S.unpop = 0; return; }
     if (S.first && !S.sheet) { S.stack = []; S.view = { n: "home" }; return history.back(); }      // Back on the first screen leaves, as on Home
-    if (S.sheet) { S.sheet = null; if (PL.one) stop(); history.pushState({ d: S.stack.length, first: S.first }, "", url(S.view)); return draw(); }
-    if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }
+    if (S.sheet) { S.sheet = null; if (PL.one) stop(); stay(); return draw(); }
+    if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; stay(); return draw(); }
     if (S.view.n === "new") { S.view = { n: "name" }; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }      // one step back: the name
     if (S.view.n === "plot" || S.view.n === "addnew") TC.stopPlan();
     if (S.view.n === "scan" && SC.run) { SC.run.own = false; SC.quiet(true); } stop(); yieldScan(); if (!S.keep) S.toast = null; S.keep = 0; S.view = S.stack.pop() || { n: "home" }; draw();
