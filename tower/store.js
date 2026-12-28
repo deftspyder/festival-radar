@@ -102,10 +102,11 @@
     Object.assign(D, { me: u, sets: new Map(s.sets), shared: s.shared, songs: s.songs, playlists: s.playlists, five: new Map(s.five), synced: s.synced, ready: true, offline: true, old: s.at }); OUT = readOut();
     loadLib((D.shared || {}).library); return true;
   }
-  async function loadSets() {
+  let setsAt = 0;
+  async function loadSets(only) {              // only: just these sets, the ones a change of yours waits on
     try {
-      const rows = await all(() => sb.from("tc_sets").select("id,value").neq("id", "_library").neq("id", "_model").order("id"));
-      D.noTable = false; D.sets = new Map(); D.shared = null;
+      const rows = await all(() => only ? sb.from("tc_sets").select("id,value").in("id", only).order("id") : sb.from("tc_sets").select("id,value").neq("id", "_library").neq("id", "_model").order("id"));
+      D.noTable = false; if (only) only.forEach(i => { if (i !== "_shared") D.sets.delete(i); }); else { D.sets = new Map(); D.shared = null; setsAt = Date.now(); }
       for (const r of rows) if (r.id === "_shared") D.shared = r.value; else D.sets.set(r.id, r.value);
       loadLib((D.shared || {}).library); snap();
     } catch (e) { if (/^(42P01|PGRST205)$/.test(e.code || "")) D.noTable = true; else throw e; }
@@ -178,7 +179,7 @@
       try {
         if (mine().some(e => !e.id)) await send();
         if (full && !D.old && D.ready) full = await synced();      // back at the front: everything again only if your PC has sent since
-        if (full || D.old) await load(); else { await loadSets(); await settle(); }
+        if (full || D.old) await load(); else { const w = [...new Set(mine().map(e => e.set))]; await loadSets(w.length && Date.now() - setsAt < 30000 ? w : null); await settle(); }      // while a change waits (every 3 s): only its set; all of them every 30 s as always
         D.offline = false;
       } catch (e) { D.offline = true; }
       onChange();

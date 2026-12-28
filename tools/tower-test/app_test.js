@@ -184,7 +184,12 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.evaluate(() => { DEMO.DB.songs[0].title = 'Changed on the PC'; DEMO.DB.sets.find(x => !x.id.startsWith('_')).value.name = 'Renamed on the PC'; });
     await p.evaluate(() => TC.poll(true)); ok(await name() === was, 'the PC has sent nothing new: the songs are not read again');
     ok(await p.evaluate(() => [...TC.D.sets.values()].some(v => v.name === 'Renamed on the PC')), 'sets are read every time');
-    await p.evaluate(() => { DEMO.F.syncAt = 501; }); await p.evaluate(() => TC.poll(true)); ok(await name() === 'Changed on the PC', 'the PC has sent: everything is read again'); await p.done();
+    await p.evaluate(() => { DEMO.F.syncAt = 501; }); await p.evaluate(() => TC.poll(true)); ok(await name() === 'Changed on the PC', 'the PC has sent: everything is read again');
+    // while a change of his waits for the PC, the 3 second check reads only that set
+    const [A2, B2] = await p.evaluate(() => DEMO.DB.sets.filter(x => !x.id.startsWith('_')).map(x => x.id)); await p.evaluate(() => { DEMO.F.pcOff = 1; }); await p.evaluate(() => TC.poll());
+    await p.evaluate(a => TC.save(a), A2); await p.evaluate(([a, b]) => { DEMO.DB.sets.find(x => x.id === b).value.name = 'Other, changed'; DEMO.DB.sets.find(x => x.id === a).value.marker = 7; }, [A2, B2]);
+    await p.waitForFunction(a => TC.D.sets.get(a).marker === 7, A2, { timeout: 8000 }); ok(await p.evaluate(b => TC.D.sets.get(b).name !== 'Other, changed', B2), 'a change waits: only its set is read every 3 seconds, and it is read');
+    await p.done();
   };
   parts.folder = async () => {
     const setup = c => c.addInitScript(b64 => { if (location.protocol !== 'http:') return;
