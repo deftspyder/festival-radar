@@ -35,7 +35,7 @@ async function world(live) {                  // one server, one phone
   const W = { st, p, ctx, base, browser,
     tap: a => p.click(`[data-a="${a}"]`, { timeout: 5000 }), txt: async s => { if (s === '.ofp') { s = '.ofp, .ofl1'; await p.waitForSelector(s, { timeout: 5000 }); await W.more(); } return p.textContent(s, { timeout: 5000 }); },
     // what is missing is one line; tapped, it says more (Bill, 28 Dec 2026)
-    more: async () => { const b = await p.$('.ofl1 [aria-expanded="false"]'); if (b) await b.click(); }, see: async (re, s = '#app', t = 15000) => { if (s === '.ofp') { for (const end = Date.now() + t; ; await p.waitForTimeout(100)) { await W.more().catch(() => {}); if (new RegExp(re).test(await p.evaluate(() => (document.querySelector('.ofp, .ofl1') || {}).textContent || ''))) return; if (Date.now() > end) throw Error('not seen: ' + re); } }
+    more: () => p.evaluate(() => { const b = document.querySelector('.ofl1 [aria-expanded="false"]'); if (b) b.click(); }), see: async (re, s = '#app', t = 15000) => { if (s === '.ofp') { for (const end = Date.now() + t; ; await p.waitForTimeout(100)) { await W.more().catch(() => {}); if (new RegExp(re).test(await p.evaluate(() => (document.querySelector('.ofp, .ofl1') || {}).textContent || ''))) return; if (Date.now() > end) throw Error('not seen: ' + re); } }
       return p.waitForFunction(([r, q]) => new RegExp(r).test((document.querySelector(q) || {}).textContent || ''), [re, s], { timeout: t }); },
     go: async (at = '') => { await p.goto('about:blank'); await p.goto(`${base}/tower/${at}`); await p.waitForSelector('.home, .stage, .cards, .done'); },
     shot: n => SHOTS && p.screenshot({ path: path.join(SHOTS, n + '.png') }),
