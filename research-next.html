@@ -445,18 +445,21 @@ async function loadRatings(got) {
   if (OUTBOX.some(e => ME && e.uid === ME.id && have.has(e.cid))) { have.forEach(c => obSent.add(c)); OUTBOX = OUTBOX.filter(e => !(ME && e.uid === ME.id && have.has(e.cid))); obSave(); }
   RAT = rows.concat(obMine().map(obLocal));
 }
+// what the page is drawn from besides the mixes; when the PC last synced has its own line
+const known = () => JSON.stringify([{ ...META, sync: 0 }, RAT, MX.seen(), Object.keys(OPTS).length]);
 async function refresh() {
   if (document.hidden) return;
-  let shown = false;                                  // news about the two songs on screen
+  let shown = false, news = false;                    // news about the two songs on screen; news about anything
+  const was = known();
   try {
     await loadMeta();
     if (LAST_OPT) {
       const ch = await all(() => sb.from("tc_options").select("*").gt("updated_at", LAST_OPT).order("updated_at"));
-      ch.forEach(o => { OPTS[o.id] = nowNamed(o); if (o.updated_at > LAST_OPT) LAST_OPT = o.updated_at; if (OP && o.pair_code === OP.key) shown = true; });
+      news = ch.length > 0; ch.forEach(o => { OPTS[o.id] = nowNamed(o); if (o.updated_at > LAST_OPT) LAST_OPT = o.updated_at; if (OP && o.pair_code === OP.key) shown = true; });
     }
     if (!refresh.n || ++refresh.n % 6 === 0) {        // every few minutes: drop the ones the PC removed
       const ids = new Set((await all(() => sb.from("tc_options").select("id"))).map(x => x.id));
-      for (const k of Object.keys(OPTS)) if (!ids.has(k) && !OPTS[k].data.mine) delete OPTS[k];
+      for (const k of Object.keys(OPTS)) if (!ids.has(k) && !OPTS[k].data.mine) { delete OPTS[k]; news = true; }
       refresh.n = refresh.n || 1;
     }
     await MX.load();
@@ -464,6 +467,7 @@ async function refresh() {
     await loadRatings();
     const a = document.activeElement;
     if (a && a.closest && a.closest("#detail") && /^(INPUT|TEXTAREA)$/.test(a.tagName)) { renderSync(); return; }   // don't redraw under your typing
+    if (ui.view === "one" && !news && !ui.due && known() === was) { renderSync(); if (OP) renderUpNext(); return; }      // nothing new: drawing it all again stopped a slow phone for half a second
     if (shown || !later()) render();
   } catch (e) { /* offline for a moment: try again next time */ }
 }
@@ -1056,7 +1060,11 @@ function goHome() {
   window.scrollTo({ top: 0 }); render();
 }
 
-function nextAhead() { const nx = pickNext(OP.key); if (nx) { signAhead(nx.opts.filter(playable)); waveGet(nx.a); waveGet(nx.b); TC.later(ways(nx)[0]); } }
+function nextAhead() {
+  const c = ui.cmp, up = c && c.run && c.seq[c.i + 1];      // comparing: the next way starts by itself, so its songs are made ready to play
+  if (up && up.id !== ui.sel) { const o = OPTS[up.id]; if (o && tcOK(o)) return TC.later(o, true); }
+  const nx = pickNext(OP.key); if (nx) { signAhead(nx.opts.filter(playable)); waveGet(nx.a); waveGet(nx.b); TC.later(ways(nx)[0]); }
+}
 function renderOne() {
   ui.due = false;
   document.body.classList.add("one");
@@ -1735,7 +1743,7 @@ const TC = {
   },
   async filled(def) { for (const d of [0, 1]) for (let R; (R = this.rest[d]) && !this.covers(R, def, "ab"[d]);) await R.step(); },
   // the mix on screen: its songs and itself go into the player before you tap play (a whole file waits for the tap)
-  soon: "", soonT: 0,
+  soon: "", soonT: 0, begun: null,                                           // begun(): called once, when a mix starts to sound
   ahead(o) {
     if (!ctx()) return;
     const hv = heard(o), S = ["a", "b"].filter(k => !tcFile(o, k)).map(k => this.load(o, k, hv.def));
@@ -1748,16 +1756,17 @@ const TC = {
       this.line = this.line.then(() => PL.paused && this.soon === key && this.fit(hv, S)).catch(() => {});
     }).catch(() => { if (this.soon === key) this.soon = ""; }), 250);
   },
-  // the parts of the mix you get after this one: only downloaded, once this one has all it needs
+  // the parts of the mix you get after this one, once this one has all it needs: only downloaded, or decoded too (ready)
   up: "", upT: 0,
-  later(o) {
-    const L = o && tcOK(o) && !(navigator.connection || {}).saveData ? ["a", "b"].filter(k => !tcFile(o, k)).map(k => tcPart(o, k)) : [], key = L.map(p => p.path).join();
+  later(o, ready) {
+    const L = o && tcOK(o) && !(navigator.connection || {}).saveData ? ["a", "b"].filter(k => !tcFile(o, k)).map(k => tcPart(o, k)) : [], key = (ready ? "ready:" : "") + L.map(p => p.path).join();
     if (this.up === key) return;
     this.up = key; clearTimeout(this.upT); if (!L.length) return;
     const go = async () => {
       if (this.up !== key) return;
       if (!this.mix || this.rest.some(R => R && !R.here)) { this.upT = setTimeout(() => go().catch(() => {}), 2000); return; }
       for (const p of L) if (this.up === key) await (await this.partFile(p)).all();
+      if (ready) for (const k of ["a", "b"]) if (this.up === key && !tcFile(o, k)) await this.load(o, k, heard(o).def);
     };
     this.upT = setTimeout(() => go().catch(() => {}), 2000);
   },
@@ -1790,6 +1799,7 @@ const TC = {
       await p.play();
       if (!ok()) { p.pause(); return false; }
       p.time = from + p.info.start; this.at = performance.now();
+      if (this.begun) setTimeout(this.begun);
       return true;
     });
     this.line = job.catch(() => {});
@@ -1907,8 +1917,16 @@ function oStyle(s, play) {
 }
 
 // audio
-function oSelect(id, play) {
-  ui.sel = id; renderOne();
+// auto: the next way of a comparison, which starts by itself. Its sound goes first and the page is drawn when it plays:
+// drawing first made the silence between two ways up to twice as long on a slow phone.
+function oSelect(id, play, auto) {
+  ui.sel = id;
+  if (auto && tcOK(OPTS[id])) {
+    let t = 0; const draw = () => { clearTimeout(t); if (TC.begun === draw) TC.begun = null; if (ui.view === "one" && ui.sel === id) renderOne(); };
+    t = setTimeout(draw, 3000); TC.begun = draw;             // at the latest (songs still to download, a mix that can't play). A slow phone needs about a second to set a mix up: drawn sooner, it holds the sound back
+    return oLoadPlay(OPTS[id]);
+  }
+  renderOne();
   if (play) oLoadPlay(OPTS[id]);
 }
 function oLoadPlay(o, from) {
@@ -1940,9 +1958,9 @@ function oSeek(t, play) {
   PL.seek(Math.max(0, t));
   oDraw();
 }
-function cmpGo(it) {
+function cmpGo(it, auto) {
   if (it.style) { if (MX.get(it.style) || MX.get(ui.style)) ui.fx = ui.rv = null; ui.style = it.style; lsSet("tcr-style", it.style); }
-  oSelect(it.id, true);
+  oSelect(it.id, true, auto);
 }
 function oCompare(bi) {
   const items = cmpItems(), n = Math.max(2, Math.min(5, SET.n)), seq = items.slice(bi * n, bi * n + n);
@@ -1963,7 +1981,7 @@ function oCompareBtn() {
 function oNextInCompare() {
   const c = ui.cmp; c.i++;
   if (c.i >= c.seq.length) { c.run = false; PL.pause(); renderOne(); return; }
-  c.tried.push(c.key(c.seq[c.i]).replace(/\|$/, "")); cmpGo(c.seq[c.i]);
+  c.tried.push(c.key(c.seq[c.i]).replace(/\|$/, "")); cmpGo(c.seq[c.i], true);
 }
 function oEnded() { if (ui.cmp && ui.cmp.run) return oNextInCompare(); const o = OPTS[ui.sel], gm = o && geom(heard(o)); if (SET.loop && gm) { PL.paused = true; PL.start(o, 0); } else { PL.paused = true; PL.pos = 0; oControls(); } }
 let oRaf = 0;
