@@ -744,8 +744,10 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     const online = (async () => { const g = await TC.boot(); if (g === "ok") await TC.load(); return g; })().catch(() => "error"), slow = new Promise(r => setTimeout(r, 6000, "slow"));
     await here;
     /* What the phone kept shows at once, and the answer replaces it when it comes: a slow phone showed nothing for up to 6 seconds here.
-       Not when coming back from a mix, or to a set this phone hasn't seen: those need the answer first. */
-    const to = /^#set=(.+)$/.exec(location.hash), away = sessionStorage.getItem("tc-away"), knows = s => !to || s.sets.some(([id]) => id === decodeURIComponent(to[1]));
+       Not when coming back from a mix, or to a set this phone's copy doesn't hold: those need the answer first. */
+    const to = /^#set=(.+)$/.exec(location.hash), away = sessionStorage.getItem("tc-away"), was = ls.get(PLACE, null), need = new Set(to ? [decodeURIComponent(to[1])] : []);
+    if (was && Date.now() - was.t < 4 * 3600e3 && Array.isArray(was.views)) for (const v of was.views) if (v && v.s) need.add(v.s);      // where you were (wasAt)
+    const knows = s => [...need].every(x => s.sets.some(([id]) => id === x));
     const soon = navigator.onLine !== false && !away && await Promise.race([online.then(() => false), new Promise(r => setTimeout(r, 300, true))]) && await TC.recall(knows) && !!D.early;
     if (soon) {
       const lost = async () => { stop(); if (!await KP.get("snap")) return location.reload(); S.view = { n: "gate" }; draw(); };      // signed out, or no longer invited
