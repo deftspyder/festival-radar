@@ -724,7 +724,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     const B = app.querySelector(".body"), H = app.querySelector(".sheet");
     ls.set(PLACE, { t: Date.now(), me: D.me, views: S.stack.concat([S.view]), sheet: S.sheet, pq: S.pq, lq: S.lq, fq: S.fq, y: B ? B.scrollTop : 0, sy: H ? H.scrollTop : 0 });
   }
-  addEventListener("pagehide", keepPlace); document.addEventListener("visibilitychange", () => { if (document.hidden) keepPlace(); });
+  addEventListener("pagehide", keepPlace); document.addEventListener("visibilitychange", () => { if (document.hidden) keepPlace(); else try { localStorage.removeItem(PLACE); } catch (e) {} });      // back at the front: that note is old the moment you move on
   // asked: the set the address names, "-" for another screen it names, "" for none. A place in another set than the address asks for is not used.
   function wasAt(asked) {
     const p = ls.get(PLACE, null); ls.set(PLACE, null);
@@ -738,7 +738,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   async function boot() {
     // the phone closed the app while a mix or Arrivals was open in the background: back there (those pages note it)
     try { const u = JSON.parse(localStorage.getItem("tc-place-url") || "null"); localStorage.removeItem("tc-place-url");
-      if (u && Date.now() - u.t < 4 * 3600e3 && !location.hash && !location.search && /^(festival-radar\/|[^/]*\/)?(research-next\.html|arrivals\/(audition\.html)?)\?[^#]*from=tower/.test(u.u)) { location.href = "../" + u.u.replace(/^.*?(research-next\.html|arrivals\/)/, "$1"); return; } } catch (e) {}
+      if (u && navigator.onLine !== false && Date.now() - u.t < 4 * 3600e3 && !location.hash && !location.search && /^(festival-radar\/|[^/]*\/)?(research-next\.html|arrivals\/(audition\.html)?)\?[^#]*from=tower/.test(u.u)) { location.href = "../" + u.u.replace(/^.*?(research-next\.html|arrivals\/)/, "$1"); return; } } catch (e) {}
     draw();
     await Promise.all([KP.start(), SC.start()]);
     // with no signal, or one too weak to answer, it opens from what the phone kept

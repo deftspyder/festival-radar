@@ -307,7 +307,15 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.goto('about:blank'); await p.goto(p.home); await p.waitForSelector('.top h2'); ok(/\/tower\/(#|$)/.test(p.url()), 'only once: Back from the mix is the app');
     await note('festival-radar/' + mix, Date.now() - 5 * 3600e3); await p.go('', true); ok(/\/tower\//.test(p.url()), 'not after four hours');
     await note('https://elsewhere.example/x?from=tower', Date.now()); await p.go('', true); ok(/\/tower\//.test(p.url()), 'never to an address that is not a mix or Arrivals');
+    await p.addInitScript(() => { try { if (location.protocol === 'http:' && sessionStorage.getItem('off')) Object.defineProperty(navigator, 'onLine', { get: () => false }); } catch (e) {} });
+    await p.goto(p.home); await p.evaluate(() => sessionStorage.setItem('off', '1')); await note('festival-radar/' + mix, Date.now()); await p.goto('about:blank'); await p.goto(p.home); await p.waitForTimeout(600); ok(/\/tower\//.test(p.url()), 'no signal: the mix page would not open, so the app opens as usual'); await p.evaluate(() => sessionStorage.removeItem('off'));
     await note('arrivals/audition.html?from=tower-arrivals', Date.now()); await p.goto('about:blank'); await p.goto(p.home); await p.waitForURL(/audition/, { timeout: 4000 }).catch(() => {}); ok(/arrivals\/audition\.html\?from=tower-arrivals$/.test(p.url()), 'the same for Arrivals');
+    // seen on the test phone, 28 Dec 2026: in a playlist, over to another app and back, Back twice to Home, the app is ended: it opened in the old playlist
+    await p.go('#set=' + A); await p.tap(`stage:${A}:discover`); await p.tap(`sheet:pls:${A}`); await p.tap(`sheet:plist:${A}:3`);
+    const front = h => p.evaluate(h => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, h), noted = () => p.evaluate(() => localStorage.getItem('tc-place'));
+    await front(true); ok(/plist/.test(await noted()), 'in the background: the playlist is noted'); await front(false); ok(await noted() === null, 'back at the front: the note is gone');
+    await p.evaluate(() => { for (const t of ['pagehide']) addEventListener(t, e => e.stopImmediatePropagation(), true); });      // ended by the phone: the page gets no word
+    await p.go('', true); ok(await p.has('.home'), 'ended while at the front: no old place, it opens on Home');
     await p.done();
   };
   parts.twice = async () => {
