@@ -746,7 +746,9 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
       if (navigator.serviceWorker) { const had = navigator.serviceWorker.controller; await navigator.serviceWorker.register("sw.js"); const r = await navigator.serviceWorker.ready; await has(); if (had && !D.old) r.active.postMessage("fresh");
         // left open, the app would show old pages for days: each time it comes back to the front it looks again, and loads the newer pages when no music plays
         let newer = false, asked = Date.now();
-        const again = () => { if (!newer || document.hidden || (navigator.mediaSession || {}).playbackState === "playing" || SC.run && SC.run.state !== "paused" || Date.now() - (+sessionStorage.getItem("tc-again") || 0) < 60000) return; sessionStorage.setItem("tc-again", Date.now()); location.reload(); };
+        // Only on the home screen with nothing open: in a set or any other screen it would throw away the place you were at
+        // (Bill, 28 Dec 2026: back from another app in the middle of picking songs, the whole thing started over)
+        const again = () => { if (!newer || document.hidden || S.view.n !== "home" || S.sheet || (navigator.mediaSession || {}).playbackState === "playing" || SC.run && SC.run.state !== "paused" || Date.now() - (+sessionStorage.getItem("tc-again") || 0) < 60000) return; sessionStorage.setItem("tc-again", Date.now()); location.reload(); };
         navigator.serviceWorker.addEventListener("message", e => { if (e.data === "newer") { newer = true; again(); } });
         document.addEventListener("visibilitychange", () => { if (document.hidden || D.old) return; again(); if (Date.now() - asked > 60000 && navigator.serviceWorker.controller) { asked = Date.now(); navigator.serviceWorker.controller.postMessage("fresh"); } }); }
     } catch (e) {}
