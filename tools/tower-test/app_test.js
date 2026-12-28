@@ -179,6 +179,20 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
   };
   // a second of silence as a wav, and a folder made of the browser's own private storage in place of the phone's
   const wav = Buffer.alloc(8044, 128); wav.write('RIFF', 0); wav.writeUInt32LE(8036, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(8000, 40);
+  // back at the front (28 Dec 2026): everything is read again only when the PC has sent since; sets and his own changes always
+  parts.light = async () => {
+    const p = await phone({ flags: { syncAt: 500 } }); await p.waitForFunction(() => TC.D.ready && TC.D.synced === 500);
+    const name = () => p.evaluate(() => Object.values(TC.D.songs)[0].title), was = await name();
+    await p.evaluate(() => { DEMO.DB.songs[0].title = 'Changed on the PC'; DEMO.DB.sets.find(x => !x.id.startsWith('_')).value.name = 'Renamed on the PC'; });
+    await p.evaluate(() => TC.poll(true)); ok(await name() === was, 'the PC has sent nothing new: the songs are not read again');
+    ok(await p.evaluate(() => [...TC.D.sets.values()].some(v => v.name === 'Renamed on the PC')), 'sets are read every time');
+    await p.evaluate(() => { DEMO.F.syncAt = 501; }); await p.evaluate(() => TC.poll(true)); ok(await name() === 'Changed on the PC', 'the PC has sent: everything is read again');
+    // while a change of his waits for the PC, the 3 second check reads only that set
+    const [A2, B2] = await p.evaluate(() => DEMO.DB.sets.filter(x => !x.id.startsWith('_')).map(x => x.id)); await p.evaluate(() => { DEMO.F.pcOff = 1; }); await p.evaluate(() => TC.poll());
+    await p.evaluate(a => TC.save(a), A2); await p.evaluate(([a, b]) => { DEMO.DB.sets.find(x => x.id === b).value.name = 'Other, changed'; DEMO.DB.sets.find(x => x.id === a).value.marker = 7; }, [A2, B2]);
+    await p.waitForFunction(a => TC.D.sets.get(a).marker === 7, A2, { timeout: 8000 }); ok(await p.evaluate(b => TC.D.sets.get(b).name !== 'Other, changed', B2), 'a change waits: only its set is read every 3 seconds, and it is read');
+    await p.done();
+  };
   parts.folder = async () => {
     const setup = c => c.addInitScript(b64 => { if (location.protocol !== 'http:') return;
       window.showDirectoryPicker = async () => { if (window.__cancel) throw new DOMException('no', 'AbortError'); const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('My music', { create: true }), sub = await d.getDirectoryHandle('House', { create: true });
