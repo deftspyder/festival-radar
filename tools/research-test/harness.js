@@ -105,7 +105,9 @@ async function start(opts = {}) {
     // db.audio: file name -> its bytes, or null for one that is not there; anything else is a second of silence
     await ctx.route('**/__audio/**', r => { const n = decodeURIComponent(r.request().url().split('/__audio/')[1]); (db.fetched = db.fetched || []).push(n);
       if (db.down) return r.abort();
-      const b = (db.audio || {})[n]; return b === null ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: b ? 'audio/mpeg' : 'audio/wav', body: b || wav() }); });
+      const b = (db.audio || {})[n], g = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range || '');      // a stretch of it, as the real storage answers
+      if (b && g && !db.noRange) { const x = b.subarray(+g[1], g[2] ? +g[2] + 1 : b.length); (db.bytes = db.bytes || []).push([n, x.length]); return x.length ? r.fulfill({ status: 206, contentType: 'audio/mpeg', body: x }) : r.fulfill({ status: 416, body: '' }); }
+      return b === null ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: b ? 'audio/mpeg' : 'audio/wav', body: b || wav() }); });
     await ctx.exposeFunction('__sb', op => handle(db, uid, op));
     await ctx.addInitScript(u => { window.__UID = u; }, uid);
     const p = await ctx.newPage();

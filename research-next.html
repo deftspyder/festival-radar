@@ -1560,7 +1560,7 @@ function renderOne() {
     signAhead(OP.opts); waveGet(o.a); waveGet(o.b);
     if (tcOK(o)) TC.ahead(o);
     else if (stemOK(o)) { stemBuf(o.data.stems.a).catch(() => {}); stemBuf(o.data.stems.b).catch(() => {}); }   // ready before you tap play
-    const nx = pickNext(OP.key); if (nx) { signAhead(nx.opts.filter(playable)); waveGet(nx.a); waveGet(nx.b); }
+    const nx = pickNext(OP.key); if (nx) { signAhead(nx.opts.filter(playable)); waveGet(nx.a); waveGet(nx.b); TC.later(ways(nx)[0]); }
   } else { $("oLine").textContent = ""; $("oScore").textContent = ""; $("oA").innerHTML = ""; $("oB").innerHTML = ""; }
   renderStyles(o);
   for (const id of ["oScore", "oA", "oB", "oTime", "oKey"]) $(id).hidden = !o;
@@ -2017,12 +2017,14 @@ const TC = {
     const turn = ++this.turn, id = [hv.live, ...this.deck].join("|"), tok = PL.token;
     this.mix = null; this.want = hv.def;
     try {
+      await this.filled(hv.def); if (turn !== this.turn) return;
       if (!await this.node.change(hv.def, this.from)) return;
       this.def = hv.def; if (turn === this.turn) this.mix = id;
     } catch (e) { const o = OPTS[PL.id]; if (turn === this.turn && tok === PL.token && PL.on && o) PL.start(o, PL.pos); }   // the usual way then
   },
-  async player() {
-    if (this.node) return this.node;
+  making: null,
+  player() { return this.node ? Promise.resolve(this.node) : this.making ||= this.create().finally(() => { this.making = null; }); },
+  async create() {
     let p;
     try { p = await TcPlayer.create(actx, "player/"); } catch (e) { this.off = true; throw e; }   // this browser can't: everything goes the old way
     p.onupdate = () => {
@@ -2039,19 +2041,52 @@ const TC = {
   // A part is downloaded once and then kept on this phone: on a slow connection the same two parts took 1 to 19 s at every
   // opening of a mix. Its name is made from the song file and the stretch it holds (fr_sync.py), so a kept one is never out
   // of date. The newest PARTS_KEPT stay (about 100 MB); older ones go, and come again from the site when they are needed.
-  async partBytes(part) {
-    const key = new URL("tc-part/" + part.path, location.href).href; let box = null;
-    try { box = await caches.open("tc-parts-1"); const h = await box.match(key); if (h) return await h.arrayBuffer(); } catch (e) {}
-    const u = await urlFor(part.path, PARTS); if (!u) throw new Error("no link");
-    const r = await fetch(u); if (!r.ok) throw new Error("the part didn't load");
-    const ab = await r.arrayBuffer();
+  // get(from, to): some of its bytes, all(): the whole file. What came already is not downloaded again.
+  async partFile(part) {
+    const key = new URL("tc-part/" + part.path, location.href).href; let box = null, whole = null; const got = [];
+    try { box = await caches.open("tc-parts-1"); const h = await box.match(key); if (h) whole = Promise.resolve(await h.arrayBuffer()); } catch (e) {}
+    const ask = async (a, b) => {
+      const u = await urlFor(part.path, PARTS); if (!u) throw new Error("no link");
+      const r = await fetch(u, a || b ? { headers: { Range: `bytes=${a}-${b ? b - 1 : ""}` } } : {});
+      if (r.status === 416) return new Uint8Array(0);                         // nothing there: the file ends before this
+      if (!r.ok) throw new Error("the part didn't load");
+      const x = new Uint8Array(await r.arrayBuffer()); if ((a || b) && r.status !== 206) { whole = Promise.resolve(this.keep(box, key, x.buffer)); return x.slice(a, b || x.length); }
+      return x;
+    };
+    const all = () => whole ||= (async () => {
+      const L = []; let at = 0;
+      for (const [a, x] of got.sort((p, q) => p[0] - q[0])) { if (a > at) L.push(await ask(at, a)); if (a + x.length > at) { L.push(x.subarray(Math.max(0, at - a))); at = a + x.length; } }
+      L.push(await ask(at, 0));
+      const out = new Uint8Array(L.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of L) { out.set(x, i); i += x.length; }
+      return this.keep(box, key, out.buffer);
+    })().catch(e => { whole = null; throw e; });
+    const get = async (a, b) => {
+      if (whole) return new Uint8Array((await whole).slice(a, b));
+      const x = await ask(a, b); if (!whole) got.push([a, x]); return x;
+    };
+    return { get, all: async () => (await all()).slice(0) };                   // a copy: decoding takes the bytes away
+  },
+  keep(box, key, ab) {
     if (box) box.put(key, new Response(ab.slice(0), { headers: { "content-type": "audio/mpeg" } }))      // a copy: decoding takes the bytes away
       .then(async () => { const k = await box.keys(); for (const q of k.slice(0, Math.max(0, k.length - PARTS_KEPT))) await box.delete(q); }).catch(() => {});
     return ab;
   },
-  async fromPart(part) {
-    return TCMixFile.part(await this.decode(await this.partBytes(part)), part.from_s);
+  // Of a part, first only the stretch that this mix plays (S.has, seconds of the song): on a slow phone the whole one takes seconds to
+  // come and to decode. S.whole() brings the rest, which another type or length can need.
+  async fromPart(part, o, k, def) {
+    const f = await this.partFile(part), span = this.span(o, k), want = this.needs(def, k), dec = ab => this.decode(ab);
+    let S = null;
+    if (want[1] - want[0] < 0.8 * (span[1] - span[0])) try { S = await TCMixFile.stretch(f.get, part.from_s, want, actx.sampleRate, dec); } catch (e) { S = null; }
+    if (!S) return TCMixFile.part(await dec(await f.all()), part.from_s);
+    if (S.has[0] > want[0] + 0.5 || S.has[1] < Math.min(want[1], span[1]) - 0.9) return TCMixFile.part(await dec(await f.all()), part.from_s);
+    S.length = Math.ceil((span[1] - part.from_s + 0.5) * actx.sampleRate); let w = null;
+    S.come = f.all;                                                             // only the download, no decoding yet
+    S.whole = () => w ||= f.all().then(dec).then(b => { const s = TCMixFile.part(b, part.from_s); S.buf = s.buf; S.from = s.from; S.has = null; return S; }).catch(e => { w = null; throw e; });
+    return S;
   },
+  // the seconds of a song that this very mix plays
+  needs(def, k) { const t = def.tempo; return k === "a" ? TCMixFile.span(def, k) : [def.b.start_s - 1, def.b.start_s + (t.overlap_beats + 16) * t.b_beat_s + 1]; },
+  covers(S, def, k) { const n = this.needs(def, k); return !S.has || S.has[0] <= n[0] + 0.5 && S.has[1] >= n[1] - 0.9; },
   sound(key, make) {
     let p = this.SND.get(key);
     if (p) this.SND.delete(key);
@@ -2060,30 +2095,58 @@ const TC = {
     while (this.SND.size > 4) this.SND.delete(this.SND.keys().next().value);
     return p.then(s => Object.assign(s, { key }));
   },
-  async load(o, k) {
+  async load(o, k, def) {
     const f = tcFile(o, k), part = tcPart(o, k);
     // whole songs are decoded one at a time (about 100 MB each until the part is copied)
     if (f) try { return await this.sound(["f", fold(f.name), ...this.span(o, k)].join("|"), () => { const p = this.one.then(() => this.fromFile(o, k, f)); this.one = p.catch(() => {}); return p; }); }
       catch (e) { if (!part) throw e; }
-    return this.sound("p|" + part.path, () => this.fromPart(part));
+    const S = await this.sound("p|" + part.path, () => this.fromPart(part, o, k, def));
+    return this.covers(S, def, k) ? S : S.whole();
   },
+  // a deck that got only a stretch of its song gets the rest while it plays, soon or when a change of mix needs it now
+  rest: [null, null],
+  fill(d, S, song) {
+    const { at, has } = S, end = at + S.upto - S.good, R = this.rest[d] = { has, p: null, now: () => R.p ||= S.whole().then(async s => {
+      const n = Math.min(s.buf.length, S.length), all = await this.node.more(d, song, s.buf, 0, at) && await this.node.more(d, song, s.buf, end, n);
+      if (all && this.rest[d] === R) this.rest[d] = null;
+    }).catch(e => { R.p = null; throw e; }) };
+    S.come().catch(() => {});                                                   // at once, for when the signal goes; decoded when the mix plays
+    setTimeout(() => { if (this.rest[d] === R) R.now().catch(() => {}); }, 3000);
+  },
+  async filled(def) { for (const d of [0, 1]) { const R = this.rest[d]; if (R && !this.covers(R, def, "ab"[d])) await R.now(); } },
   // the mix on screen: its songs and itself go into the player before you tap play (a whole file waits for the tap)
   soon: "", soonT: 0,
   ahead(o) {
     if (!ctx()) return;
-    const S = ["a", "b"].filter(k => !tcFile(o, k)).map(k => this.load(o, k));
+    const hv = heard(o), S = ["a", "b"].filter(k => !tcFile(o, k)).map(k => this.load(o, k, hv.def));
     S.forEach(p => p.catch(() => {}));
-    const hv = heard(o), key = o.id + hv.live;
+    if (S.length) this.player().catch(() => {});                                // made while the songs are on their way
+    const key = o.id + hv.live;
     if (S.length < 2 || !PL.paused || this.soon === key) return;
     this.soon = key; clearTimeout(this.soonT);
     this.soonT = setTimeout(() => Promise.all(S).then(S => {
       this.line = this.line.then(() => PL.paused && this.soon === key && this.fit(hv, S)).catch(() => {});
     }).catch(() => { if (this.soon === key) this.soon = ""; }), 250);
   },
+  // the parts of the mix you get after this one: only downloaded, once this one has all it needs
+  up: "", upT: 0,
+  later(o) {
+    const L = o && tcOK(o) && !(navigator.connection || {}).saveData ? ["a", "b"].filter(k => !tcFile(o, k)).map(k => tcPart(o, k)) : [], key = L.map(p => p.path).join();
+    if (this.up === key) return;
+    this.up = key; clearTimeout(this.upT); if (!L.length) return;
+    const go = async () => {
+      if (this.up !== key) return;
+      if (!this.mix || this.rest.some(Boolean)) { this.upT = setTimeout(() => go().catch(() => {}), 2000); return; }
+      for (const p of L) if (this.up === key) await (await this.partFile(p)).all();
+    };
+    this.upT = setTimeout(() => go().catch(() => {}), 2000);
+  },
   // the two songs and the mix into the player, as far as they aren't in it yet
   async fit(hv, S) {
     const p = await this.player();
-    for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null; await p.track(d, S[d].buf); this.deck[d] = S[d].key; }
+    for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null; 
+      const s = S[d], song = await p.track(d, s.buf, s.has ? { from: s.good, to: s.upto, at: s.at, length: s.length } : {}); this.deck[d] = s.key; this.rest[d] = null; if (s.has) this.fill(d, s, song); }
+    await this.filled(hv.def);
     const id = [hv.live, ...this.deck].join("|");
     if (this.mix !== id) { this.mix = null; this.turn++; this.from = [S[0].from, S[1].from]; await p.mix(hv.def, this.from); this.mix = id; }
     this.def = this.want = hv.def;
@@ -2092,7 +2155,7 @@ const TC = {
   // ok(): still wanted? Resolves to true when it plays, "tap" when the browser waits for a tap.
   async play(o, hv, from, ok) {
     const c = ctx(); if (!c) throw new Error("no sound here");
-    const S = await Promise.all([this.load(o, "a"), this.load(o, "b")]);
+    const S = await Promise.all([this.load(o, "a", hv.def), this.load(o, "b", hv.def)]);
     if (ok() && c.state !== "running") {
       await Promise.race([c.resume().catch(() => {}), new Promise(r => setTimeout(r, 600))]);
       if (ok() && c.state !== "running") return "tap";

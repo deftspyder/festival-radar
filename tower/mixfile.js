@@ -23,6 +23,26 @@
     if (Math.abs(x[at]) < 0.2 || near > 0.3 * Math.abs(x[at])) throw new Error("the part has no start mark");
     return { buf, from: from_s - at / sr };
   }
+  /* Only the stretch of a part that a mix plays, so it can start before all of it is here and decoded. Works because these parts have one
+     fixed bitrate (cut_part): every frame's place is known. The file's start, which holds the mark, is joined to the frames of the stretch,
+     a whole number of samples further on. get(from, to): those bytes of the file. want: seconds of the song. Resolves to what part() gives
+     and where it goes in the whole part: samples `good` to `upto` of buf belong at `at`. null: not a file this works for. */
+  const KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], HEAD = 15, WARM = 3, MARK_AT = 0.05, HEAD_BYTES = 12288;
+  async function stretch(get, from_s, want, sr, decode) {
+    const u = await get(0, HEAD_BYTES), o = u[0] === 73 && u[1] === 68 && u[2] === 51 ? 10 + (u[6] << 21 | u[7] << 14 | u[8] << 7 | u[9]) : 0;     // an ID3 tag comes first
+    const kb = KBPS[u[o + 2] >> 4], rate = [44100, 48000, 32000][u[o + 2] >> 2 & 3]; if (u[o] !== 255 || (u[o + 1] & 254) !== 250 || !kb || !rate) return null;     // MPEG 1, layer 3
+    const size = 144000 * kb / rate, samples = 1152 * sr / rate, place = i => o + i * size;
+    const find = (b, off, i) => { const at = Math.round(place(i)) - off; for (let j = at - 2; j <= at + 2; j++) if (b[j] === u[o] && b[j + 1] === u[o + 1] && (b[j + 2] & 253) === (u[o + 2] & 253)) return j; return -1; };
+    let step = 1; while (step * 1152 * sr % rate) if (++step > 1000) return null;
+    const frame = s => (s - from_s + MARK_AT) * sr / samples, end = Math.ceil(frame(want[1])) + WARM;
+    let k = Math.floor(frame(want[0])) - WARM; k -= ((k - HEAD) % step + step) % step; if (k <= HEAD) k = HEAD;
+    const off = Math.max(0, Math.floor(place(k)) - 8), b = await get(off, Math.ceil(place(end)) + 8), cut = find(u, 0, HEAD), i0 = find(b, off, k); if (cut < 0 || i0 < 0) return null;
+    let i1 = find(b, off, end); if (i1 < 0) i1 = b.length;                      // the part ends here
+    const x = new Uint8Array(cut + i1 - i0); x.set(u.subarray(0, cut)); x.set(b.subarray(i0, i1), cut);
+    // the browser's change of sample rate has no music to go on with at the end: the last samples are left out
+    const s = part(await decode(x.buffer), from_s), upto = s.buf.length - 64, good = k === HEAD ? 0 : (HEAD + WARM) * samples, moved = Math.round((k - HEAD) * samples);
+    return Object.assign(s, { good: Math.ceil(good), upto, at: Math.ceil(good) + moved, has: [s.from + (good + moved) / sr, s.from + (upto + moved) / sr] });
+  }
   const secs = def => { const t = def.tempo; return 16 * t.a_beat_s + TcMixdef.timeAt(t, t.overlap_beats + 16); };      // as research-next.html shows it
   function wav(b) {
     const n = b.length, sr = b.sampleRate, L = b.getChannelData(0), R = b.getChannelData(1), v = new DataView(new ArrayBuffer(44 + n * 4)), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt()));
@@ -52,5 +72,5 @@
     await p.seek(info.start); await p.play();
     return { buf: await c.startRendering(), info };
   }
-  window.TCMixFile = { span, cut, part, make, render };
+  window.TCMixFile = { span, cut, part, stretch, make, render };
 })();
