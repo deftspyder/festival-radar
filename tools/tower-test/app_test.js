@@ -399,6 +399,19 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.tap('sheet:arr:' + D); await p.tap('hsong:f:17x'); await sound(); q = await box(); await p.mouse.click(q.x + q.width / 2, q.y + 30); await near(150, 'New from Arrivals too'); await p.tap('close', { position: { x: 5, y: 5 } });
     await p.tap(`library:${D}`); await p.tap('hsong:t:3'); await sound(); q = await box(); await p.mouse.click(q.x + q.width / 2, q.y + 30); await near(150, 'and Music on your PC'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll'); await p.done(); slow.closeAllConnections(); slow.close();
   };
+  // a song Syndicate doesn't know draws the waveform its own analysis kept, in both sizes, as one it knows does; without one: the plain line
+  parts.waves = async () => {
+    const p = await phone({ at: '#set=' + D }), F = 'f:ms'; await p.waitForFunction(() => TC.D.ref.get('f:ms') && TCScan.have);
+    await p.evaluate(() => { const M = TCMusic; M.S.phone.files = new Map(TC.D.lib.map(x => [M.fold(x.file), { name: x.file, size: x.size, folder: 'M', url: async () => Object.values(await TC.urls(['a']))[0] }])); M.S.phone.status = 'on'; });
+    await p.tap(`stage:${D}:discover`); const open = async r => { await p.tap(`library:${D}`); await p.waitForSelector(`[data-a="hsong:${r}"]`); }, row = (r, css) => p.evaluate(([r, css]) => { const v = document.querySelector(`[data-a="hsong:${r}"]`).closest('.li').querySelector(css); return v && { box: v.getAttribute('viewBox'), colors: [...v.querySelectorAll('path')].map(e => e.getAttribute('stroke')), bars: v.innerHTML.match(/M[\d.]+ [\d.]+v[\d.]+/g) || [] }; }, [r, css]);
+    await open(F); await p.waitForFunction(() => document.querySelector('[data-a="hsong:t:1"]').closest('.li').querySelectorAll('.wv path').length > 1); let own = await row(F, '.wv'), syn = await row('t:1', '.wv');
+    ok(syn.bars.length === 64 && syn.colors.length > 1, 'a song Syndicate knows: 64 bars in the colors of its sections'); ok(!own.bars.length && own.colors.length === 1, 'measured before there were waveforms: a plain line'); await p.back();
+    await p.evaluate(() => { const x = TC.D.ref.get('f:ms'); TCScan.have.set(TCScan.key({ name: x.file, size: x.size }), { bpm: 126, duration: 260, wave: 'f'.repeat(160) + '_'.repeat(160), cuts: [.1, 65, 130] }); });
+    await open(F); own = await row(F, '.wv'); const h = own.bars.map(b => +b.split('v')[1]); ok(own.bars.length === 64 && own.box === syn.box && h.filter(v => v === 20).length === 32 && Math.abs(h[0] - 10.35) < .3, 'its own waveform, drawn the same way ' + [h[0], h[63]]);
+    ok(own.colors.join() === '#4f9dff,#36c9b4,#9bd24a', 'its colors change where its sections start ' + own.colors);
+    for (const r of [F, 't:1']) { await p.tap('hsong:' + r); await p.waitForFunction(() => document.querySelector('.jw .pd path[d^="M"]') && document.querySelectorAll('.jw .pd path').length > 1, null, { timeout: 8000 }); const w = await row(r, '.jw .pd svg'); ok(w.box === '0 0 160 40' && w.bars.length === 160 && w.colors.length > 2, `the wide one while it plays, ${r}: ${w.bars.length} bars`); }
+    await p.done();
+  };
   const only = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => ok(false, `${k}: ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/app_test\.js:\d+:\d+/g) || []).join(' ')}`))));
   ok(!errs.length, 'no page errors ' + errs.join(' | ')); await browser.close(); srv.close(); console.log(failed ? `${failed} FAILED` : 'All passed.');
