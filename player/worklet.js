@@ -113,7 +113,7 @@ class TcEngine extends AudioWorkletProcessor {
     const down = Math.exp(-5 / this.fade);
     for (let c = 0; c < out.length; c++) {
       const o = out[c];
-      if (this.up < this.fade) for (let i = 0; i < end; i++) o[i] *= Math.min(1, (this.up + i) / this.fade);
+      if (this.up < this.fade) for (let i = 0; i < end; i++) o[i] *= Math.min(1, (this.up + i + 1) / this.fade);
       let v = end ? o[end - 1] : this.last[c];
       for (let i = end; i < n; i++) o[i] = v *= down;
       this.last[c] = v;
