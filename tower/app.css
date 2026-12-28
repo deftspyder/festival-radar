@@ -466,7 +466,10 @@ h1,h2,h3,p{margin:0}
 /* the app itself (not in the mockup): the whole screen on a phone, a phone-wide column on anything bigger */
 :root{--bg:#0b0a0f;--panel:#1c1a22;--panel2:#131218;--raised:#272430;--raised2:#62597a;--line:#363143;--line2:#4e4761;--ink:#edeaf2;--mut:#aaa5b5;--acc:#29e6f5;--acb:#112c38;--new:#ff4fae}
 body{background:var(--bg);overflow:hidden}
-#app{height:100vh;height:100dvh;max-width:480px;margin:0 auto;container:phone/size}
+/* The page's own height, not 100dvh: Chrome's installed app on Android 9 kept an old dvh after a fresh start (803 px on a
+   747 px page, Tripltek tablet, 28 Dec 2026), which hid the bottom bar behind the navigation buttons. */
+html,body{height:100%}
+#app{height:100%;max-width:480px;margin:0 auto;container:phone/size}
 .ph a{color:inherit;text-decoration:none}
 .ph .top{padding-top:calc(10px + env(safe-area-inset-top,0px))}
 .ph .foot:not(.in){padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
