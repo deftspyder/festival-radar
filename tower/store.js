@@ -277,6 +277,12 @@
   const pic = d => { const { name, items, standby, joins, duration_s, duration_confirmed, dirty } = d; return clone({ name, items, standby, joins, duration_s, duration_confirmed, dirty }); };
   function edit(id, kind, payload) { const d = show(id); if (!d) return; (HIST[id] ||= []).push(pic(d)); return add(id, kind, payload); }
   const reorder = ops => ({ ops: ops.concat({ op: "auto_select", keep_user: true }) });
+  const FINE = {};
+  function heights(txt, m) {                 // a waveform file as m heights, the highest 1
+    const bin = atob(JSON.parse(txt).data), n = Math.floor(bin.length / 3), v = [];
+    for (let k = 0; k < m; k++) { let t = 0, c = 0; for (let f = Math.floor(k * n / m); f < Math.floor((k + 1) * n / m); f++) { t += bin.charCodeAt(f * 3) + bin.charCodeAt(f * 3 + 1) + bin.charCodeAt(f * 3 + 2); c++; } v.push(c ? t / c : 0); }
+    const top = Math.max(1, ...v); return v.map(x => x / top);
+  }
   const T = {
     D, ls, sb, boot, recall, rowOf, researchSongs, partUrl, load, poll, show, list, approved, isOpen, songOf, songOfFile, songsOfFile, fileOf, order, rejoin, autoSelect,
     on(change, refused) { onChange = change; onRefused = refused; },
@@ -300,12 +306,18 @@
       D.waves[tid] = 1;
       const kept = ls.get("tc-w", {})[tid]; if (kept && kept.p === s.wave_path && kept.u === s.updated_at) return (D.waves[tid] = kept.e);
       sb.storage.from("tc-previews").download(s.wave_path).then(({ data, error }) => { if (error) throw error; return data.text(); }).then(txt => {
-        const j = JSON.parse(txt), bin = atob(j.data), n = Math.floor(bin.length / 3), v = [];
-        for (let k = 0; k < 64; k++) { let t = 0, c = 0; for (let f = Math.floor(k * n / 64); f < Math.floor((k + 1) * n / 64); f++) { t += bin.charCodeAt(f * 3) + bin.charCodeAt(f * 3 + 1) + bin.charCodeAt(f * 3 + 2); c++; } v.push(c ? t / c : 0); }
-        const top = Math.max(1, ...v), e = v.map(x => Math.round(x / top * 9)).join("");
+        const e = heights(txt, 64).map(x => Math.round(x * 9)).join("");
         D.waves[tid] = e; const m = ls.get("tc-w", {}); m[tid] = { p: s.wave_path, u: s.updated_at, e }; ls.set("tc-w", m);
         clearTimeout(T.wt); T.wt = setTimeout(onChange, 120);
       }).catch(() => {});
+      return null;
+    },
+    // the same file in 160 heights (0 to 1), for the wide waveform of the song that plays; not kept, only one is on screen
+    fine(tid) {
+      const s = D.songs[tid]; if (!s || !s.wave_path) return null;
+      const w = FINE[tid]; if (w && w.p === s.wave_path && w.u === s.updated_at) return w.v;
+      const mine = FINE[tid] = { p: s.wave_path, u: s.updated_at, v: null };
+      sb.storage.from("tc-previews").download(s.wave_path).then(({ data, error }) => { if (error) throw error; return data.text(); }).then(txt => { mine.v = heights(txt, 160); onChange(); }).catch(() => { if (FINE[tid] === mine) setTimeout(() => { delete FINE[tid]; }, 15000); });
       return null;
     },
     async urls(paths) { const { data, error } = await sb.storage.from("tc-previews").createSignedUrls(paths, 3600); if (error) throw new Error(error.message); return Object.fromEntries((data || []).map(x => [x.path, x.signedUrl])); },
