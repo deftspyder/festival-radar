@@ -59,7 +59,8 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     async moving() {
       const p = await phone(); await p.tap('go:sets'); await p.fill('[data-i="q"]', 'ware'); ok((await p.$$('.cards .sc')).length === 1 && await p.inputValue('[data-i="q"]') === 'ware', 'search finds a set and keeps what was typed');
       await p.fill('[data-i="q"]', ''); await p.tap('filter:Complete'); ok((await p.$$('.cards .sc')).length === 2, 'only complete sets');
-      await p.tap('open:' + A); ok(p.url().endsWith('#set=' + A), 'a set has its own address'); await p.tap(`sheet:stand:${A}`); await p.back(); ok(!(await p.has('.sheet')) && await p.title() === 'Rooftop', "the phone's Back closes a panel first");
+      await p.tap('open:' + A); ok(p.url().endsWith('#set=' + A), 'a set has its own address'); const hl = await p.evaluate(() => history.length); await p.tap(`sheet:stand:${A}`); await p.back(); ok(!(await p.has('.sheet')) && await p.title() === 'Rooftop', "the phone's Back closes a panel first");
+      ok(await p.evaluate(() => history.length) === hl && p.url().endsWith('#set=' + A), 'without adding a page to the history (Chrome\'s Back would skip Home after one)');
       await p.back(); ok(await p.title() === 'Sets', 'then goes back to Sets'); await p.back(); ok(await p.title() === 'Tower Control', 'then home');
       await p.go('#set=' + B); ok(await p.title() === 'Warehouse', 'a link opens a set'); await p.tap('back'); await p.waitForTimeout(100); ok(await p.title() === 'Tower Control', 'and Back leads home');
       await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'a link opens Settings'); await p.done();
