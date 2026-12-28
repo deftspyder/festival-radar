@@ -455,11 +455,23 @@ let REST = false;   // a mix opened from the app is shown with its own ways only
 // everything the page starts with, asked for at the same time. A mix opened from the app asks for its own ways first:
 // the whole list is 14 MB and took a slow phone 5 to 6 seconds, before anything showed.
 function fetchAll() {
-  const one = FROM && LINK.pair ? all(() => sb.from("tc_options").select("*").eq("pair_code", LINK.pair).order("id")) : null;
-  const P = [loadMeta(), all(() => sb.from("tc_songs").select("*")), all(() => sb.from("tc_playlists").select("*").order("sort")),
+  const meta = loadMeta();
+  // a set's mixes to approve (or to improve) opened from the app: the ways of those pairs first, like the one mix above
+  const some = !FROM ? null : LINK.pair ? Promise.resolve([LINK.pair])
+    : LINK.set && (LINK.act === "complete" || LINK.act === "improve") ? meta.then(() => firstPairs(), () => []) : null;
+  const one = some ? some.then(codes => codes.length ? all(() => sb.from("tc_options").select("*").in("pair_code", codes).order("id")) : []) : null;
+  const P = [meta, all(() => sb.from("tc_songs").select("*")), all(() => sb.from("tc_playlists").select("*").order("sort")),
     one ? one.then(o => o.length ? o : allOpts()) : allOpts(), ratingRows()];
   P.forEach(p => p.catch(() => {}));       // loadAll hears of a failure; nobody does when sign-in stops the page before
+  if (one) one.catch(() => {});
   return { P, one };
+}
+// the pairs the opened set waits on, from what the PC sent (at most 60: a longer list is as quick asked for whole)
+function firstPairs() {
+  const a = META.approval || {}, s = LINK.set;
+  const L = LINK.act === "improve" ? ((a.sets || []).find(x => x.id === s) || {}).improve || [] : (a.queue || []).filter(x => (x.needs || []).some(n => n.startsWith(s + "|")));
+  const codes = [...new Set(L.map(x => x.pair).filter(Boolean))];
+  return codes.length > 60 ? [] : codes;
 }
 async function loadAll(got = fetchAll()) {
   const [, songs, pls, opts, rat] = await Promise.all(got.P);

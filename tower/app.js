@@ -69,7 +69,7 @@
     return { files, left, pc: pc ? all : 0 };
   };
   // songs of a set, or one you tapped, that aren't scanned yet, and which of their files this phone can reach
-  const notYet = L => L.filter(x => unscanned(x) === "Not analyzed yet" && !(scanFile(x) && SC.have.has(SC.key(scanFile(x)))));
+  const notYet = L => L.filter(x => !/ambiguous|missing/.test(x.identity || "") && unscanned(x) === "Not analyzed yet" && !(scanFile(x) && SC.have.has(SC.key(scanFile(x)))));
   const scanFile = x => { const f = TC.fileOf(x); return f && { name: f.name, size: f.size, title: x.title, artist: x.artist, blob: f.blob, far: cloud(f.kind) }; };
   // who: "set:<id>" or the ref of a song. Scan all takes those along, also when they would wait for the PC
   const whoFiles = who => { const r = who.split(":"); return (r[0] === "set" ? notYet(TC.show(r[1]).items.concat(TC.show(r[1]).standby)) : [TC.songOf(who)]).map(scanFile).filter(Boolean); };
