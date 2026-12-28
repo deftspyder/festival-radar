@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const sb = window.AR && AR.sb, OB = "tc-set-outbox";
-  const D = { me: null, ready: false, sets: new Map(), shared: null, noTable: false, songs: {}, playlists: [], five: new Map(), synced: 0, offline: false, old: false, waves: {}, plan: null, lib: [], ref: new Map(), file: new Map() };
+  const D = { me: null, ready: false, sets: new Map(), shared: null, noTable: false, songs: {}, playlists: [], five: new Map(), synced: 0, offline: false, old: false, early: false, waves: {}, plan: null, lib: [], ref: new Map(), file: new Map() };
   const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   const clone = x => JSON.parse(JSON.stringify(x));
   const uuid = () => crypto.randomUUID ? crypto.randomUUID()
@@ -95,11 +95,12 @@
      account that is still signed in here; signing out drops it. */
   const signedIn = () => { try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^sb-.+-auth-token$/.test(k)) return (JSON.parse(localStorage.getItem(k)).user || {}).id || null; } } catch (e) {} return null; };
   let snapT = 0;
-  const snap = () => { clearTimeout(snapT); snapT = setTimeout(() => { if (D.me && !D.old) TCKeep.put("snap", { uid: D.me, at: Date.now(), sets: [...D.sets], shared: D.shared, songs: D.songs, playlists: D.playlists, five: [...D.five], synced: D.synced }).catch(() => {}); }, 800); };
-  async function recall() {
-    const s = await TCKeep.get("snap"), u = signedIn(); if (D.ready) return true;      // the database answered after all
-    if (!s || !u || s.uid !== u) return false;
-    Object.assign(D, { me: u, sets: new Map(s.sets), shared: s.shared, songs: s.songs, playlists: s.playlists, five: new Map(s.five), synced: s.synced, ready: true, offline: true, old: s.at }); OUT = readOut();
+  const snap = () => { clearTimeout(snapT); snapT = setTimeout(() => { if (D.me && !D.old && !D.early) TCKeep.put("snap", { uid: D.me, at: Date.now(), sets: [...D.sets], shared: D.shared, songs: D.songs, playlists: D.playlists, five: [...D.five], synced: D.synced }).catch(() => {}); }, 800); };
+  // soon: only until the database answers, which it is expected to do in a moment; ready(s) says whether this copy will do
+  async function recall(soon) {
+    const s = await TCKeep.get("snap"), u = signedIn(); if (D.ready && !D.early) return true;      // the database answered after all
+    if (!s || !u || s.uid !== u || (soon && !soon(s))) return false;
+    Object.assign(D, { me: u, sets: new Map(s.sets), shared: s.shared, songs: s.songs, playlists: s.playlists, five: new Map(s.five), synced: s.synced, ready: true, offline: !soon, old: soon ? 0 : s.at, early: soon ? s.at : false }); OUT = readOut();
     loadLib((D.shared || {}).library); return true;
   }
   let setsAt = 0;
@@ -151,7 +152,7 @@
       sb.from("tc_meta").select("key,value").eq("key", "sync").maybeSingle(), loadSets(), loadMixes()]);
     D.songs = Object.fromEntries(songs.map(s => [s.id, s])); D.playlists = pls;
     D.synced = ((meta.data || {}).value || {}).at || 0;
-    D.ready = true; D.old = D.offline = false; snap();
+    D.ready = true; D.old = D.offline = D.early = false; snap();
     await settle();
   }
   // which of this phone's edits has the PC answered?
@@ -175,7 +176,7 @@
   async function poll(full) {
     clearTimeout(polling);
     if (navigator.onLine === false) { if (!D.offline) { D.offline = true; onChange(); } }
-    else if (!document.hidden && D.me) {
+    else if (!document.hidden && D.me && !D.early) {      // early: the first answer is still on its way
       try {
         if (mine().some(e => !e.id)) await send();
         if (full && !D.old && D.ready) full = await synced();      // back at the front: everything again only if your PC has sent since
@@ -280,6 +281,12 @@
   const pic = d => { const { name, items, standby, joins, duration_s, duration_confirmed, dirty } = d; return clone({ name, items, standby, joins, duration_s, duration_confirmed, dirty }); };
   function edit(id, kind, payload) { const d = show(id); if (!d) return; (HIST[id] ||= []).push(pic(d)); return add(id, kind, payload); }
   const reorder = ops => ({ ops: ops.concat({ op: "auto_select", keep_user: true }) });
+  const FINE = {};
+  function heights(txt, m) {                 // a waveform file as m heights, the highest 1
+    const bin = atob(JSON.parse(txt).data), n = Math.floor(bin.length / 3), v = [];
+    for (let k = 0; k < m; k++) { let t = 0, c = 0; for (let f = Math.floor(k * n / m); f < Math.floor((k + 1) * n / m); f++) { t += bin.charCodeAt(f * 3) + bin.charCodeAt(f * 3 + 1) + bin.charCodeAt(f * 3 + 2); c++; } v.push(c ? t / c : 0); }
+    const top = Math.max(1, ...v); return v.map(x => x / top);
+  }
   const T = {
     D, ls, sb, boot, recall, rowOf, researchSongs, partUrl, load, poll, show, list, approved, isOpen, songOf, songOfFile, songsOfFile, fileOf, order, rejoin, autoSelect,
     on(change, refused) { onChange = change; onRefused = refused; },
@@ -303,12 +310,18 @@
       D.waves[tid] = 1;
       const kept = ls.get("tc-w", {})[tid]; if (kept && kept.p === s.wave_path && kept.u === s.updated_at) return (D.waves[tid] = kept.e);
       sb.storage.from("tc-previews").download(s.wave_path).then(({ data, error }) => { if (error) throw error; return data.text(); }).then(txt => {
-        const j = JSON.parse(txt), bin = atob(j.data), n = Math.floor(bin.length / 3), v = [];
-        for (let k = 0; k < 64; k++) { let t = 0, c = 0; for (let f = Math.floor(k * n / 64); f < Math.floor((k + 1) * n / 64); f++) { t += bin.charCodeAt(f * 3) + bin.charCodeAt(f * 3 + 1) + bin.charCodeAt(f * 3 + 2); c++; } v.push(c ? t / c : 0); }
-        const top = Math.max(1, ...v), e = v.map(x => Math.round(x / top * 9)).join("");
+        const e = heights(txt, 64).map(x => Math.round(x * 9)).join("");
         D.waves[tid] = e; const m = ls.get("tc-w", {}); m[tid] = { p: s.wave_path, u: s.updated_at, e }; ls.set("tc-w", m);
         clearTimeout(T.wt); T.wt = setTimeout(onChange, 120);
       }).catch(() => {});
+      return null;
+    },
+    // the same file in 160 heights (0 to 1), for the wide waveform of the song that plays; not kept, only one is on screen
+    fine(tid) {
+      const s = D.songs[tid]; if (!s || !s.wave_path) return null;
+      const w = FINE[tid]; if (w && w.p === s.wave_path && w.u === s.updated_at) return w.v;
+      const mine = FINE[tid] = { p: s.wave_path, u: s.updated_at, v: null };
+      sb.storage.from("tc-previews").download(s.wave_path).then(({ data, error }) => { if (error) throw error; return data.text(); }).then(txt => { mine.v = heights(txt, 160); onChange(); }).catch(() => { if (FINE[tid] === mine) setTimeout(() => { delete FINE[tid]; }, 15000); });
       return null;
     },
     async urls(paths) { const { data, error } = await sb.storage.from("tc-previews").createSignedUrls(paths, 3600); if (error) throw new Error(error.message); return Object.fromEntries((data || []).map(x => [x.path, x.signedUrl])); },

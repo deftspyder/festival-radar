@@ -121,7 +121,17 @@
   /* a song can be added once the PC has scanned it (Bill, 27 Dec 2026): until then the row is gray and says so, and a file the scan
      never takes says why. A minute and 20 minutes are the limits of tower/measured.py. "" = scanned */
   const unscanned = x => { const l = D.ref.get(x.ref) || x, d = l.duration_s || 0; return l.analysed || l.measured || D.songs[l.track] || (!l.state && l.analysed == null) ? "" : d && d < 60 ? "Under a minute, too short to mix" : d > 1200 ? "Over 20 minutes, too long to mix" : l.state === "failed" ? "Your PC couldn't analyze this file" : l.state === "online_only" ? "Online only in Dropbox, your PC can't analyze it" : "Not analyzed yet"; };
-  const songRow = (x, acts, sub, no) => `<div class="li ${no ? "uns" : ""}">${wave(x.track)}<div><h3>${esc(x.title)}</h3><p>${sub || esc(x.artist || "")}</p><p>${no ? `<b>${no}</b>` : bk(x)}</p></div>${acts}</div>`;
+  /* the song you listen to in a list: a wide waveform under its name, tap or drag to where you want to hear (Bill, 28 Dec 2026) */
+  const wide = tid => {
+    const s = D.songs[tid], small = s && TC.wave(tid), e = s && (TC.fine(tid) || (small && [...small].map(v => v / 9)));
+    if (!e) return '<svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path stroke="#6b6380" stroke-width="3" d="M0 20H160"/></svg>';
+    const n = e.length, secs = (s.sections || []).filter(x => x.t1 != null), by = {};
+    e.forEach((v, k) => { const t = (k + .5) / n * s.duration, c = Math.max(0, secs.findIndex(x => t < x.t1)) % 8, h = v * 38 + 1; (by[c] ||= []).push(`M${k + .5} ${20 - h / 2}v${h}`); });
+    return `<svg viewBox="0 0 ${n} 40" preserveAspectRatio="none" aria-hidden="true">${Object.entries(by).map(([c, d]) => `<path stroke="${SEC[c]}" stroke-width=".72" d="${d.join("")}"/>`).join("")}</svg>`;
+  };
+  const jumper = x => { if (PL.one !== x.ref || !PL.on) return ""; const [a, len] = place(), d = len || x.duration_s || 0, f = len ? a / len : 0, w = wide(x.track);
+    return `<div class="jmp"><div class="jw" data-jump role="slider" tabindex="0" aria-label="Where you are in ${esc(x.title)}" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(a)}" aria-valuetext="${mmss(a)}" style="--f:${f}"><div>${w}</div><div class="pd">${w}</div><i></i></div><p><span class="ja">${PL.busy ? "Getting it ready" : mmss(a)}</span><span>${d ? mmss(d) : ""}</span></p></div>`; };
+  const songRow = (x, acts, sub, no, more) => `<div class="li ${no ? "uns" : ""} ${more ? "now" : ""}">${more ? "" : wave(x.track)}<div><h3>${esc(x.title)}</h3><p>${sub || esc(x.artist || "")}</p><p>${no ? `<b>${no}</b>` : bk(x)}</p></div>${acts}${more || ""}</div>`;
   const pcNote = s => D.old ? "No connection. This is what your phone had last. Your changes are kept here and sent when you're back." : D.offline ? "No connection. Your changes are kept on this phone and sent when you're back." : s && s.waiting && TC.away() ? "Your PC hasn't answered for a while. Your changes are kept and made when it's back." : "";
   const note = t => t ? `<p class="pcn" role="status">${t}</p>` : "";
 
@@ -298,7 +308,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const rows = (s, M) => s.items.map((x, i) => { const j = s.joins[i], w = /technical_conflict|exit_passed/.test(x.status || ""), lit = M && here(s, i), act = M ? `jump:${s.id}:${i}` : `sheet:song:${s.id}:${x.occ}`;
     return `<div class="sg ${w ? "warn" : ""} ${lit ? "now" : ""}" data-ix="${i}"><button data-a="${act}" tabindex="-1" aria-hidden="true">${wave(x.track)}</button><button data-a="${act}" aria-label="${M ? "Play from " : ""}${esc(x.title)}${M ? "" : " options"}"><h3>${lit ? ic("ear") : ""}${esc(x.title)}</h3><p>${esc(x.artist)}</p><p>${bk(x)}</p></button><span class="grip" data-g="${s.id}:${i}">${ic("grip")}</span></div>${j ? jn(s, j) : ""}`; }).join("");
   const same = (x, y) => y.ref === x.ref || (x.track && y.track === x.track);
-  const addRow = (s, x) => { const no = unscanned(x); return songRow(x, `<span class="ha">${hearKey(x)}${!has(s, x) ? (no ? key(`noscan:${x.ref}`, "Add", "nos", `aria-disabled="true" aria-label="Add ${esc(x.title)}. ${no}"`) : key(`add:${s.id}:${x.ref}`, "Add")) : s.standby.some(y => !y.placing && same(x, y)) && !s.items.some(y => same(x, y)) ? key(`unadd:${s.id}:${x.ref}`, "Standby", "was", `aria-label="Take ${esc(x.title)} out of Standby"`) : key(`unadd:${s.id}:${x.ref}`, "Added", "was ok", `aria-label="Added. Take ${esc(x.title)} out of the set"`)}</span>`, "", no); };
+  const addRow = (s, x) => { const no = unscanned(x); return songRow(x, `<span class="ha">${hearKey(x)}${!has(s, x) ? (no ? key(`noscan:${x.ref}`, "Add", "nos", `aria-disabled="true" aria-label="Add ${esc(x.title)}. ${no}"`) : key(`add:${s.id}:${x.ref}`, "Add")) : s.standby.some(y => !y.placing && same(x, y)) && !s.items.some(y => same(x, y)) ? key(`unadd:${s.id}:${x.ref}`, "Standby", "was", `aria-label="Take ${esc(x.title)} out of Standby"`) : key(`unadd:${s.id}:${x.ref}`, "Added", "was ok", `aria-label="Added. Take ${esc(x.title)} out of the set"`)}</span>`, "", no, jumper(x)); };
   const gauge = (t, s, lab) => { const g = goal(s), tol = (s.target || {}).tolerance_s || 0; if (!g) return `<div class="gg"><div class="row"><b class="dsp">${mmss(t)}</b><span class="cap">no target length</span></div></div>`;
     const over = t - g - tol, mx = Math.max(t, g + tol) * 1.06; return `<div class="gg"><div class="row"><b class="dsp">${mmss(t)}</b><span class="cap">target ${mmss(g)}${tol ? ` (±${Math.round(tol / 60)})` : ""}</span><span class="sp"></span><span class="gv">${ic(over > 0 ? "bad" : "gd")} ${over > 0 ? mmss(over) + " over" : t < g - tol ? mmss(g - tol - t) + " to fill" : "Fits"}</span></div><div class="bar"><i style="width:${t / mx * 100}%;background:${over > 0 ? `linear-gradient(90deg,var(--st-ok) ${g / t * 100}%,var(--st-bad) 0)` : "var(--st-ok)"}"></i><u style="left:${(g - tol) / mx * 100}%;width:${Math.max(1, 2 * tol / mx * 100)}%"></u></div>${lab ? `<div class="cap">${lab}. The outlined part is your target.</div>` : ""}</div>`; };
   /* the date goes in front of a name, as on the PC; a name that starts with a date stays as typed */
@@ -458,7 +468,22 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   audio.addEventListener("play", () => { told(); if (!PL.on && PL.now) { PL.on = true; draw(); } });
   audio.addEventListener("error", () => { if (PL.set && PL.on && !PL.busy) { say("The connection was lost, so the next one plays."); playFrom(PL.set, PL.i + 1, 1); } });
   for (const n of ["loadedmetadata", "seeked"]) audio.addEventListener(n, () => told());
-  audio.addEventListener("timeupdate", () => { tick(); const b = document.getElementById("lpb"), [a, d] = place(); if (!b || !PL.set) return; b.style.width = (d ? Math.min(1, a / d) * 100 : 0) + "%"; document.getElementById("lpt").textContent = mmss(a); document.getElementById("lpd").textContent = d ? mmss(d) : ""; });
+  /* jump inside the song a list plays: tap or drag on its wide waveform. The page isn't drawn anew while a finger is on it (draw());
+     a finger that moves up or down scrolls the list instead, and then the song stays where it is */
+  let jm = null;
+  const jumpTo = (f, d) => { const e = app.querySelector(".jw"); if (!e || !d) return; const t = f * d; e.style.setProperty("--f", f); e.setAttribute("aria-valuenow", Math.round(t)); e.setAttribute("aria-valuetext", mmss(t)); e.parentNode.querySelector(".ja").textContent = mmss(t); };
+  const jumpNow = () => { const [a, d] = place(); if (PL.one && !jm && d) jumpTo(a / d, d); };
+  const jumpAt = e => { const q = app.querySelector(".jw").getBoundingClientRect(); return Math.max(0, Math.min(.995, (e.clientX - q.left) / q.width)); };
+  app.addEventListener("pointerdown", e => { const w = e.target.closest("[data-jump]"), d = place()[1]; if (!w || jm || e.button || !isFinite(d) || !d) return; jm = { id: e.pointerId, one: PL.one, d, f: jumpAt(e) }; try { w.setPointerCapture(e.pointerId); } catch (x) {} w.classList.add("held"); jumpTo(jm.f, d); });
+  addEventListener("pointermove", e => { if (jm && e.pointerId === jm.id) jumpTo(jm.f = jumpAt(e), jm.d); });
+  for (const n of ["pointerup", "pointercancel"]) addEventListener(n, e => {
+    if (!jm || e.pointerId !== jm.id) return; const g = jm; jm = null; app.querySelector(".jw").classList.remove("held");
+    if (n === "pointerup" && PL.one === g.one && PL.on) { audio.currentTime = g.f * g.d; return draw(); }
+    jumpNow(); if (g.late) setTimeout(draw, 600);      // drawing at once would stop the scroll that has just begun
+  });
+  app.addEventListener("keydown", e => { if (!e.target.closest("[data-jump]") || !/^Arrow(Left|Right)$/.test(e.key)) return; const [a, d] = place(); if (!d) return; e.preventDefault(); audio.currentTime = Math.max(0, Math.min(d - 1, a + (e.key === "ArrowRight" ? 10 : -10))); });
+  audio.addEventListener("seeking", () => jumpNow());
+  audio.addEventListener("timeupdate", () => { tick(); jumpNow(); const b = document.getElementById("lpb"), [a, d] = place(); if (!b || !PL.set) return; b.style.width = (d ? Math.min(1, a / d) * 100 : 0) + "%"; document.getElementById("lpt").textContent = mmss(a); document.getElementById("lpd").textContent = d ? mmss(d) : ""; });
 
   /* ---------- play offline: a set's exact songs, and its mixes made from them, copied to this phone (keep.js) ---------- */
   const size = b => b >= 995e6 ? (b / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB", MIX_SIZE = 14e6;
@@ -518,6 +543,7 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const getFree = async () => { if (window.TCFree) try { S.free = +await window.TCFree() || 0; if (window.TCTotal) S.total = +await window.TCTotal().catch(() => 0) || 0; if (D.ready || S.out) draw(); } catch (e) {} };
   let tendT = 0; const tend = () => { clearTimeout(tendT); tendT = setTimeout(tending, 700); };
   async function tending() {
+    if (D.early) return;      // until the database answers, nothing is copied or cleared from an older list
     if (KP.folder && D.ready && !D.old) { if (!PL.on) KP.move(() => PL.on); KP.sets([...D.sets].filter(([, s]) => s && s.name).map(([id, s]) => ({ id, name: s.name, text: JSON.stringify(s, null, 1) }))); }
     if (!D.ready || D.old || D.offline || KP.off || KP.run || SC.run && SC.run.own || !D.lib.length) return; const jobs = []; let moved = false;
     if (KP.want.always) { const N = TC.list().filter(s => !KP.want.sets[s.id]); if (N.length) await KP.wants(w => { w.auto ||= {}; N.forEach(s => { w.sets[s.id] = []; w.auto[s.id] = 1; }); }); }
@@ -646,7 +672,8 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const html = () => { const v = S.first ? { n: "connect" } : S.view; let sh = ""; if (S.sheet) { const h = H[S.sheet[0]](...S.sheet.slice(1)); if (h) sh = `<div class="scrim"><button class="x" data-a="close" aria-label="Close"></button><div class="sheet" role="dialog" aria-modal="true">${h}</div></div>`; else S.sheet = null; }
     return `<div class="ph" style="--t:${S.txt}">${V[v.n](v)}${sh}${S.toast ? `<div class="toast" role="status"><span>${esc(S.toast.t)}</span>${S.toast.u ? `<button data-a="undo:${S.toast.u}">Undo</button>` : ""}</div>` : ""}</div>`; };
   function draw() {
-    if (dr || (S.ed && S.ed.hold)) return;
+    if (jm) jm.late = true;
+    if (dr || jm || (S.ed && S.ed.hold)) return;
     const k = (S.first ? "first" : "") + S.view.n + (S.view.s || "") + (S.view.st || ""), keep = k === last, y = keep && (app.querySelector(".body") || {}).scrollTop, sy = (app.querySelector(".sheet") || {}).scrollTop, wy = keep && (app.querySelector(".wsc") || {}).scrollTop, hx = [...app.querySelectorAll(".body .hs")].map(e => e.scrollLeft);
     const f = document.activeElement, fi = f && f.dataset && (f.dataset.i ? `[data-i="${f.dataset.i}"]` : f.dataset.a ? `[data-a="${CSS.escape(f.dataset.a)}"]` : ""), at = f && f.dataset && f.dataset.i ? f.selectionStart : null;
     app.innerHTML = html();
@@ -708,19 +735,52 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   // the scanning page moves twice a second at most
   let scT = 0, scL = 0; SC.on(() => { const R = SC.run; if (R && R.secs) ls.set("tc-scan-s", R.secs); if (S.view.n === "settings" ? (R ? R.state + R.i : "") === scL : S.view.n !== "scan") return; clearTimeout(scT); const st = R ? R.state + R.i : ""; if (st !== scL || !R) { scL = st; draw(); } else scT = setTimeout(draw, 500); });
   addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.inst = e; if (S.view.n === "settings") draw(); });
-  TC.on(() => { tend(); if (S.ar && S.ar.off && !noSignal()) { S.ar = null; loadArrivals(); } if (S.view.n !== "load" && S.view.n !== "gate") draw(); }, t => say(t));
+  const changed = () => { tend(); if (S.ar && S.ar.off && !noSignal()) { S.ar = null; loadArrivals(); } if (S.view.n !== "load" && S.view.n !== "gate") draw(); };
+  TC.on(changed, t => say(t));
   // signed out: the welcome screen, where signing in is the first step. Music connected before signing in stays connected
   async function welcome() {
     S.out = S.first = true; if (!ls.get("tc-music-asked", 0)) ls.set("tc-setup", 1);
     S.view = { n: "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search + location.hash); history.pushState({ d: 0, first: true }, "", location.href);
     const music = MU.start(); getFree(); draw(); shell(); if (await music) { if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir("dropbox"); } draw();
   }
+  /* Where you were, kept on the phone whenever the app leaves the front, so a restart (the phone closed the app, the app loaded
+     newer pages, an update) opens on the same set, page, open list and place in it (Bill, 28 Dec 2026). Only screens that
+     hold nothing half done, and only for four hours: after that the app opens on Home as before. */
+  const PLACE = "tc-place", STAY = ["sets", "set", "source", "library", "settings"], PANELS = ["plist", "pls", "stand", "psets", "pset"];
+  function keepPlace() {
+    if (!D.ready || S.first || S.out) return;
+    const B = app.querySelector(".body"), H = app.querySelector(".sheet");
+    ls.set(PLACE, { t: Date.now(), me: D.me, views: S.stack.concat([S.view]), sheet: S.sheet, pq: S.pq, lq: S.lq, fq: S.fq, y: B ? B.scrollTop : 0, sy: H ? H.scrollTop : 0 });
+  }
+  addEventListener("pagehide", keepPlace); document.addEventListener("visibilitychange", () => { if (document.hidden) keepPlace(); else try { localStorage.removeItem(PLACE); } catch (e) {} });      // back at the front: that note is old the moment you move on
+  // asked: the set the address names, "-" for another screen it names, "" for none. A place in another set than the address asks for is not used.
+  function wasAt(asked) {
+    const p = ls.get(PLACE, null); ls.set(PLACE, null);
+    if (!p || p.me !== D.me || !Array.isArray(p.views) || !(Date.now() - p.t < 4 * 3600e3) || asked === "-") return null;
+    const V = []; for (const v of p.views) { if (!v || v.n === "home") continue; if (!STAY.includes(v.n) || v.s && !TC.show(v.s) || v.n === "source" && !MU.S[v.k]) break; V.push(v); }
+    const set = (V.find(v => v.s) || {}).s || "";
+    if (!V.length || asked && asked !== set) return null;
+    const whole = V.length === p.views.filter(v => v && v.n !== "home").length, sh = whole && Array.isArray(p.sheet) && PANELS.includes(p.sheet[0]) && (!p.sheet[1] || TC.show(p.sheet[1])) ? p.sheet : null;
+    return { views: V, sheet: sh, pq: sh && p.pq || "", lq: whole && p.lq || "", fq: whole && p.fq || "", y: whole ? p.y : 0, sy: sh ? p.sy : 0 };
+  }
   async function boot() {
     draw();
-    await Promise.all([KP.start(), SC.start()]);
+    const here = Promise.all([KP.start(), SC.start()]);
     // with no signal, or one too weak to answer, it opens from what the phone kept
     const online = (async () => { const g = await TC.boot(); if (g === "ok") await TC.load(); return g; })().catch(() => "error"), slow = new Promise(r => setTimeout(r, 6000, "slow"));
-    let g = navigator.onLine === false && await TC.recall() ? "kept" : await Promise.race([online, slow]);
+    await here;
+    /* What the phone kept shows at once, and the answer replaces it when it comes: a slow phone showed nothing for up to 6 seconds here.
+       Not when coming back from a mix, or to a set this phone's copy doesn't hold: those need the answer first. */
+    const to = /^#set=(.+)$/.exec(location.hash), away = sessionStorage.getItem("tc-away"), was = ls.get(PLACE, null), need = new Set(to ? [decodeURIComponent(to[1])] : []);
+    if (was && Date.now() - was.t < 4 * 3600e3 && Array.isArray(was.views)) for (const v of was.views) if (v && v.s) need.add(v.s);      // where you were (wasAt)
+    const knows = s => [...need].every(x => s.sets.some(([id]) => id === x));
+    const soon = navigator.onLine !== false && !away && await Promise.race([online.then(() => false), new Promise(r => setTimeout(r, 300, true))]) && await TC.recall(knows) && !!D.early;
+    if (soon) {
+      const lost = async () => { stop(); if (!await KP.get("snap")) return location.reload(); S.view = { n: "gate" }; draw(); };      // signed out, or no longer invited
+      Promise.race([online, slow]).then(x => { if ((x === "slow" || x === "error") && D.early) { D.old = D.early; D.early = false; D.offline = true; changed(); TC.poll(); } });
+      online.then(x => { if (x === "ok") changed(); else if (x === "signin" || x === "invite") { S.gate = x; lost(); } });
+    }
+    let g = soon ? "ok" : navigator.onLine === false && await TC.recall() ? "kept" : await Promise.race([online, slow]);
     if (g === "slow" || g === "error") g = await TC.recall() ? D.old ? "kept" : "ok" : g === "slow" ? await online : g;
     if (g === "kept") online.then(x => { if (x === "signin" || x === "invite") { S.gate = x; stop(); S.view = { n: "gate" }; draw(); } });
     else if (g === "signin" && MU.kinds().length) return welcome();
@@ -730,10 +790,15 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     const music = MU.start(); let went = null;
     if (!D.old && !ls.get("tc-music-asked", 0) && MU.kinds().length) { went = await music; if (went || !wired() || ls.get("tc-setup", 0)) S.first = true; else ls.set("tc-music-asked", 1); }
     S.view = { n: "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search);
-    if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
-    if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); }
+    const P = !S.first && wasAt(m ? decodeURIComponent(m[1]) : sets || prefs ? "-" : "");
+    if (P) { P.views.forEach(nav); S.sheet = P.sheet; S.pq = P.pq; S.lq = P.lq; S.fq = P.fq; }
+    else { if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
+      if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); } }
     if (S.first) history.pushState({ d: S.stack.length, first: true }, "", url(S.view));      // so Back closes a panel here instead of leaving
-    if (!D.old) returned(); getFree(); draw(); shell(); if (S.at) { const e = [...app.querySelectorAll("[data-a]")].find(x => x.dataset.a === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll(); if (!D.old) SC.share(TC.sb, D.me);
+    if (!D.old) returned(); getFree();
+    try { draw(); } catch (e) { if (!P) throw e; S.stack = []; S.sheet = null; S.view = { n: "home" }; draw(); }      // a place that can't be drawn any more: Home
+    if (P) { const B = app.querySelector(".body"), H = app.querySelector(".sheet"); if (B && P.y) B.scrollTop = P.y; if (H && P.sy) H.scrollTop = P.sy; }
+    shell(); if (S.at) { const e = [...app.querySelectorAll("[data-a]")].find(x => x.dataset.a === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll(); if (!D.old) SC.share(TC.sb, D.me);
     if (went || await music) { if (!S.first) nav({ n: "settings" }); if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir("dropbox"); draw(); }
   }
   addEventListener("pageshow", e => { if (e.persisted) location.reload(); });      // back from another page: show what changed there
@@ -746,7 +811,9 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
       if (navigator.serviceWorker) { const had = navigator.serviceWorker.controller; await navigator.serviceWorker.register("sw.js"); const r = await navigator.serviceWorker.ready; await has(); if (had && !D.old) r.active.postMessage("fresh");
         // left open, the app would show old pages for days: each time it comes back to the front it looks again, and loads the newer pages when no music plays
         let newer = false, asked = Date.now();
-        const again = () => { if (!newer || document.hidden || (navigator.mediaSession || {}).playbackState === "playing" || SC.run && SC.run.state !== "paused" || Date.now() - (+sessionStorage.getItem("tc-again") || 0) < 60000) return; sessionStorage.setItem("tc-again", Date.now()); location.reload(); };
+        // Only on the home screen with nothing open: in a set or any other screen it would throw away the place you were at
+        // (Bill, 28 Dec 2026: back from another app in the middle of picking songs, the whole thing started over)
+        const again = () => { if (!newer || document.hidden || S.view.n !== "home" || S.sheet || (navigator.mediaSession || {}).playbackState === "playing" || SC.run && SC.run.state !== "paused" || Date.now() - (+sessionStorage.getItem("tc-again") || 0) < 60000) return; sessionStorage.setItem("tc-again", Date.now()); location.reload(); };
         navigator.serviceWorker.addEventListener("message", e => { if (e.data === "newer") { newer = true; again(); } });
         document.addEventListener("visibilitychange", () => { if (document.hidden || D.old) return; again(); if (Date.now() - asked > 60000 && navigator.serviceWorker.controller) { asked = Date.now(); navigator.serviceWorker.controller.postMessage("fresh"); } }); }
     } catch (e) {}

@@ -42,10 +42,22 @@ class TcPlayer {
     });
   }
   // deck 0 = the outgoing song, 1 = the incoming one. The buffer must be at the context's sample rate (decodeAudioData does that).
-  track(deck, buffer) {
-    const l = buffer.getChannelData(0).slice(), r = buffer.getChannelData(Math.min(1, buffer.numberOfChannels - 1)).slice();
-    return this.ask("track", [deck, l, r], [l.buffer, r.buffer]);
+  // Only a stretch of the song so far: at = where the buffer's samples from `from` (to `to`) belong, length = of the whole song. What is
+  // missing is silent until more() brings it. Resolves to what more() wants as `song`.
+  track(deck, buffer, { from = 0, to = buffer.length, at = 0, length = buffer.length } = {}) {
+    const [l, r] = this.cut(buffer, from, Math.min(to, from + length - at));
+    return this.ask("track", [deck, l, r, at, length], [l.buffer, r.buffer]);
   }
+  // The rest of a song, also while it plays: a little at a time, so the sound never waits for it. False when the deck holds another song by now.
+  // Samples `from` to `to` of the buffer belong at `at` in the song.
+  async more(deck, song, buffer, from, to, at = from) {
+    for (let i = from; i < to; i += 16384) {
+      const [l, r] = this.cut(buffer, i, Math.min(to, i + 16384));
+      if (!await this.ask("more", [deck, song, l, r, at + i - from], [l.buffer, r.buffer])) return false;
+    }
+    return true;
+  }
+  cut(buffer, from, to) { return [0, 1].map((c) => buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1)).slice(from, to)); }
   // from: when a deck holds only part of its song, the second of the song its first sample is ([A, B], default the start).
   async mix(definition, from = [0, 0]) {
     this.info = await this.ask("mix", [this.text(definition, from)]);

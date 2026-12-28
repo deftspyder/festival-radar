@@ -462,6 +462,7 @@ function fetchAll() {
   const one = some ? some.then(codes => codes.length ? all(() => sb.from("tc_options").select("*").in("pair_code", codes).order("id")) : []) : null;
   const P = [meta, all(() => sb.from("tc_songs").select("*")), all(() => sb.from("tc_playlists").select("*").order("sort")),
     one ? one.then(o => o.length ? o : allOpts()) : allOpts(), ratingRows()];
+  if (one && LINK.pair) one.then(signParts).catch(() => {});
   P.forEach(p => p.catch(() => {}));       // loadAll hears of a failure; nobody does when sign-in stops the page before
   if (one) one.catch(() => {});
   return { P, one };
@@ -487,15 +488,22 @@ async function loadAll(got = fetchAll()) {
 async function loadRest() {
   if (!REST) return;
   try {
-    const opts = await allOpts();
+    // a little at a time: reading it all in one go stopped the picture for over a second on a slow phone, in the middle of a mix
+    const opts = await all(() => sb.from("tc_options").select("*").order("id"), 100, 2);
     opts.forEach(o => { const h = OPTS[o.id]; if (!h || h.updated_at !== o.updated_at) OPTS[o.id] = nowNamed(o); });
     LAST_OPT = newest(opts); REST = false;
     if (!MX.dragging()) MX.inject();
     const a = document.activeElement;
     if (a && a.closest && a.closest("#detail") && /^(INPUT|TEXTAREA)$/.test(a.tagName)) { renderSync(); return; }   // don't redraw under your typing
-    render();
+    if (!later()) return render();
+    await rest(); if (!ui.due) return; const L = pairings();              // up next needs them now, the rest of the page can wait
+    await rest(); if (!ui.due) return; pairsCache = L; OL = listFor(L); OP = OL.find(p => OP && p.key === OP.key) || OP; renderUpNext(); if (OP) nextAhead();
   } catch (e) { setTimeout(loadRest, 5000); }
 }
+const rest = () => new Promise(r => setTimeout(r, 60));
+// While a mix plays, news from the PC about other mixes doesn't redraw the page: on a slow phone the picture stood still for a second.
+// It is drawn when the playing stops (oLoop), or with your next tap that draws it anyway.
+function later() { return ui.due = ui.view === "one" && !!OP && !PL.paused; }
 async function ratingRows() {
   try { return await all(() => sb.from("tc_ratings").select(rcols()).order("id")); }
   catch (e) { if (!(V2 && noCol(e))) throw e; V2 = false; return await all(() => sb.from("tc_ratings").select(rcols()).order("id")); }
@@ -509,11 +517,12 @@ async function loadRatings(got) {
 }
 async function refresh() {
   if (document.hidden) return;
+  let shown = false;                                  // news about the two songs on screen
   try {
     await loadMeta();
     if (LAST_OPT) {
       const ch = await all(() => sb.from("tc_options").select("*").gt("updated_at", LAST_OPT).order("updated_at"));
-      ch.forEach(o => { OPTS[o.id] = nowNamed(o); if (o.updated_at > LAST_OPT) LAST_OPT = o.updated_at; });
+      ch.forEach(o => { OPTS[o.id] = nowNamed(o); if (o.updated_at > LAST_OPT) LAST_OPT = o.updated_at; if (OP && o.pair_code === OP.key) shown = true; });
     }
     if (!refresh.n || ++refresh.n % 6 === 0) {        // every few minutes: drop the ones the PC removed
       const ids = new Set((await all(() => sb.from("tc_options").select("id"))).map(x => x.id));
@@ -525,14 +534,22 @@ async function refresh() {
     await loadRatings();
     const a = document.activeElement;
     if (a && a.closest && a.closest("#detail") && /^(INPUT|TEXTAREA)$/.test(a.tagName)) { renderSync(); return; }   // don't redraw under your typing
-    render();
+    if (shown || !later()) render();
   } catch (e) { /* offline for a moment: try again next time */ }
 }
 
 /* ---------- ratings: yours, pending ones, other people's ---------- */
-const mine = () => RAT.filter(r => r.user_id === ME.id);
+// your own ratings, and by mix: looked up thousands of times each time the page is drawn (with a few hundred ratings and all
+// mixes that took a slow phone seconds). Made again when a rating comes in or is replaced (then MINE = null)
+let MINE = null;
+function myIx() {
+  if (MINE && MINE.of === RAT && MINE.n === RAT.length) return MINE;
+  const all = RAT.filter(r => r.user_id === ME.id), by = new Map(); for (const r of all) { const l = by.get(r.option_id); if (l) l.push(r); else by.set(r.option_id, [r]); }
+  return MINE = { of: RAT, n: RAT.length, all, by };
+}
+const mine = () => myIx().all, mineOf = id => myIx().by.get(id) || [];
 function myLatest(id, kinds = ["rate", "clear"]) {
-  let best = null; for (const r of RAT) if (r.user_id === ME.id && r.option_id === id && kinds.includes(r.kind)) best = r; return best;
+  let best = null; for (const r of mineOf(id)) if (kinds.includes(r.kind)) best = r; return best;
 }
 // the rating that counts for what you see: an admin's own unsynced rating wins until the PC has applied it
 function rating(id) {
@@ -855,7 +872,7 @@ async function sendOne(e) {
   }
   if (data) {
     obSent.add(e.cid); OUTBOX = OUTBOX.filter(x => x.cid !== e.cid); obSave();
-    const i = RAT.findIndex(r => r.id === "local:" + e.cid); if (i >= 0) RAT[i] = data; else RAT.push(data);
+    const i = RAT.findIndex(r => r.id === "local:" + e.cid); if (i >= 0) RAT[i] = data; else RAT.push(data); MINE = null;
     watch(data.id); obSentAt = Date.now();
     return "sent";
   }
@@ -1009,7 +1026,15 @@ async function signAhead(opts) {
   const { data } = await sb.storage.from(BUCKET).createSignedUrls(need, 3600);
   for (const d of data || []) if (d.signedUrl) URLS[d.path] = { url: d.signedUrl, exp: Date.now() + 3300e3 };
 }
+// the links to the song parts of a mix opened from the app, while the rest of the page still loads: asking took a slow phone up to 2 seconds
+async function signParts(opts) {
+  const need = [...new Set(opts.flatMap(o => Object.values((o.data.live || {}).parts || {}).map(p => p && p.path)))].filter(Boolean); if (!need.length) return;
+  const p = sb.storage.from(PARTS).createSignedUrls(need, 3600).then(({ data }) => { for (const d of data || []) if (d.signedUrl) URLS[d.path] = { url: d.signedUrl, exp: Date.now() + 3300e3 }; }).catch(() => {}).finally(() => { for (const k of need) delete ASKED[k]; });
+  for (const k of need) ASKED[k] = p;
+}
+const ASKED = {};
 async function urlFor(path, bucket = BUCKET) {
+  if (ASKED[path]) await ASKED[path];
   const u = URLS[path]; if (u && u.exp > Date.now()) return u.url;
   const { data, error } = await sb.storage.from(bucket).createSignedUrl(path, 3600);
   if (error || !data) return null;
@@ -1204,20 +1229,22 @@ const wanted = o => playable(o) && !MX.own(o) && !pending(o.id) && (rating(o.id)
 // a pair is done when one of its ways got G6 (5, approved), you skipped it, or a Crash said the songs don't fit.
 // A low rating alone doesn't finish it (Bill, 21 Nov 2026): you stay and try its other spots and styles.
 // Nor does a 4 (Bill, 10 Dec 2026): Smooth is a mix for refining, not an approval.
-const inPair = (p, r) => { const o = OPTS[r.option_id]; return !!o && o.pair_code === p.key; };
 function pairDone(p) {
   if (p.opts.some(o => rating(o.id) === 5)) return true;
-  return mine().some(r => inPair(p, r) && (r.kind === "skip" || (r.kind === "rate" && r.rating === 1 && (r.symptoms || []).includes("fit"))));
+  return p.opts.some(o => mineOf(o.id).some(r => r.kind === "skip" || (r.kind === "rate" && r.rating === 1 && (r.symptoms || []).includes("fit"))));
 }
 function needs(p) { return !qDone(p) && p.opts.some(o => playable(o) && !MX.own(o) && !pending(o.id) && !styleOnly(o)); }
+// the versions your PC made, by the way they come from. VARS: the same list for all of one renderOne
+let VARS = null;
+function varsBy() { const m = new Map(); for (const x of Object.values(OPTS)) if (x.data.variant) { const k = x.data.variant.base, l = m.get(k); if (l) l.push(x); else m.set(k, [x]); } return m; }
 // what you rated a way in a style (its own rating, or the version your PC made in that style); null = not tried
 function triedIn(o, s) {
-  const mr = mine().filter(r => r.kind === "rate" && r.option_id === o.id && !/\+/.test(r.style || "") && (String(r.style || "tower").split(":")[0]) === s).pop();   // "+": rated with other effects, a version of its own
+  const mr = mineOf(o.id).filter(r => r.kind === "rate" && !/\+/.test(r.style || "") && (String(r.style || "tower").split(":")[0]) === s).pop();   // "+": rated with other effects, a version of its own
   if (mr) return mr.rating;
   const own = MX.get(s);           // one of your own: rated here with the effects it has, or the version your PC made of that
-  if (own) { const said = fxSaid(own.fx, MX.levelOf(own)), ro = mine().filter(r => r.kind === "rate" && r.option_id === o.id && (r.style || "").split(":")[0] === s && r.style.slice(r.style.indexOf("+") + 1) === said).pop(); if (ro) return ro.rating; }
-  if (s === "tower") return (o.data.pv || {}).mix || mine().some(r => r.kind === "rate" && r.option_id === o.id) ? null : o.rating;
-  const v = Object.values(OPTS).find(x => x.data.variant && x.data.variant.mix === s && x.data.variant.base === fam(o) && (own ? fxSaid(liveFx(x), ownLevel(x)) === fxSaid(own.fx, MX.levelOf(own)) : !liveFx(x).length));
+  if (own) { const said = fxSaid(own.fx, MX.levelOf(own)), ro = mineOf(o.id).filter(r => r.kind === "rate" && (r.style || "").split(":")[0] === s && r.style.slice(r.style.indexOf("+") + 1) === said).pop(); if (ro) return ro.rating; }
+  if (s === "tower") return (o.data.pv || {}).mix || mineOf(o.id).some(r => r.kind === "rate") ? null : o.rating;
+  const v = ((VARS || varsBy()).get(fam(o)) || []).find(x => x.data.variant.mix === s && (own ? fxSaid(liveFx(x), ownLevel(x)) === fxSaid(own.fx, MX.levelOf(own)) : !liveFx(x).length));
   return v ? rating(v.id) : null;
 }
 const triedAny = o => liveOK(o) ? MX.all().some(s => triedIn(o, s) != null) : rating(o.id) != null;
@@ -1459,7 +1486,9 @@ function goHome() {
   window.scrollTo({ top: 0 }); render();
 }
 
+function nextAhead() { const nx = pickNext(OP.key); if (nx) { signAhead(nx.opts.filter(playable)); waveGet(nx.a); waveGet(nx.b); TC.later(ways(nx)[0]); } }
 function renderOne() {
+  ui.due = false;
   document.body.classList.add("one");
   const main = $("main");
   if (main.dataset.built !== "one") {
@@ -1508,6 +1537,7 @@ function renderOne() {
       oSeek((e.clientX - r.left) / r.width * gm.secs, true); };
   }
   const all = pairings(); pairsCache = all;
+  VARS = varsBy(); queueMicrotask(() => { VARS = null; });
   OL = listFor(all);
   const t = tally(OL), plName = ui.aq ? aqLabel() : ui.dp && LINK.set ? setName(LINK.set) || "This set" : String(ui.pl || "all") === "all" ? "All playlists" : (PLS.find(x => String(x.id) === String(ui.pl)) || {}).name || "All playlists";
   const finished = t.total > 0 && t.done === t.total;
@@ -1572,7 +1602,7 @@ function renderOne() {
     signAhead(OP.opts); waveGet(o.a); waveGet(o.b);
     if (tcOK(o)) TC.ahead(o);
     else if (stemOK(o)) { stemBuf(o.data.stems.a).catch(() => {}); stemBuf(o.data.stems.b).catch(() => {}); }   // ready before you tap play
-    const nx = pickNext(OP.key); if (nx) { signAhead(nx.opts.filter(playable)); waveGet(nx.a); waveGet(nx.b); }
+    nextAhead();
   } else { $("oLine").textContent = ""; $("oScore").textContent = ""; $("oA").innerHTML = ""; $("oB").innerHTML = ""; }
   renderStyles(o);
   for (const id of ["oScore", "oA", "oB", "oTime", "oKey"]) $(id).hidden = !o;
@@ -2029,12 +2059,14 @@ const TC = {
     const turn = ++this.turn, id = [hv.live, ...this.deck].join("|"), tok = PL.token;
     this.mix = null; this.want = hv.def;
     try {
+      await this.filled(hv.def); if (turn !== this.turn) return;
       if (!await this.node.change(hv.def, this.from)) return;
       this.def = hv.def; if (turn === this.turn) this.mix = id;
     } catch (e) { const o = OPTS[PL.id]; if (turn === this.turn && tok === PL.token && PL.on && o) PL.start(o, PL.pos); }   // the usual way then
   },
-  async player() {
-    if (this.node) return this.node;
+  making: null,
+  player() { return this.node ? Promise.resolve(this.node) : this.making ||= this.create().finally(() => { this.making = null; }); },
+  async create() {
     let p;
     try { p = await TcPlayer.create(actx, "player/"); } catch (e) { this.off = true; throw e; }   // this browser can't: everything goes the old way
     p.onupdate = () => {
@@ -2051,19 +2083,55 @@ const TC = {
   // A part is downloaded once and then kept on this phone: on a slow connection the same two parts took 1 to 19 s at every
   // opening of a mix. Its name is made from the song file and the stretch it holds (fr_sync.py), so a kept one is never out
   // of date. The newest PARTS_KEPT stay (about 100 MB); older ones go, and come again from the site when they are needed.
-  async partBytes(part) {
-    const key = new URL("tc-part/" + part.path, location.href).href; let box = null;
-    try { box = await caches.open("tc-parts-1"); const h = await box.match(key); if (h) return await h.arrayBuffer(); } catch (e) {}
-    const u = await urlFor(part.path, PARTS); if (!u) throw new Error("no link");
-    const r = await fetch(u); if (!r.ok) throw new Error("the part didn't load");
-    const ab = await r.arrayBuffer();
+  // get(from, to): some of its bytes, all(): the whole file. What came already is not downloaded again.
+  async partFile(part) {
+    const key = new URL("tc-part/" + part.path, location.href).href; let box = null, whole = null, size = Infinity; const got = [], coming = [];
+    try { box = await caches.open("tc-parts-1"); const h = await box.match(key); if (h) whole = Promise.resolve(await h.arrayBuffer()); } catch (e) {}
+    const ask = async (a, b) => {
+      const u = await urlFor(part.path, PARTS); if (!u) throw new Error("no link");
+      const r = await fetch(u, a || b ? { headers: { Range: `bytes=${a}-${b ? b - 1 : ""}` } } : {});
+      if (r.status === 416) return new Uint8Array(0);                         // nothing there: the file ends before this
+      if (!r.ok) throw new Error("the part didn't load");
+      const x = new Uint8Array(await r.arrayBuffer()); if ((a || b) && r.status !== 206) { whole = Promise.resolve(this.keep(box, key, x.buffer)); return x.slice(a, b || x.length); }
+      if (r.status === 206) lsSet("tcr-range", 1);
+      if (b && x.length < b - a) size = a + x.length;                          // the file ends here
+      return x;
+    };
+    const all = () => whole ||= (async () => {
+      const L = []; let at = 0;
+      for (const [a, x] of got.sort((p, q) => p[0] - q[0])) { if (a > at) L.push(await ask(at, a)); if (a + x.length > at) { L.push(x.subarray(Math.max(0, at - a))); at = a + x.length; } }
+      if (at < size) L.push(await ask(at, 0));
+      const out = new Uint8Array(L.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of L) { out.set(x, i); i += x.length; }
+      return this.keep(box, key, out.buffer);
+    })().catch(e => { whole = null; throw e; });
+    const get = async (a, b) => {
+      if (whole) return new Uint8Array((await whole).slice(a, b));
+      const c = coming.find(c => c.a <= a && c.b >= b);                        // asked for already
+      if (c) { const x = await c.p; return x.slice(a - c.a, b - c.a); }
+      const q = { a, b, p: ask(a, b).then(x => { if (!whole) got.push([a, x]); return x; }) }; coming.push(q); q.p.catch(() => coming.splice(coming.indexOf(q), 1));
+      return q.p;
+    };
+    return { get, all: async () => (await all()).slice(0) };                   // a copy: decoding takes the bytes away
+  },
+  keep(box, key, ab) {
     if (box) box.put(key, new Response(ab.slice(0), { headers: { "content-type": "audio/mpeg" } }))      // a copy: decoding takes the bytes away
       .then(async () => { const k = await box.keys(); for (const q of k.slice(0, Math.max(0, k.length - PARTS_KEPT))) await box.delete(q); }).catch(() => {});
     return ab;
   },
-  async fromPart(part) {
-    return TCMixFile.part(await this.decode(await this.partBytes(part)), part.from_s);
+  // Of a part, first only the stretch that this mix plays (S.has, seconds of the song): on a slow phone the whole one takes seconds to
+  // come and to decode. S.piece() makes another stretch of it, which another type or length can need.
+  async fromPart(part, o, k, def) {
+    const f = await this.partFile(part), span = this.span(o, k), want = this.needs(def, k), dec = ab => this.decode(ab), piece = w => TCMixFile.stretch(f.get, part.from_s, w, actx.sampleRate, dec);
+    let S = null;
+    // where the site is known to give stretches, this one is asked for together with the file's start
+    if (want[1] - want[0] < 0.8 * (span[1] - span[0])) try { if (lsGet("tcr-range")) f.get(...TCMixFile.about(part.from_s, want)).catch(() => {}); S = await piece(want); } catch (e) { S = null; }
+    if (!S || !this.covers(S, def, k)) return TCMixFile.part(await dec(await f.all()), part.from_s);
+    return Object.assign(S, { length: Math.ceil((span[1] - part.from_s + 0.5) * actx.sampleRate), span, piece, come: f.all });
   },
+  // the seconds of a song that this very mix plays
+  needs(def, k) { const t = def.tempo; return k === "a" ? TCMixFile.span(def, k) : [def.b.start_s - 1, def.b.start_s + (t.overlap_beats + 16) * t.b_beat_s + 1]; },
+  // (R: a stretch, or what a deck has so far)
+  covers(S, def, k) { const n = this.needs(def, k); return !S.has || S.has[0] <= n[0] + 0.5 && S.has[1] >= n[1] - 0.9; },
   sound(key, make) {
     let p = this.SND.get(key);
     if (p) this.SND.delete(key);
@@ -2072,30 +2140,64 @@ const TC = {
     while (this.SND.size > 4) this.SND.delete(this.SND.keys().next().value);
     return p.then(s => Object.assign(s, { key }));
   },
-  async load(o, k) {
+  async load(o, k, def) {
     const f = tcFile(o, k), part = tcPart(o, k);
     // whole songs are decoded one at a time (about 100 MB each until the part is copied)
     if (f) try { return await this.sound(["f", fold(f.name), ...this.span(o, k)].join("|"), () => { const p = this.one.then(() => this.fromFile(o, k, f)); this.one = p.catch(() => {}); return p; }); }
       catch (e) { if (!part) throw e; }
-    return this.sound("p|" + part.path, () => this.fromPart(part));
+    return this.sound("p|" + part.path, () => this.fromPart(part, o, k, def));   // too short for this mix? filled() brings the rest
   },
+  // A deck that got only a stretch of its song gets the rest in pieces of 8 seconds, one now and then: decoding all of it at once kept a
+  // slow phone busy for 5 seconds while the mix played. When a change of mix needs one, they come right after each other.
+  rest: [null, null],
+  fill(d, S, song) {
+    const all = ([a, b]) => [a <= S.span[0] ? -Infinity : a, b >= S.span[1] ? Infinity : b];
+    const R = this.rest[d] = { has: all(S.has), here: false, p: null, step: () => R.p ||= (async () => {
+      const [lo, hi] = R.has, up = hi < Infinity, w = up ? [hi - 0.05, Math.min(hi + 8, S.span[1] + 0.5)] : [Math.max(lo - 8, S.span[0] - 0.5), lo + 0.05];
+      const s = await S.piece(w); if (!s) throw new Error("not a part that comes in pieces");
+      if (!await this.node.more(d, song, s.buf, s.good, Math.min(s.upto, s.good + S.length - s.at), s.at)) { if (this.rest[d] === R) this.rest[d] = null; return; }
+      R.has = all(up ? [lo, Math.max(w[1], s.has[1])] : [Math.min(w[0], s.has[0]), hi]);
+      if (R.has[0] === -Infinity && R.has[1] === Infinity && this.rest[d] === R) this.rest[d] = null;
+    })().finally(() => { R.p = null; }) };
+    S.come().then(() => { R.here = true; }, () => {});                          // the download at once, for when the signal goes
+    (async () => {
+      for (let bad = 0; bad < 5;) { await new Promise(r => setTimeout(r, bad ? 5000 : 2000)); if (this.rest[d] !== R) return; try { await R.step(); } catch (e) { bad++; } }
+    })();
+  },
+  async filled(def) { for (const d of [0, 1]) for (let R; (R = this.rest[d]) && !this.covers(R, def, "ab"[d]);) await R.step(); },
   // the mix on screen: its songs and itself go into the player before you tap play (a whole file waits for the tap)
   soon: "", soonT: 0,
   ahead(o) {
     if (!ctx()) return;
-    const S = ["a", "b"].filter(k => !tcFile(o, k)).map(k => this.load(o, k));
+    const hv = heard(o), S = ["a", "b"].filter(k => !tcFile(o, k)).map(k => this.load(o, k, hv.def));
     S.forEach(p => p.catch(() => {}));
-    const hv = heard(o), key = o.id + hv.live;
+    if (S.length) this.player().catch(() => {});                                // made while the songs are on their way
+    const key = o.id + hv.live;
     if (S.length < 2 || !PL.paused || this.soon === key) return;
     this.soon = key; clearTimeout(this.soonT);
     this.soonT = setTimeout(() => Promise.all(S).then(S => {
       this.line = this.line.then(() => PL.paused && this.soon === key && this.fit(hv, S)).catch(() => {});
     }).catch(() => { if (this.soon === key) this.soon = ""; }), 250);
   },
+  // the parts of the mix you get after this one: only downloaded, once this one has all it needs
+  up: "", upT: 0,
+  later(o) {
+    const L = o && tcOK(o) && !(navigator.connection || {}).saveData ? ["a", "b"].filter(k => !tcFile(o, k)).map(k => tcPart(o, k)) : [], key = L.map(p => p.path).join();
+    if (this.up === key) return;
+    this.up = key; clearTimeout(this.upT); if (!L.length) return;
+    const go = async () => {
+      if (this.up !== key) return;
+      if (!this.mix || this.rest.some(R => R && !R.here)) { this.upT = setTimeout(() => go().catch(() => {}), 2000); return; }
+      for (const p of L) if (this.up === key) await (await this.partFile(p)).all();
+    };
+    this.upT = setTimeout(() => go().catch(() => {}), 2000);
+  },
   // the two songs and the mix into the player, as far as they aren't in it yet
   async fit(hv, S) {
     const p = await this.player();
-    for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null; await p.track(d, S[d].buf); this.deck[d] = S[d].key; }
+    for (const d of [0, 1]) if (this.deck[d] !== S[d].key) { this.deck[d] = this.mix = null;
+      const s = S[d], song = await p.track(d, s.buf, s.has ? { from: s.good, to: s.upto, at: s.at, length: s.length } : {}); this.deck[d] = s.key; this.rest[d] = null; if (s.has) this.fill(d, s, song); }
+    await this.filled(hv.def);
     const id = [hv.live, ...this.deck].join("|");
     if (this.mix !== id) { this.mix = null; this.turn++; this.from = [S[0].from, S[1].from]; await p.mix(hv.def, this.from); this.mix = id; }
     this.def = this.want = hv.def;
@@ -2104,7 +2206,7 @@ const TC = {
   // ok(): still wanted? Resolves to true when it plays, "tap" when the browser waits for a tap.
   async play(o, hv, from, ok) {
     const c = ctx(); if (!c) throw new Error("no sound here");
-    const S = await Promise.all([this.load(o, "a"), this.load(o, "b")]);
+    const S = await Promise.all([this.load(o, "a", hv.def), this.load(o, "b", hv.def)]);
     if (ok() && c.state !== "running") {
       await Promise.race([c.resume().catch(() => {}), new Promise(r => setTimeout(r, 600))]);
       if (ok() && c.state !== "running") return "tap";
@@ -2145,7 +2247,7 @@ function towerMusic() {   // the owner's folders, once signed in: only those tha
 }
 window.addEventListener("online", () => { TC.bad.clear(); TC.off = false; });
 
-if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { get MX() { return MX; }, heard, geom, fxSpans, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
+if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { refresh, get MX() { return MX; }, heard, geom, fxSpans, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
 // the styles strip: with live mixing every style plays at once; without it, styles are asked of your PC
 // a style drawn as its own curves: A on the top half, B on the bottom half, up = more (the same recipes as mixOf)
 // keep: one of the two parts has no bass, so this mix has no bass to swap and both keep theirs (recipe.both_bass)
@@ -2300,7 +2402,7 @@ function oLoop() {
   if (oRaf) return;
   const step = () => {
     oRaf = 0;
-    if (ui.view !== "one" || PL.paused) { oDraw(); return; }
+    if (ui.view !== "one" || PL.paused) { if (ui.due) render(); else oDraw(); return; }
     // each preview plays to its end (B's landing included); Loop and Compare take over when it ends (oEnded)
     oDraw(); oRaf = requestAnimationFrame(step);
   };

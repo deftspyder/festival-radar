@@ -16,12 +16,13 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: demo }));
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: 'text/css', body: '' }));
     await ctx.route(/research-next\.html|\/arrivals\/(\?|audition)/, r => r.fulfill({ contentType: 'text/html', body: 'OTHER PAGE' }));
-    await ctx.addInitScript(f => { if (location.protocol !== 'http:') return; window.__FLAGS = Object.assign(f, JSON.parse(sessionStorage.getItem('flags') || '{}')); window.__BEAT = 1; if (!f.ask) localStorage.setItem('tc-music-asked', '1'); }, Object.assign({ delay: 100 }, flags));
+    await ctx.addInitScript(f => { if (location.protocol !== 'http:') return; window.__FLAGS = Object.assign(f, JSON.parse(sessionStorage.getItem('flags') || '{}')); window.__BEAT = 1; if (!/tcstay=1/.test(document.cookie)) localStorage.removeItem('tc-place'); if (!f.ask) localStorage.setItem('tc-music-asked', '1'); }, Object.assign({ delay: 100 }, flags));
     if (setup) await setup(ctx);
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
     p.tap = (a, o) => p.click(`[data-a="${a}"]`, Object.assign({ timeout: 4000 }, o));
     p.txt = s => p.textContent(s, { timeout: 4000 }); p.has = async s => !!(await p.$(s));
-    p.go = async (x = '') => { await p.goto('about:blank'); await p.goto(`${base}/tower/${x}`); if (wait) await p.waitForSelector('.home, .stage, .cards, .cnm'); };
+    // opened anew, as on a phone that had not kept a place; stay: as the same phone opening the app again (it opens where it was)
+    p.go = async (x = '', stay = false) => { await ctx.addCookies([{ name: 'tcstay', value: stay ? '1' : '0', url: base }]); await p.goto('about:blank'); await p.goto(`${base}/tower/${x}`); if (wait) await p.waitForSelector('.home, .stage, .cards, .cnm'); };
     p.home = `${base}/tower/`; p.show = id => p.evaluate(i => { const s = TC.show(i); return s && { order: s.items.map(x => x.title), standby: s.standby.map(x => x.title), dirty: s.dirty, waiting: s.waiting, seen: s.seen, name: s.name, open: s.joins.filter(TC.isOpen).length, joins: s.joins, dur: s.duration_s }; }, id);
     p.synced = id => p.waitForFunction(i => { const s = TC.show(i); return TC.pending() === 0 && s && !s.waiting; }, id, { timeout: 15000 });
     p.pcset = id => p.evaluate(i => { const r = DEMO.DB.sets.find(x => x.id === i); return r && { name: r.value.name, order: r.value.items.map(x => x.title), standby: r.value.standby.map(x => x.title), dirty: r.value.dirty, target: r.value.target, template: r.value.template }; }, id);
@@ -302,6 +303,25 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     }
     const p = await phone(); await p.evaluate(() => { TC.D.shared.templates.forEach(t => { t.knots = undefined; }); }); await p.tap('new:blank'); await p.tap('named'); ok(!(await p.has('[data-a="tedit"]')) && (await p.$$('.tpt')).length === 6, 'an older PC: no editor offered'); await p.done();
   };
+  // a restart opens where you were: the same set, page, open list, search and place in it (Bill, 28 Dec 2026)
+  parts.place = async () => {
+    const p = await phone({ at: '#set=' + A }); await p.tap(`stage:${A}:discover`); await p.tap(`sheet:pls:${A}`); await p.tap(`sheet:plist:${A}:3`);
+    await p.evaluate(() => { document.querySelector('.sheet').scrollTop = 40; });
+    const words = await p.txt('.sheet'); await p.go('', true);
+    ok(await p.has('.sheet') && p.url().endsWith('#set=' + A) && await p.txt('.sheet') === words, 'closed and opened again: the same set with the same playlist open');
+    await p.back(); ok(!(await p.has('.sheet')) && await p.title() === 'Rooftop', 'Back closes that list'); await p.back(); ok(await p.has('.home'), 'and Back again is Home');
+    await p.tap('open:' + A); await p.go('#set=' + B, true); ok(p.url().endsWith('#set=' + B) && await p.title() !== 'Rooftop', 'an address that names another set wins');
+    await p.go('', true); ok(p.url().endsWith('#set=' + B), 'then that set is the place');
+    await p.back(); await p.go('', true); ok(await p.has('.home') && !/#/.test(p.url()), 'left on Home: opens on Home');
+    await p.tap('open:' + A); await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'an address that names another screen wins too');
+    // seen on the test phone, 28 Dec 2026: in a playlist, over to another app and back, Back twice to Home, the app is ended: it opened in the old playlist
+    await p.go('#set=' + A); await p.tap(`stage:${A}:discover`); await p.tap(`sheet:pls:${A}`); await p.tap(`sheet:plist:${A}:3`);
+    const front = h => p.evaluate(h => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, h), noted = () => p.evaluate(() => localStorage.getItem('tc-place'));
+    await front(true); ok(/plist/.test(await noted()), 'in the background: the playlist is noted'); await front(false); ok(await noted() === null, 'back at the front: the note is gone');
+    await p.evaluate(() => { for (const t of ['pagehide']) addEventListener(t, e => e.stopImmediatePropagation(), true); });      // ended by the phone: the page gets no word
+    await p.go('', true); ok(await p.has('.home'), 'ended while at the front: no old place, it opens on Home');
+    await p.done();
+  };
   parts.twice = async () => {
     const p = await phone(); const open = async () => { await p.tap('open:' + A); await p.tap(`stage:${A}:discover`); };
     const fill = more => p.evaluate(more => {
@@ -369,6 +389,29 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await p.tap('sheet:arr:' + D); await p.tap('hsong:f:17x'); await sound(); ok(await on() === 'hsong:f:17x', 'New from Arrivals plays too'); await p.tap('close', { position: { x: 5, y: 5 } });
     await p.tap(`library:${D}`); await p.tap('hsong:t:3'); await sound(); ok(await on() === 'hsong:t:3', 'and Music on your PC'); await p.back(); await p.tap(`library:${D}`); ok(await on() === '', 'Back stops it');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll'); await p.done();
+  };
+  // the wide waveform of the song that plays: tap, drag, scroll, and a song that comes over the network piece by piece, as from Dropbox
+  parts.jump = async () => {
+    const http = require('http'), RATE = 8000, secs = 300, wav = Buffer.alloc(44 + RATE * secs, 128); wav.write('RIFF', 0); wav.writeUInt32LE(36 + RATE * secs, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(RATE, 24); wav.writeUInt32LE(RATE, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(RATE * secs, 40);
+    const asked = [], slow = http.createServer((q, r) => { const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), a = m ? +m[1] : 0, b = m && m[2] ? +m[2] : wav.length - 1; asked.push(a); r.writeHead(m ? 206 : 200, { 'content-type': 'audio/wav', 'accept-ranges': 'bytes', 'content-length': b - a + 1, ...(m ? { 'content-range': `bytes ${a}-${b}/${wav.length}` } : {}) });
+      let at = a; const t = setInterval(() => { if (r.destroyed || at > b) { clearInterval(t); return r.end(); } r.write(wav.subarray(at, Math.min(b + 1, at + 6000))); at += 6000; }, 100); });      // 60 KB a second: the far end is minutes away
+    await new Promise(r => slow.listen(0, '127.0.0.1', r)); const p = await phone({ at: '#set=' + D, setup: c => c.addInitScript(() => { const A = window.Audio; const all = []; window.Audio = function (...a) { const e = new A(...a); all.push(e); return e; }; Object.defineProperty(window, 'AU', { get: () => all.find(e => /song\.wav/.test(e.src)) || all[0] }); }) });
+    await p.evaluate(u => { const M = TCMusic; M.S.phone.files = new Map(TC.D.lib.map(x => [M.fold(x.file), { name: x.file, size: x.size, folder: 'M', url: async () => u }])); M.S.phone.status = 'on'; }, `http://127.0.0.1:${slow.address().port}/song.wav`);
+    const at = () => p.evaluate(() => AU.currentTime), sound = () => p.waitForFunction(() => document.querySelector('.jw') && !document.querySelector('.hk.on .spin') && AU.duration > 1, null, { timeout: 8000 }), near = async (t, m) => { await p.waitForFunction(x => !AU.seeking && !AU.paused && AU.currentTime > x - 2 && AU.currentTime < x + 6, t, { timeout: 8000 }).catch(() => {}); const a = await at(), s = await p.evaluate(() => AU.seeking); ok(!s && a > t - 2 && a < t + 6, `${m} (${a.toFixed(1)} s)`); };
+    const box = async () => (await p.$('.jw')).boundingBox(), cd = await p.context().newCDPSession(p), touch = (type, x, y) => cd.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await p.tap(`stage:${D}:discover`); await p.tap(`sheet:pls:${D}`); await p.tap(`sheet:plist:${D}:3`); ok(!(await p.has('.jw')), 'no wide waveform before a song plays'); await p.tap('hsong:t:11'); await sound(); await p.waitForFunction(() => document.querySelectorAll('.jw .pd path').length > 1);
+    ok((await p.$$('.jw')).length === 1 && await p.$eval('.li.now', e => !e.querySelector('.wv') && !!e.querySelector('.hk.on')) && /viewBox="0 0 160 40"/.test(await p.$eval('.jw', e => e.innerHTML)), 'the song that plays, and only that one, has it');
+    let q = await box(); ok(q.width > 280 && q.height >= 48, 'wide and tall enough for a finger ' + [q.width, q.height].join(' x ')); const far = asked.length; await p.mouse.click(q.x + q.width * .8, q.y + 30); await near(240, 'a tap jumps to a part that had not loaded yet'); ok(asked.slice(far).some(b => b > RATE * 200), 'by asking for the song from there on');
+    q = await box(); const was = await at(); await touch('touchStart', q.x + q.width * .8, q.y + 30); for (let k = 1; k <= 10; k++) { await touch('touchMove', q.x + q.width * (.8 - k * .05), q.y + 30); if (k === 5) { await p.evaluate(() => { window.OLD = document.querySelector('.jw'); TC.create({ name: 'Made while dragging', template: 'open_floor', target_minutes: 60 }); }); await p.waitForTimeout(400); } }
+    await p.waitForTimeout(100);
+    ok(await p.evaluate(() => OLD === document.querySelector('.jw')) && await p.has('.jw.held') && Math.abs(await at() - was) < 6 && await p.txt('.ja') === '1:30', 'a change that comes in does not break the drag; it shows the time under the finger and plays on until you let go'); await touch('touchEnd'); await near(90, 'let go: it plays from there');
+    ok(await p.evaluate(() => OLD !== document.querySelector('.jw')), 'and the page catches up'); q = await box(); const y0 = await p.$eval('.sheet', e => (e.style.maxHeight = '420px', e.scrollTop)); q = await box(); const t0 = await at();
+    await touch('touchStart', q.x + 40, q.y + 30); for (let k = 1; k < 12; k++) { await touch('touchMove', q.x + 40, q.y + 30 - k * 12); await p.waitForTimeout(20); } await touch('touchEnd'); await p.waitForTimeout(500); const y1 = await p.$eval('.sheet', e => e.scrollTop), t1 = await at(); ok(y1 > y0 + 20 && t1 >= t0 && t1 < t0 + 5 && !(await p.has('.jw.held')), `a finger that starts on it still scrolls the list (${y0} to ${y1}), and the song plays on`);
+    await p.focus('.jw'); await p.keyboard.press('ArrowRight'); await near(t1 + 10, 'the arrow keys go 10 seconds');
+    await p.tap('hsong:t:1'); await sound(); await p.waitForFunction(() => AU.currentTime < 5); ok((await p.$$('.jw')).length === 1 && await p.$eval('.jw', e => +e.style.getPropertyValue('--f') < .03), 'the next song starts at its beginning'); await p.tap('hsong:t:1'); ok(!(await p.has('.jw')), 'and stopping closes it'); await p.tap('close', { position: { x: 5, y: 5 } });
+    await p.tap(`sheet:psets:${D}`); await p.click(`.sheet [data-a^="sheet:pset:${D}:"]`); const first = await p.$eval('.sheet .hk:not(.no)', e => e.dataset.a); await p.tap(first); await sound(); q = await box(); await p.mouse.click(q.x + q.width / 2, q.y + 30); await near(150, 'previous sets have it too'); await p.tap('close', { position: { x: 5, y: 5 } });
+    await p.tap('sheet:arr:' + D); await p.tap('hsong:f:17x'); await sound(); q = await box(); await p.mouse.click(q.x + q.width / 2, q.y + 30); await near(150, 'New from Arrivals too'); await p.tap('close', { position: { x: 5, y: 5 } });
+    await p.tap(`library:${D}`); await p.tap('hsong:t:3'); await sound(); q = await box(); await p.mouse.click(q.x + q.width / 2, q.y + 30); await near(150, 'and Music on your PC'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll'); await p.done(); slow.closeAllConnections(); slow.close();
   };
   const only = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => ok(false, `${k}: ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/app_test\.js:\d+:\d+/g) || []).join(' ')}`))));
