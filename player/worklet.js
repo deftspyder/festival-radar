@@ -12,8 +12,8 @@ class TcEngine extends AudioWorkletProcessor {
     this.out = this.x.malloc(2 * 128 * 4);
     this.sinceReport = 0;
     this.file = options.processorOptions.file;                             // makes a file, not live sound: nothing to wait for
-    // Live sound is made up to 0.25 s before it is heard (stock). What is in stock: the samples, and where in the mix each block is.
-    this.most = this.file ? 0 : Math.round(sampleRate / 4 / 128);
+    // Live sound is made up to 0.35 s before it is heard (stock). What is in stock: the samples, and where in the mix each block is.
+    this.most = this.file ? 0 : Math.round(sampleRate * 0.35 / 128);
     this.stock = [0, 1].map(() => new Float32Array(this.most * 128));
     this.place = Array.from({ length: this.most }, () => ({ time: 0, beat: 0, plays: false }));
     this.first = this.have = 0;       // the next block to be heard, and how many there are
@@ -139,11 +139,11 @@ class TcEngine extends AudioWorkletProcessor {
     if (this.next) this.change();
   }
   // A phone's processor is slow for a moment now and then: when the work grows, or for no reason we can see. Then the sound comes
-  // from stock and less is made: never more than 85% of the time is spent on it while there is stock. The stock grows back after.
+  // from stock and less is made: never more than 92% of the time is spent on it while there is stock. The stock grows back after.
   // Date.now counts whole milliseconds, which is right on average.
   refill(n) {
     const x = this.x;
-    this.spare = Math.min(8, this.spare + 850 * n / sampleRate);
+    this.spare = Math.min(4, this.spare + 920 * n / sampleRate);
     for (let k = 0; k < 3 && this.have < this.most && x.tce_playing(this.e) && (!this.have || this.spare > 0); k++) {
       const t = Date.now(), at = (this.first + this.have) % this.most, place = this.place[at];
       this.make(n);
