@@ -896,6 +896,7 @@ const homeHref = () => !FROM ? "./" : "tower/" + (LINK.set ? "#set=" + encodeURI
 async function leave() {           // ratings are safe in this phone's outbox already; give them a moment to reach the database
   PL.stop(); PL.paused = true;
   for (const t0 = Date.now(); (obBusy || obMine().some(e => !e.err)) && navigator.onLine !== false && Date.now() - t0 < 3000;) await new Promise(res => setTimeout(res, 100));
+  if (ONLY) { await new Promise(res => setTimeout(res, 80)); return history.back(); }      // to the app's Settings, where the mix panel or People was opened
   location.replace(homeHref());
 }
 ui.impSkip = new Set();            // Improve: pairs skipped this visit (only here: a skip is not sent to the PC)
@@ -1815,7 +1816,7 @@ function towerMusic() {   // the owner's folders, once signed in: only those tha
 }
 window.addEventListener("online", () => { TC.bad.clear(); TC.off = false; });
 
-if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { refresh, get MX() { return MX; }, heard, geom, fxSpans, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
+if (/[?&]tctest\b/.test(location.search)) window.TC_TEST = { refresh, setSheet, get MX() { return MX; }, heard, geom, fxSpans, mixOf, PL, TC, tcOK, tcChange, MUSIC, addMusic, actx: () => actx, OPTS: () => OPTS, ui, stemBuf, setCtx: c => { actx = c; }, outbox: () => OUTBOX, rat: () => RAT, flush, send, HEARD, v2: () => V2, rating, pending, STYLE_SPEC, META: () => META, pairDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && pairDone(p); }, qDone: k => { const p = (pairsCache || []).find(x => x.key === k); return !!p && qDone(p); }, OP: () => OP };   // for checking the live mix against the PC's render
 // the styles strip: with live mixing every style plays at once; without it, styles are asked of your PC
 // a style drawn as its own curves: A on the top half, B on the bottom half, up = more (the same recipes as mixOf)
 // keep: one of the two parts has no bass, so this mix has no bass to swap and both keep theirs (recipe.both_bass)
@@ -2292,8 +2293,6 @@ function waysSheet() {
   root.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { const id = b.dataset.w, i = W.findIndex(o => o.id === id), n = Math.max(2, Math.min(5, SET.n)); ui.bi = Math.floor(i / n); if (ui.cmp) ui.cmp.run = false; closeSheet(); oSelect(id, true); });
   root.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => { askPreview(b.dataset.ask); b.outerHTML = `<span class="pv ask">Asked</span>`; });
 }
-// the mix panel or People, opened from the phone app's Settings: closing it goes back there, once what changed is on its way
-function leave() { Promise.race([flush(), new Promise(r => setTimeout(r, 1500))]).then(() => setTimeout(() => history.back(), 80)); }
 const AT = "tcr-at";
 function gearTo() {
   if (!FROM) return setSheet();

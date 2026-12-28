@@ -135,7 +135,7 @@ function db0(approval = true, { improve = true, many = 0 } = {}) {
   await p.click('#shHome');
   ok(await until(() => p.$('.h-acts').then(Boolean)), 'and it goes there');
   await p.click('#oGear');
-  ok(await p.$('#sheetRoot #sThr') && !(await p.$('#sList')) && !(await p.$('#pairList')) && !/every pairing|open the list/i.test(await p.textContent('body')), 'the old list is gone (Bill, 28 Dec 2026)');
+  ok(await p.$('#sheetRoot #sThr') && !(await p.$('#sList')) && !(await p.$('#pairList')) && !/every pairing|open the list/i.test(await p.innerText('body')), 'the old list is gone (Bill, 28 Dec 2026)');
   await p.click('#sheetRoot [data-close]');
 
   // ---- 8. Improve a set: other mixes for joins, approved ones too; a 5 approves another way; Skip stays on the phone

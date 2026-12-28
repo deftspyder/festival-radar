@@ -135,6 +135,12 @@ const TESTS = {
       await p.click('#oEdit'); await p.waitForTimeout(300); const e = await p.evaluate(() => ({ h: document.querySelector('#mxEd').scrollHeight - innerHeight, pic: Math.round(document.querySelector('#mxPic').getBoundingClientRect().height), play: document.querySelector('#mxTr .o-play').getBoundingClientRect().bottom <= innerHeight })); ok(e.h <= 0 && e.play && e.pic >= 150, `${w} by ${h}: the editor fits, picture ${e.pic} high`); await shot(p, `editor-${w}x${h}`); await p.close();
     }
   },
+  async own_page(T, ok) {   // the mix panel opened from Tower Control's Settings: closing it, either way, goes back there with the change sent (Bill, 28 Dec 2026)
+    const db = db0([own(1, 'Late swap')]), p = await T.phone(db); await p.route(/\/tower\/([?#]|$)/, r => r.fulfill({ contentType: 'text/html', body: 'TOWER' })); await p.open('research-next.html', '&from=tower'); const url = p.url(), tower = url.replace(/research-next.*/, 'tower/');
+    for (const way of ['Done', "the phone's Back"]) { await p.goto(tower); await p.goto(url + '#panel'); await p.waitForSelector('#mxPan .cell'); const n = ops(db).length; await p.locator('#mxOn [data-off]').first().click();
+      await (way === 'Done' ? p.click('#mxDone') : p.goBack()); await p.waitForURL(/\/tower\//, { timeout: 8000 }).catch(() => {}); ok(p.url() === tower, way + ' goes back to Settings'); ok(ops(db).length === n + 1 && ops(db).at(-1).op === 'set_panel', 'and the panel is saved'); }
+    await p.close();
+  },
   async before(T, ok) {   // a PC that doesn't know own mixes yet, a guest, and no connection
     const db = db0(); delete db.sets[0].value.mixes; let p = await open(T, db); ok(await p.locator('#oEdit').isHidden() && await p.locator('.blk').count() === 0 && await p.locator('[data-style]').count() === 9, 'until your PC is updated, Research is as it was');
     await p.click('#oGear'); ok(await p.locator('#sPanel').count() === 0, 'also in Settings'); await p.close();

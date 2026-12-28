@@ -77,7 +77,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       await p.goto('about:blank'); await p.goto(p.home); await p.waitForSelector('.home'); await p.tap('go:settings');
       for (const [a, k, v] of [['pref:swipe:right-pass', 'arr-dev-aud_swipe', '"right-pass"'], ['pref:vib:false', 'arr-dev-aud_vibrate', 'false'], ['pref:vib:true', 'arr-dev-aud_vibrate', 'true'], ['more:1', 'tcr-n', '4'], ['pref:skin:rek', 'tcr-skin', 'rek'], ['pref:pal:outrun', 'tcr-pal', 'outrun']]) { await p.tap(a); ok(await kept(k) === v, `${a}: kept where the page reads it, ${k} = ${v}`); }
       for (let i = 0; i < 3; i++) await p.tap('more:1'); ok(await kept('tcr-n') === '5', 'no more than 5 versions'); await p.fill('[data-i="thr"]', '85'); ok(await kept('tcr-thr') === '85' && await p.txt('#thrv') === '85', 'the lowest score');
-      await p.go('', true); await p.tap('go:settings').catch(() => {}); ok(await p.getAttribute('[data-a="pref:skin:rek"]', 'aria-pressed') === 'true' && await p.inputValue('[data-i="thr"]') === '85', 'and Settings shows them again');
+      await p.go(); await p.tap('go:settings'); ok(await p.getAttribute('[data-a="pref:skin:rek"]', 'aria-pressed') === 'true' && await p.inputValue('[data-i="thr"]') === '85', 'and Settings shows them again');
       for (const x of ['panel', 'people']) { await p.click(`a[href$="#${x}"]`); await other(); ok(p.url().endsWith('/research-next.html?from=tower#' + x), x + ' opens on its own'); await p.goBack(); await title('Settings'); }
       ok(p.url().endsWith('#settings=research'), 'Back from there is Settings again'); await p.tap('back'); await title('Tower Control'); ok(true, 'and then Home'); await p.done();
     },
