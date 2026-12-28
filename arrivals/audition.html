@@ -272,6 +272,13 @@ const QS = new URLSearchParams(location.search);
 const CHART = (QS.get("chart") || "").replace(/[^a-z0-9-]/g, ""), ONE = (QS.get("track") || "").replace(/\D/g, "");
 // from=tower: opened from the home of Tower Control's phone app (tower/); tower-arrivals: from Arrivals inside it
 const FROM = QS.get("from"), HOME = FROM === "tower";
+if (/^tower/.test(FROM || "")) {
+/* Left for another app and closed by the phone meanwhile (Bill, 28 Dec 2026): the phone app opens here again. The address is
+   noted only while this page is in the background, and forgotten when you come back or go to another page. tower/app.js reads it. */
+(() => { let gone = 0; const K = "tc-place-url";
+  addEventListener("pagehide", () => { gone = 1; localStorage.removeItem(K); }); addEventListener("pageshow", () => { gone = 0; });
+  document.addEventListener("visibilitychange", () => { if (gone) return; if (document.hidden) localStorage.setItem(K, JSON.stringify({ t: Date.now(), u: location.pathname.split("/").slice(-2).join("/") + location.search + location.hash })); else localStorage.removeItem(K); }); })();
+}
 const BACK = HOME ? "../tower/" : (FROM === "tower-arrivals" ? "./?from=tower" : "./") + (ONE ? "#wanted" : "");
 let queue = [], idx = 0, trail = [];   // trail: where Previous goes back to
 // chart position icon, then headphones + how many are left to review (Bill, 8 Dec 2026)
