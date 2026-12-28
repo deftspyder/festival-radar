@@ -16,12 +16,13 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
     await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: demo }));
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: 'text/css', body: '' }));
     await ctx.route(/research-next\.html|\/arrivals\/(\?|audition)/, r => r.fulfill({ contentType: 'text/html', body: 'OTHER PAGE' }));
-    await ctx.addInitScript(f => { if (location.protocol !== 'http:') return; window.__FLAGS = Object.assign(f, JSON.parse(sessionStorage.getItem('flags') || '{}')); window.__BEAT = 1; if (!f.ask) localStorage.setItem('tc-music-asked', '1'); }, Object.assign({ delay: 100 }, flags));
+    await ctx.addInitScript(f => { if (location.protocol !== 'http:') return; window.__FLAGS = Object.assign(f, JSON.parse(sessionStorage.getItem('flags') || '{}')); window.__BEAT = 1; if (!/tcstay=1/.test(document.cookie)) localStorage.removeItem('tc-place'); if (!f.ask) localStorage.setItem('tc-music-asked', '1'); }, Object.assign({ delay: 100 }, flags));
     if (setup) await setup(ctx);
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
     p.tap = (a, o) => p.click(`[data-a="${a}"]`, Object.assign({ timeout: 4000 }, o));
     p.txt = s => p.textContent(s, { timeout: 4000 }); p.has = async s => !!(await p.$(s));
-    p.go = async (x = '') => { await p.goto('about:blank'); await p.goto(`${base}/tower/${x}`); if (wait) await p.waitForSelector('.home, .stage, .cards, .cnm'); };
+    // opened anew, as on a phone that had not kept a place; stay: as the same phone opening the app again (it opens where it was)
+    p.go = async (x = '', stay = false) => { await ctx.addCookies([{ name: 'tcstay', value: stay ? '1' : '0', url: base }]); await p.goto('about:blank'); await p.goto(`${base}/tower/${x}`); if (wait) await p.waitForSelector('.home, .stage, .cards, .cnm'); };
     p.home = `${base}/tower/`; p.show = id => p.evaluate(i => { const s = TC.show(i); return s && { order: s.items.map(x => x.title), standby: s.standby.map(x => x.title), dirty: s.dirty, waiting: s.waiting, seen: s.seen, name: s.name, open: s.joins.filter(TC.isOpen).length, joins: s.joins, dur: s.duration_s }; }, id);
     p.synced = id => p.waitForFunction(i => { const s = TC.show(i); return TC.pending() === 0 && s && !s.waiting; }, id, { timeout: 15000 });
     p.pcset = id => p.evaluate(i => { const r = DEMO.DB.sets.find(x => x.id === i); return r && { name: r.value.name, order: r.value.items.map(x => x.title), standby: r.value.standby.map(x => x.title), dirty: r.value.dirty, target: r.value.target, template: r.value.template }; }, id);
@@ -287,6 +288,19 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       await p.done();
     }
     const p = await phone(); await p.evaluate(() => { TC.D.shared.templates.forEach(t => { t.knots = undefined; }); }); await p.tap('new:blank'); await p.tap('named'); ok(!(await p.has('[data-a="tedit"]')) && (await p.$$('.tpt')).length === 6, 'an older PC: no editor offered'); await p.done();
+  };
+  // a restart opens where you were: the same set, page, open list, search and place in it (Bill, 28 Dec 2026)
+  parts.place = async () => {
+    const p = await phone({ at: '#set=' + A }); await p.tap(`stage:${A}:discover`); await p.tap(`sheet:pls:${A}`); await p.tap(`sheet:plist:${A}:3`);
+    await p.evaluate(() => { document.querySelector('.sheet').scrollTop = 40; });
+    const words = await p.txt('.sheet'); await p.go('', true);
+    ok(await p.has('.sheet') && p.url().endsWith('#set=' + A) && await p.txt('.sheet') === words, 'closed and opened again: the same set with the same playlist open');
+    await p.back(); ok(!(await p.has('.sheet')) && await p.title() === 'Rooftop', 'Back closes that list'); await p.back(); ok(await p.has('.home'), 'and Back again is Home');
+    await p.tap('open:' + A); await p.go('#set=' + B, true); ok(p.url().endsWith('#set=' + B) && await p.title() !== 'Rooftop', 'an address that names another set wins');
+    await p.go('', true); ok(p.url().endsWith('#set=' + B), 'then that set is the place');
+    await p.back(); await p.go('', true); ok(await p.has('.home') && !/#/.test(p.url()), 'left on Home: opens on Home');
+    await p.tap('open:' + A); await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'an address that names another screen wins too');
+    await p.done();
   };
   parts.twice = async () => {
     const p = await phone(); const open = async () => { await p.tap('open:' + A); await p.tap(`stage:${A}:discover`); };
