@@ -432,38 +432,64 @@ let SONGS = {}, PLS = [], OPTS = {}, RAT = [], LAST_OPT = null;
 const ui = { pl: lsGet("tcr-pl"), f: lsGet("tcr-f") || "rate", pair: null, opt: null, shown: 60, showDropped: false, playing: null, cmpDone: new Set(), sg: new Set(), sgFor: null, asked: new Set() };
 
 /* ---------- data ---------- */
-async function all(q, page = 1000) {
+// wide: how many pages are asked for at the same time (a long list then takes about as long as one page)
+async function all(q, page = 1000, wide = 1) {
   let out = [], i = 0;
   for (;;) {
-    const { data, error } = await q().range(i, i + page - 1);
-    if (error) throw error;
-    out = out.concat(data || []);
-    if (!data || data.length < page) return out;
-    i += page;
+    const got = await Promise.all(Array.from({ length: wide }, (_, k) => q().range(i + k * page, i + (k + 1) * page - 1)));
+    for (const { data, error } of got) {
+      if (error) throw error;
+      out = out.concat(data || []);
+      if (!data || data.length < page) return out;
+    }
+    i += wide * page;
   }
 }
 async function loadMeta() {
   const { data } = await sb.from("tc_meta").select("key,value,updated_at");
   for (const r of data || []) META[r.key] = r.value;
 }
-async function loadAll() {
-  await loadMeta();
-  const [songs, pls, opts] = await Promise.all([
-    all(() => sb.from("tc_songs").select("*")),
-    all(() => sb.from("tc_playlists").select("*").order("sort")),
-    all(() => sb.from("tc_options").select("*").order("id")),
-  ]);
+const allOpts = () => all(() => sb.from("tc_options").select("*").order("id"), 1000, 6);
+const newest = opts => opts.reduce((m, o) => o.updated_at > m ? o.updated_at : m, "");
+let REST = false;   // a mix opened from the app is shown with its own ways only; every other mix is still to come (loadRest)
+// everything the page starts with, asked for at the same time. A mix opened from the app asks for its own ways first:
+// the whole list is 14 MB and took a slow phone 5 to 6 seconds, before anything showed.
+function fetchAll() {
+  const one = FROM && LINK.pair ? all(() => sb.from("tc_options").select("*").eq("pair_code", LINK.pair).order("id")) : null;
+  const P = [loadMeta(), all(() => sb.from("tc_songs").select("*")), all(() => sb.from("tc_playlists").select("*").order("sort")),
+    one ? one.then(o => o.length ? o : allOpts()) : allOpts(), ratingRows()];
+  P.forEach(p => p.catch(() => {}));       // loadAll hears of a failure; nobody does when sign-in stops the page before
+  return { P, one };
+}
+async function loadAll(got = fetchAll()) {
+  const [, songs, pls, opts, rat] = await Promise.all(got.P);
   SONGS = {}; songs.forEach(s => SONGS[s.id] = s);
   PLS = pls;
   OPTS = {}; opts.forEach(o => OPTS[o.id] = nowNamed(o));
-  LAST_OPT = opts.reduce((m, o) => o.updated_at > m ? o.updated_at : m, "");
+  REST = !!got.one && (await got.one).length > 0;
+  LAST_OPT = REST ? "" : newest(opts);     // nothing counts as "changed since" until the whole list is in
   await MX.load(); MX.inject();
-  await loadRatings();
+  await loadRatings(rat);
 }
-async function loadRatings() {
-  let rows;
-  try { rows = await all(() => sb.from("tc_ratings").select(rcols()).order("id")); }
-  catch (e) { if (!(V2 && noCol(e))) throw e; V2 = false; rows = await all(() => sb.from("tc_ratings").select(rcols()).order("id")); }
+// the rest of the mixes, behind the one that is already on screen
+async function loadRest() {
+  if (!REST) return;
+  try {
+    const opts = await allOpts();
+    opts.forEach(o => { const h = OPTS[o.id]; if (!h || h.updated_at !== o.updated_at) OPTS[o.id] = nowNamed(o); });
+    LAST_OPT = newest(opts); REST = false;
+    if (!MX.dragging()) MX.inject();
+    const a = document.activeElement;
+    if (a && a.closest && a.closest("#detail") && /^(INPUT|TEXTAREA)$/.test(a.tagName)) { renderSync(); return; }   // don't redraw under your typing
+    render();
+  } catch (e) { setTimeout(loadRest, 5000); }
+}
+async function ratingRows() {
+  try { return await all(() => sb.from("tc_ratings").select(rcols()).order("id")); }
+  catch (e) { if (!(V2 && noCol(e))) throw e; V2 = false; return await all(() => sb.from("tc_ratings").select(rcols()).order("id")); }
+}
+async function loadRatings(got) {
+  const rows = await (got || ratingRows());
   // a rating the database already has (it got there, the answer did not) leaves the outbox; the rest show as yours
   const have = new Set(rows.filter(r => ME && r.user_id === ME.id && r.client_id).map(r => r.client_id));
   if (OUTBOX.some(e => ME && e.uid === ME.id && have.has(e.cid))) { have.forEach(c => obSent.add(c)); OUTBOX = OUTBOX.filter(e => !(ME && e.uid === ME.id && have.has(e.cid))); obSave(); }
@@ -2664,12 +2690,14 @@ async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return gate(`<div class="h">Sign in first</div><p class="muted">Tower Control Research uses your Festival Radar account.</p><a class="btn primary" style="display:inline-grid;place-items:center;text-decoration:none" href="./">Sign in on Festival Radar</a><p class="small muted">Then come back to this page.</p>`);
   ME = session.user;
+  const now = q => q.then(x => x), admin = now(sb.rpc("is_admin")), names = now(sb.rpc("tc_names")), got = fetchAll();   // all at once, not one after another
+  [admin, names].forEach(p => p.catch(() => {}));
   const { data: ok, error } = await sb.rpc("tc_allowed");
   if (error || ok !== true) return gate(`<div class="h">Not on the list yet</div><p class="muted">Tower Control Research is invite only. Ask Bill to turn you on under People.</p><a href="./">Back to Festival Radar</a>`);
-  ADMIN = (await sb.rpc("is_admin")).data === true; if (ADMIN) await TCKeep.start(); towerMusic();
+  ADMIN = (await admin).data === true; if (ADMIN) await TCKeep.start(); towerMusic();
   $("peopleBtn").hidden = !ADMIN;
-  try { NAMES = (await sb.rpc("tc_names")).data || {}; } catch (e) {}
-  try { await loadAll(); }
+  try { NAMES = (await names).data || {}; } catch (e) {}
+  try { await loadAll(got); }
   catch (e) { return gate(`<div class="h">Couldn't load</div><p class="muted">${esc(e.message || e)}</p><button type="button" class="btn" onclick="location.reload()">Try again</button>`); }
   if (ui.pl == null) ui.pl = ADMIN && META.sync && META.sync.research_playlist ? String(META.sync.research_playlist) : "all";
   const h = location.hash.slice(1).toUpperCase();
@@ -2689,6 +2717,7 @@ async function boot() {
   for (const r of mine()) if (!r.local && !r.synced_at && Date.now() - new Date(r.created_at).getTime() < 3600e3) watch(r.id);
   for (const e of obMine()) e.next = 0;   // what was saved on this phone and not sent goes out now
   flush();
+  loadRest();
   setInterval(refresh, 30000);
   setInterval(renderSync, 30000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) return obHide(); refresh(); flush(); });
