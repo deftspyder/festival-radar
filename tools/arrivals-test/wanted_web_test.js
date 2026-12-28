@@ -19,7 +19,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   ok((await first.locator('.tt .mix').textContent()).includes('Mix') && (await first.locator('.art').textContent()).length > 0, 'shows the exact mix, artists underneath');
   ok(await first.locator('a', { hasText: /Buy/ }).count() === 0 && await first.locator('[data-act=play]').count() === 0, 'no Buy link and no play button (Bill, 7 Dec)');
   ok((await first.locator('a.ph').getAttribute('href')).startsWith('audition.html?track='), 'headphones reopen it in Audition to reconsider');
-  ok((await p.textContent('#unsubSec .shrow')).includes('3 tracks') && (await p.textContent('#audSec .wctl2 [data-act=send]')).trim() === 'SAVE CSV'
+  ok((await p.textContent('#unsubSec .shrow')).includes('3 tracks') && (await p.textContent('#audSec .wctl2 [data-act=send]')).trim() === 'Save CSV'
      && (await p.textContent('#mword')) === 'CSV', 'by the Audition heading: CSV and Save CSV; the count on Not submitted (Bill, 9 Dec)');
   await first.locator('[data-act=got]').click(); await p.waitForTimeout(150);
   ok(await p.locator('#unsubSec .tr').count() === 2, 'Got it takes it off the list');

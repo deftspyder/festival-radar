@@ -46,7 +46,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       const p = await phone(); await p.waitForSelector('.chip b');
       ok(/9/.test(await p.txt('.acard.all')) && (await p.$$('.tile:first-of-type a.chip')).length === 3, 'Arrivals: the count to hear and each chart');
       ok(await p.getAttribute('.acard.all', 'href') === '../arrivals/audition.html?from=tower', 'All Charts opens Audition');
-      ok(/2\s*complete/.test(await p.txt('.tile:nth-of-type(2)')) && /3\s*Research/.test(await p.txt('.tile:nth-of-type(2)')), 'Arrange: sets complete and not yet, mixes to approve');
+      ok(/3 mixes to approve/.test(await p.txt(".tile:nth-of-type(2)")) && /3\s*Research/.test(await p.txt('.tile:nth-of-type(2)')), 'Arrange: mixes to approve');
       await p.tap('go:settings'); await p.tap('cs:2'); await p.tap('txt:1.25'); await p.go(); ok(await p.has('.hs.s2') && /1\.25/.test(await p.getAttribute('.ph', 'style')), 'Settings are remembered');
       for (const x of ['0.8', '1.25']) { await p.tap('go:settings'); await p.tap('txt:' + x); const z = await p.$$eval('[data-a^="txt:"]', L => L.map(e => ({ s: parseFloat(getComputedStyle(e).fontSize), fits: e.scrollWidth <= e.clientWidth })));
         ok(z.every((b, i) => b.fits && Math.abs(b.s - 14 * [.8, .9, 1, 1.125, 1.25][i]) < .1), `Text size ${x}: each button shows its own size`); await p.go(); }
@@ -65,6 +65,21 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       await p.back(); ok(await p.title() === 'Sets', 'then goes back to Sets'); await p.back(); ok(await p.title() === 'Tower Control', 'then home');
       await p.go('#set=' + B); ok(await p.title() === 'Warehouse', 'a link opens a set'); await p.tap('back'); await p.waitForTimeout(100); ok(await p.title() === 'Tower Control', 'and Back leads home');
       await p.goto('about:blank'); await p.goto(p.home + '#settings'); await p.waitForFunction(() => document.querySelector('.top h2')?.textContent === 'Settings', null, { timeout: 4000 }); ok(true, 'a link opens Settings'); await p.done();
+    },
+    // the gear of a mix or of Audition opens the one Settings page at its part, and Back leads there again (Bill, 28 Dec 2026)
+    async prefs() {
+      const p = await phone(), kept = k => p.evaluate(x => localStorage.getItem(x), k), title = t => p.waitForFunction(x => document.querySelector('.top h2')?.textContent === x, t, { timeout: 4000 }), other = () => p.waitForFunction(() => document.body.textContent === 'OTHER PAGE', null, { timeout: 4000 });
+      for (const [from, part, head] of [['/research-next.html?from=tower&act=all', 'research', 'Research'], ['/arrivals/audition.html?from=tower', 'arrivals', 'Hear new music']]) {
+        await p.goto(base + from); await p.goto(p.home + '#settings=' + part); await title('Settings');
+        const seen = await p.evaluate(x => { const e = document.getElementById('set-' + x), r = e.getBoundingClientRect(); return { h: e.querySelector('h3').textContent, top: r.top, h1: innerHeight }; }, part); ok(seen.h === head && seen.top < seen.h1 / 2, `the gear opens Settings at ${head} ${JSON.stringify(seen)}`);
+        await p.tap('back'); await other(); ok(p.url().includes(from), 'its Back button goes back to that page');
+        await p.goto(p.home + '#settings=' + part); await title('Settings'); await p.goBack(); await other(); ok(p.url().includes(from), "and so does the phone's Back"); }
+      await p.goto('about:blank'); await p.goto(p.home); await p.waitForSelector('.home'); await p.tap('go:settings');
+      for (const [a, k, v] of [['pref:swipe:right-pass', 'arr-dev-aud_swipe', '"right-pass"'], ['pref:vib:false', 'arr-dev-aud_vibrate', 'false'], ['pref:vib:true', 'arr-dev-aud_vibrate', 'true'], ['more:1', 'tcr-n', '4'], ['pref:skin:rek', 'tcr-skin', 'rek'], ['pref:pal:outrun', 'tcr-pal', 'outrun']]) { await p.tap(a); ok(await kept(k) === v, `${a}: kept where the page reads it, ${k} = ${v}`); }
+      for (let i = 0; i < 3; i++) await p.tap('more:1'); ok(await kept('tcr-n') === '5', 'no more than 5 versions'); await p.fill('[data-i="thr"]', '85'); ok(await kept('tcr-thr') === '85' && await p.txt('#thrv') === '85', 'the lowest score');
+      await p.go(); await p.tap('go:settings'); ok(await p.getAttribute('[data-a="pref:skin:rek"]', 'aria-pressed') === 'true' && await p.inputValue('[data-i="thr"]') === '85', 'and Settings shows them again');
+      for (const x of ['panel', 'people']) { await p.click(`a[href$="#${x}"]`); await other(); ok(p.url().endsWith('/research-next.html?from=tower#' + x), x + ' opens on its own'); await p.goBack(); await title('Settings'); }
+      ok(p.url().endsWith('#settings=research'), 'Back from there is Settings again'); await p.tap('back'); await title('Tower Control'); ok(true, 'and then Home'); await p.done();
     },
     async rename() {
       const p = await phone({ at: '#set=' + A }), was = (await p.show(A)).name; await p.tap('rename:' + A); ok(await p.inputValue('[data-i="rname"]') === 'Rooftop', 'rename: the box holds the name you see');
@@ -147,7 +162,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
       await p.flag({ down: false }); await p.go('#set=' + A); ok((await p.show(A)).order.length === 6, 'still there after a reload'); await p.synced(A); ok((await p.pcset(A)).order.length === 6 && (await p.edits()).length === 2, 'sent once each when back'); await p.done();
       p = await phone({ at: '#set=' + A, flags: { lose: 1 } }); await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); await p.synced(A); ok((await p.edits()).length === 1, 'the answer lost on the way: still sent only once'); await p.done();
       p = await phone({ at: '#set=' + A }); await p.flag({ refuse: 'That song is not in the set any more.' }); await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); await p.waitForFunction(() => TC.pending() === 0, null, { timeout: 9000 }); ok((await p.show(A)).order.length === 8 && /not in the set any more/.test(await p.toast()), "refused: the PC's words, and the set as it is"); await p.done();
-      p = await phone({ at: '#set=' + A, flags: { pcOff: true } }); await p.evaluate(() => { DEMO.DB.shared.at = Date.now() / 1000 - 7200; }); await p.go('#set=' + A); await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); await p.waitForTimeout(300); ok((await p.show(A)).order.length === 7, 'PC off: the change shows and waits'); await p.tap(`sheet:stand:${A}`); await p.click('.sheet .pri'); ok(/PC/.test(await p.txt('.sheet .wait')), 'finding a place says it needs the PC'); await p.done();
+      p = await phone({ at: '#set=' + A, flags: { pcOff: true } }); await p.evaluate(() => { DEMO.DB.shared.at = Date.now() / 1000 - 7200; }); await p.go('#set=' + A); await p.tap(`sheet:song:${A}:o2`); await p.tap(`tostand:${A}:o2`); await p.waitForTimeout(300); ok((await p.show(A)).order.length === 7, 'PC off: the change shows and waits'); await p.tap(`sheet:stand:${A}`); await p.click('.sheet [data-a^="sheet:place"]'); ok(/PC/.test(await p.txt('.sheet .wait')), 'finding a place says it needs the PC'); await p.done();
       p = await phone({ flags: { noTable: true } }); ok(/once your PC sends them/.test(await p.txt('.tile:nth-of-type(2)')), 'before the database update: says where sets will appear'); await p.done();
       p = await phone({ flags: { sets: false } }); ok(/No sets yet/.test(await p.txt('.tile:nth-of-type(3)')), 'no sets yet'); await p.tap('go:sets'); ok(/No sets yet/.test(await p.txt('.none')), 'on Sets too'); await p.done();
     },
@@ -351,7 +366,7 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
   parts.placing = async () => {
     const p = await phone({ at: '#set=' + A }), s0 = await p.show(A); await p.tap(`stage:${A}:discover`); ok(/go to their best place/.test(await p.txt('.body')), 'Discover says where added songs go');
     await p.tap(`library:${A}`); await p.flag({ pcOff: true }); await p.fill('[data-i="lq"]', 'tidewater'); await p.tap(`add:${A}:t:17`); ok(/Your PC is placing it/.test(await p.toast()) && (await p.txt(`[data-a="unadd:${A}:t:17"]`)) === 'Added', 'a song you add says Added at once, while your PC places it');
-    await p.back(); await p.tap(`sheet:stand:${A}`); ok(/Being placed/.test(await p.txt('.sheet')) && (await p.$$('.sheet .pri')).length === s0.standby.length, 'it cannot be placed by hand meanwhile'); await p.tap('close', { position: { x: 5, y: 5 } }); await p.flag({ pcOff: false }); await p.synced(A);
+    await p.back(); await p.tap(`sheet:stand:${A}`); ok(/Being placed/.test(await p.txt('.sheet')) && (await p.$$('.sheet [data-a^="sheet:place"]')).length === s0.standby.length, 'it cannot be placed by hand meanwhile'); await p.tap('close', { position: { x: 5, y: 5 } }); await p.flag({ pcOff: false }); await p.synced(A);
     let s = await p.show(A); ok(s.order.includes('Tidewater') && s.order.filter(x => x !== 'Tidewater').join() === s0.order.join() && s.standby.join() === s0.standby.join(), 'then it is in the set, the other songs in the same order'); ok((await p.pcset(A)).order.join() === s.order.join(), 'on the PC too');
     await p.tap(`undo:${A}`); await p.synced(A); s = await p.show(A); ok(s.order.join() === s0.order.join() && s.standby.join() === s0.standby.join(), 'one Undo takes it out again');
     await p.done();

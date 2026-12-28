@@ -66,9 +66,9 @@ function db0(approval = true, { improve = true, many = 0 } = {}) {
   A = await acts(p); let R = await rows(p);
   ok(A[0].x === 'true' && A[1].x === 'false', 'Complete a set opens');
   ok(R.map(x => x.name).join('|') === 'All Sets|Friday warm-up|Saturday peak|Old set', 'All Sets first, then each set in the PC\'s order: ' + R.map(x => x.name).join(', '));
-  ok(R[1].ct === '1' && /1 to hear/.test(R[1].sub), 'Friday: 1 join open, 1 to hear: ' + R[1].ct + ' ' + R[1].sub);
-  ok(R[2].ct === '4' && /3 to hear/.test(R[2].sub) && /1 needs your PC/.test(R[2].sub), 'Saturday: 4 open, 3 to hear, 1 needs the PC: ' + R[2].ct + ' ' + R[2].sub);
-  ok(R[0].ct === '5' && /4 pairs to hear/.test(R[0].sub), 'All Sets: 5 open, 4 pairs to hear: ' + R[0].ct + ' ' + R[0].sub);
+  ok(R[1].ct === '1' && /1 mix to approve/.test(R[1].sub), 'Friday: 1 join open, 1 mix to approve: ' + R[1].ct + ' ' + R[1].sub);
+  ok(R[2].ct === '4' && /3 mixes to approve/.test(R[2].sub) && /1 needs your PC/.test(R[2].sub), 'Saturday: 4 open, 3 mixes to approve, 1 needs the PC: ' + R[2].ct + ' ' + R[2].sub);
+  ok(R[0].ct === '5' && /4 mixes to approve/.test(R[0].sub), 'All Sets: 5 open, 4 mixes to approve: ' + R[0].ct + ' ' + R[0].sub);
   ok(/couldn't read this set/.test(R[3].sub) && R[3].off, 'a set the PC could not read is shown, not selectable');
   ok(!(await p.$('#hFind')), 'three sets: no search box');
   const below = await p.T(() => { const b = document.querySelector('#hAct-complete').getBoundingClientRect(), l = document.querySelector('#hPanel').getBoundingClientRect(), i = document.querySelector('#hAct-improve').getBoundingClientRect(); return l.top >= b.bottom - 2 && i.top >= l.bottom - 2; });
@@ -112,7 +112,7 @@ function db0(approval = true, { improve = true, many = 0 } = {}) {
   ok(await until(() => p.$('.h-acts').then(Boolean)), 'the top button takes you back to Research');
   R = await rows(p);
   ok((await acts(p))[0].x === 'true' && R.find(r => r.set === 'sat').cur, 'Complete is open with Saturday marked');
-  ok(/1 to hear/.test(R.find(r => r.set === 'sat').sub), 'Saturday now has 1 to hear: ' + R.find(r => r.set === 'sat').sub);
+  ok(/1 mix to approve/.test(R.find(r => r.set === 'sat').sub), 'Saturday now has 1 mix to approve: ' + R.find(r => r.set === 'sat').sub);
 
   // ---- 6. after a reload: the last activity opens by itself with the set marked
   await p.reload(); await p.waitForFunction(() => document.querySelector('.h-acts'));
@@ -134,8 +134,9 @@ function db0(approval = true, { improve = true, many = 0 } = {}) {
   ok(await until(() => p.$('#shHome').then(Boolean)), 'the playlist sheet has a way back to the activities');
   await p.click('#shHome');
   ok(await until(() => p.$('.h-acts').then(Boolean)), 'and it goes there');
-  await p.T(() => { document.querySelector('#oGear').click(); document.querySelector('#sList').click(); });
-  ok(await until(() => p.$('#pairList').then(Boolean)), 'the full list view still opens from Settings');
+  await p.click('#oGear');
+  ok(await p.$('#sheetRoot #sThr') && !(await p.$('#sList')) && !(await p.$('#pairList')) && !/every pairing|open the list/i.test(await p.innerText('body')), 'the old list is gone (Bill, 28 Dec 2026)');
+  await p.click('#sheetRoot [data-close]');
 
   // ---- 8. Improve a set: other mixes for joins, approved ones too; a 5 approves another way; Skip stays on the phone
   db = db0(); Object.assign(db.options.find(o => o.id === '1-2-4-1'), { rating: 5, status: 'arrange' });   // AA2BB already approved
