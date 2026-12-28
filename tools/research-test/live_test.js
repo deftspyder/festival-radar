@@ -144,6 +144,19 @@ async function playing(T) {
     ok(db.bytes.filter(x => x[0] === B).reduce((n, x) => n + x[1], 0) < size + 40000, 'and nothing is downloaded twice');
     const d2 = db0(); d2.noRange = true; const q = await T.phone(d2, { w: 360, h: 780 }); await q.open('research-next.html'); await sel(q, '1-2-4-1'); await plays(q); ok(d2.fetched.filter(f => f === B).length === 1, 'a site that only gives whole files: asked once, and it plays');
   }
+  { // ---- Compare: while one way plays, the songs of the next are made ready
+    const e = JSON.parse(JSON.stringify(O.echo)), db = db0({ '1-2-4-1': O.blend, '1-2-2-1': e }), other = [];
+    for (const k of 'ab') { const x = e.parts[k].path; e.parts[k].path = 'other-' + x; other.push('other-' + x); db.audio['other-' + x] = db.audio[x]; }
+    for (const o of db.options) if (o.id === '1-2-2-1') o.data.live = e;
+    const p = await T.phone(db, { w: 360, h: 780 }); await p.open('research-next.html'); await p.click('#oCmp'); await plays(p);
+    const first = await p.evaluate(() => TC_TEST.ui.sel), L = first === '1-2-4-1' ? other : ['a', 'b'].map(partOf), ready = () => p.evaluate(L => L.every(x => TC_TEST.TC.SND.has('p|' + x)), L);
+    ok(!await ready(), 'Compare: the first way starts before the next one is asked for');
+    await p.waitForFunction(L => L.every(x => TC_TEST.TC.SND.has('p|' + x)), L, { timeout: 30000 }); await p.waitForTimeout(500);
+    ok(!(await at(p)).paused && await p.evaluate(() => TC_TEST.ui.sel) === first, 'the next one is ready while the first still plays');
+    const n = db.fetched.length; await jump(p, (await at(p)).secs - 0.3); await p.waitForFunction(f => TC_TEST.ui.sel !== f, first, { timeout: 5000 }); const t0 = Date.now(); await plays(p);
+    ok(!db.fetched.slice(n).some(f => L.includes(f)), `then it starts with nothing left to download (${Date.now() - t0} ms)`);
+    ok(await p.evaluate(() => TC_TEST.TC.SND.size) <= 4, 'and still never more than two pairs of songs in memory');
+  }
   { // ---- a longer mix before the rest is there: it plays on, and gets what it needs. News about other mixes waits until the playing stops
     const db = db0(), p = await T.phone(db, { w: 360, h: 780 }); await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p); await jump(p, 3); await plays(p);
     let top = 0; while ((await at(p)).bars > top) { top = (await at(p)).bars; await p.click('#oBars'); }                 // on to the longest

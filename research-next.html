@@ -1486,7 +1486,11 @@ function goHome() {
   window.scrollTo({ top: 0 }); render();
 }
 
-function nextAhead() { const nx = pickNext(OP.key); if (nx) { signAhead(nx.opts.filter(playable)); waveGet(nx.a); waveGet(nx.b); TC.later(ways(nx)[0]); } }
+function nextAhead() {
+  const c = ui.cmp, up = c && c.run && c.seq[c.i + 1];      // comparing: the next way starts by itself, so its songs are made ready to play
+  if (up && up.id !== ui.sel) { const o = OPTS[up.id]; if (o && tcOK(o)) return TC.later(o, true); }
+  const nx = pickNext(OP.key); if (nx) { signAhead(nx.opts.filter(playable)); waveGet(nx.a); waveGet(nx.b); TC.later(ways(nx)[0]); }
+}
 function renderOne() {
   ui.due = false;
   document.body.classList.add("one");
@@ -2179,16 +2183,17 @@ const TC = {
       this.line = this.line.then(() => PL.paused && this.soon === key && this.fit(hv, S)).catch(() => {});
     }).catch(() => { if (this.soon === key) this.soon = ""; }), 250);
   },
-  // the parts of the mix you get after this one: only downloaded, once this one has all it needs
+  // the parts of the mix you get after this one, once this one has all it needs: only downloaded, or decoded too (ready)
   up: "", upT: 0,
-  later(o) {
-    const L = o && tcOK(o) && !(navigator.connection || {}).saveData ? ["a", "b"].filter(k => !tcFile(o, k)).map(k => tcPart(o, k)) : [], key = L.map(p => p.path).join();
+  later(o, ready) {
+    const L = o && tcOK(o) && !(navigator.connection || {}).saveData ? ["a", "b"].filter(k => !tcFile(o, k)).map(k => tcPart(o, k)) : [], key = (ready ? "ready:" : "") + L.map(p => p.path).join();
     if (this.up === key) return;
     this.up = key; clearTimeout(this.upT); if (!L.length) return;
     const go = async () => {
       if (this.up !== key) return;
       if (!this.mix || this.rest.some(R => R && !R.here)) { this.upT = setTimeout(() => go().catch(() => {}), 2000); return; }
       for (const p of L) if (this.up === key) await (await this.partFile(p)).all();
+      if (ready) for (const k of ["a", "b"]) if (this.up === key && !tcFile(o, k)) await this.load(o, k, heard(o).def);
     };
     this.upT = setTimeout(() => go().catch(() => {}), 2000);
   },
