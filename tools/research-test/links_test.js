@@ -37,6 +37,9 @@ const H = require('./harness.js');
     ok(await pair(p) === 'AA2BB' && await sel(p) === '1-2-2-1' && await p.textContent('#oPl') === 'Friday warm-up', `${w}x${h}: one mix of a set, on the mix it uses`);
     ok(await p.T(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
     if (shots) await p.screenshot({ path: `${shots}/research-pair-${w}x${h}.png` }); }
+  // one mix opened from the app asks for its own ways first; every other mix comes in behind it (the whole list is 14 MB)
+  ok(await p.T(() => new Promise(y => { const t0 = Date.now(), k = setInterval(() => { const n = Object.keys(window.TC_TEST.OPTS()).length; if (n >= 4 || Date.now() - t0 > 5000) { clearInterval(k); y(n); } }, 50); })) >= 4
+    && await pair(p) === 'AA2BB' && await sel(p) === '1-2-2-1', 'the other mixes arrive behind it, and the one on screen stays');
   ok((await p.textContent('#oSkip')).includes('Back to set'), 'Skip is Back to set'); 
   db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri');
   ok(!(await p.$('#oAuto')), 'no Auto next switch for one mix of a set');
