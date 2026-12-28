@@ -116,6 +116,12 @@ async function playing(T) {
     await p.evaluate(() => { TC_TEST.OPTS()['1-2-4-1'].data.live.parts = null; });
     ok(await p.evaluate(() => TC_TEST.PL.playing(TC_TEST.OPTS()['1-2-4-1'])), 'a sync during a mix leaves it playing');
   }
+  { // ---- a part is downloaded once: opened again, it comes from the phone
+    const db = db0(), p = await T.phone(db, { w: 360, h: 780, dsf: 2 }); await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p);
+    const n = db.fetched.length; await p.waitForFunction(async () => (await (await caches.open('tc-parts-1')).keys()).length === 2);
+    await p.open('research-next.html'); await sel(p, '1-2-4-1'); await plays(p);
+    ok(n >= 2 && !db.fetched.slice(n).some(f => f === partOf('a') || f === partOf('b')), 'opened again: the parts are not downloaded again, and it plays');
+  }
   { // ---- the first type is how the PC mixed the pair, and older versions go by today's names
     const over = JSON.parse(JSON.stringify(O.blend)); over.def.recipe.mix = 'layer';
     const db = db0({ '1-2-4-1': O.blend, '1-2-2-1': over }), v = db.options[1]; v.data.variant = { n: 2, what: 'Cruise, 8-bar overlap', why: 'You suggested: cruise.', by: 'you' };
