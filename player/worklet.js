@@ -12,6 +12,14 @@ class TcEngine extends AudioWorkletProcessor {
     this.out = this.x.malloc(2 * 128 * 4);
     this.sinceReport = 0;
     this.file = options.processorOptions.file;                             // makes a file, not live sound: nothing to wait for
+    // Live sound is made up to 0.25 s before it is heard (stock). What is in stock: the samples, and where in the mix each block is.
+    this.most = this.file ? 0 : Math.round(sampleRate / 4 / 128);
+    this.stock = [0, 1].map(() => new Float32Array(this.most * 128));
+    this.place = Array.from({ length: this.most }, () => ({ time: 0, beat: 0, plays: false }));
+    this.first = this.have = 0;       // the next block to be heard, and how many there are
+    this.runs = false;                  // playing, as far as anyone can hear
+    this.spare = 0;                   // ms of work that may be done now
+    this.arrived = [];                // changes of mix that are made but not heard yet
     this.last = [0, 0];               // the last sample heard, and what is left of it after a stop
     this.sounds = this.fading = false;
     this.fade = Math.round(sampleRate * 0.005);
@@ -63,11 +71,12 @@ class TcEngine extends AudioWorkletProcessor {
     const x = this.x, answer = (value, error) => this.port.postMessage({ id, value, error });
     if (op === "close") { x.tce_destroy(this.e); this.e = 0; return; }
     if (op === "change") {
+      if (!this.runs) this.back();
       this.drop("next");
       this.next = { id, json: args[0] };
       return this.change();
     }
-    if (op === "track" || op === "mix") { this.waiting = false; this.drop("coming"); this.drop("next"); }
+    if (op === "track" || op === "mix") { this.empty(); this.runs = this.waiting = false; this.drop("coming"); this.drop("next"); }
     if (op === "track") {
       const [deck, left, right, at, length] = args, p = x.tce_track_buffer(this.e, deck, length);
       this.decks[deck] = p ? { id, p, length } : null;
@@ -85,8 +94,12 @@ class TcEngine extends AudioWorkletProcessor {
       x.free(p);
       return bad ? answer(null, this.error()) : answer(this.mixInfo());
     }
-    if (op === "play") this.play(!!args[0]);
-    if (op === "seek") { const on = this.playing(); x.tce_play(this.e, 0); x.tce_seek(this.e, args[0]); this.play(on); }
+    if (op === "play") {
+      if (!args[0] && this.arrived.length) this.empty();                    // paused as a new mix comes in: goes on in the new one
+      this.play(!!args[0]);
+      if (!args[0] && (this.coming || this.next)) this.back();
+    }
+    if (op === "seek") { const on = this.playing(); this.empty(); x.tce_play(this.e, 0); x.tce_seek(this.e, args[0]); this.play(on); }
     if (op === "gain") args[0] === null ? x.tce_safe_gain(this.e) : x.tce_set_gain(this.e, args[0]);
     this.report();
     answer(true);
@@ -95,17 +108,55 @@ class TcEngine extends AudioWorkletProcessor {
   // small steps first (about 0.15 s) and then plays.
   play(on) {
     this.waiting = on && !this.file && !this.x.tce_ready(this.e);
-    this.x.tce_play(this.e, on && !this.waiting ? 1 : 0);
+    this.runs = on && !this.waiting;
+    if (!on || !this.have || this.place[(this.first + this.have - 1) % this.most].plays) this.x.tce_play(this.e, this.runs ? 1 : 0);
   }
-  playing() { return this.waiting || !!this.x.tce_playing(this.e); }
+  playing() { return this.waiting || (this.most ? this.runs : !!this.x.tce_playing(this.e)); }
   report() {
     this.sinceReport = 0;
-    this.port.postMessage({ time: this.x.tce_time(this.e), beat: this.x.tce_beat(this.e), playing: this.playing() });
+    const at = this.have ? this.place[this.first] : { time: this.x.tce_time(this.e), beat: this.x.tce_beat(this.e) };
+    this.port.postMessage({ time: at.time, beat: at.beat, playing: this.playing() });
+  }
+  empty() {                                                                 // what is in stock won't be heard
+    this.have = this.first = 0;
+    for (const a of this.arrived.splice(0)) this.port.postMessage(a.told);
+  }
+  back() {                                                                  // paused before a change: it starts from what was heard last
+    if (!this.have) return;
+    const at = this.place[this.first].time;
+    this.empty(); this.x.tce_seek(this.e, at);
+  }
+  make(n) {                                                                 // the core's next block, in this.heard
+    this.x.tce_process(this.e, this.out, this.out + 4 * 128, n);
+    if (!this.heard || this.heard[0].buffer !== this.x.memory.buffer || this.heard[0].length !== n)      // the core's memory moves when it grows
+      this.heard = [0, 1].map((c) => new Float32Array(this.x.memory.buffer, this.out + c * 4 * 128, n));
+    if (this.coming && !this.x.tce_changing(this.e)) {                      // the new mix is what is heard from here
+      const told = { id: this.coming.id, value: this.mixInfo() };
+      this.coming = null;
+      if (this.runs && this.most) this.arrived.push({ after: this.have, told });
+      else { this.port.postMessage(told); this.report(); }
+    }
+    if (this.next) this.change();
+  }
+  // A phone's processor is slow for a moment now and then: when the work grows, or for no reason we can see. Then the sound comes
+  // from stock and less is made: never more than 85% of the time is spent on it while there is stock. The stock grows back after.
+  // Date.now counts whole milliseconds, which is right on average.
+  refill(n) {
+    const x = this.x;
+    this.spare = Math.min(8, this.spare + 850 * n / sampleRate);
+    for (let k = 0; k < 3 && this.have < this.most && x.tce_playing(this.e) && (!this.have || this.spare > 0); k++) {
+      const t = Date.now(), at = (this.first + this.have) % this.most, place = this.place[at];
+      this.make(n);
+      for (const c of [0, 1]) this.stock[c].set(this.heard[c], at * 128);
+      place.time = x.tce_time(this.e); place.beat = x.tce_beat(this.e); place.plays = !!x.tce_playing(this.e);
+      this.have++;
+      this.spare -= Date.now() - t;
+    }
   }
   // Sound that starts or stops from one sample to the next ticks. So a start comes up over 5 ms, and after a stop the last
   // sample dies away over about as long.
   soften(out, n) {
-    const plays = !!this.x.tce_playing(this.e), was = this.sounds;
+    const plays = this.runs, was = this.sounds;
     if (!plays && !was && !this.fading) return;
     let end = plays ? n : 0;                                                // where the sound stops in this block
     if (!plays && was) for (end = n; end && !out[0][end - 1] && !(out[1] && out[1][end - 1]); end--);
@@ -126,18 +177,21 @@ class TcEngine extends AudioWorkletProcessor {
     if (!this.e) return false;                                              // closed: the browser may let go of it
     const n = out[0].length;
     if (this.waiting) this.play(true);
-    this.x.tce_process(this.e, this.out, this.out + 4 * 128, n);
-    if (!this.heard || this.heard[0].buffer !== this.x.memory.buffer || this.heard[0].length !== n)      // the core's memory moves when it grows
-      this.heard = [0, 1].map((c) => new Float32Array(this.x.memory.buffer, this.out + c * 4 * 128, n));
-    out[0].set(this.heard[0]);
-    if (out[1]) out[1].set(this.heard[1]);
-    if (!this.file) this.soften(out, n);
-    if (this.coming && !this.x.tce_changing(this.e)) {                      // the new mix is what is heard now
-      this.port.postMessage({ id: this.coming.id, value: this.mixInfo() });
-      this.coming = null;
-      this.report();
+    if (this.runs && this.most) {
+      this.refill(n);
+      if (this.have) {
+        const at = this.first * 128;
+        for (let c = 0; c < out.length; c++) out[c].set(this.stock[Math.min(c, 1)].subarray(at, at + n));
+        this.runs = this.place[this.first].plays;
+        this.first = (this.first + 1) % this.most; this.have--;
+        for (const a of this.arrived) a.after--;
+        while (this.arrived.length && this.arrived[0].after < 0) { this.port.postMessage(this.arrived.shift().told); this.report(); }
+      } else this.runs = false;
+    } else {
+      this.make(n);
+      for (let c = 0; c < Math.min(2, out.length); c++) out[c].set(this.heard[c]);
     }
-    if (this.next) this.change();
+    if (!this.file) this.soften(out, n);
     if ((this.sinceReport += n) > sampleRate / 20) this.report();
     return true;
   }
