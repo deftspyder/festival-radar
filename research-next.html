@@ -2361,7 +2361,7 @@ function oSelect(id, play, auto) {
   ui.sel = id;
   if (auto && tcOK(OPTS[id])) {
     let t = 0; const draw = () => { clearTimeout(t); if (TC.begun === draw) TC.begun = null; if (ui.view === "one" && ui.sel === id) renderOne(); };
-    t = setTimeout(draw, 800); TC.begun = draw;              // at the latest: songs still to download, or a mix that can't play
+    t = setTimeout(draw, 3000); TC.begun = draw;             // at the latest (songs still to download, a mix that can't play). A slow phone needs about a second to set a mix up: drawn sooner, it holds the sound back
     return oLoadPlay(OPTS[id]);
   }
   renderOne();

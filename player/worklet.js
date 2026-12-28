@@ -12,6 +12,9 @@ class TcEngine extends AudioWorkletProcessor {
     this.out = this.x.malloc(2 * 128 * 4);
     this.sinceReport = 0;
     this.file = options.processorOptions.file;                             // makes a file, not live sound: nothing to wait for
+    this.last = [0, 0];               // the last sample heard, and what is left of it after a stop
+    this.sounds = this.fading = false;
+    this.fade = Math.round(sampleRate * 0.005);
     this.waiting = false;             // asked to play, but the core still warms up
     this.decks = [null, null];        // the song each deck holds
     this.coming = this.next = null;   // a change of mix: the one the core is preparing or fading in, and the one after that
@@ -99,6 +102,26 @@ class TcEngine extends AudioWorkletProcessor {
     this.sinceReport = 0;
     this.port.postMessage({ time: this.x.tce_time(this.e), beat: this.x.tce_beat(this.e), playing: this.playing() });
   }
+  // Sound that starts or stops from one sample to the next ticks. So a start comes up over 5 ms, and after a stop the last
+  // sample dies away over about as long.
+  soften(out, n) {
+    const plays = !!this.x.tce_playing(this.e), was = this.sounds;
+    if (!plays && !was && !this.fading) return;
+    let end = plays ? n : 0;                                                // where the sound stops in this block
+    if (!plays && was) for (end = n; end && !out[0][end - 1] && !(out[1] && out[1][end - 1]); end--);
+    if (plays && !was) this.up = 0;
+    const down = Math.exp(-5 / this.fade);
+    for (let c = 0; c < out.length; c++) {
+      const o = out[c];
+      if (this.up < this.fade) for (let i = 0; i < end; i++) o[i] *= Math.min(1, (this.up + i) / this.fade);
+      let v = end ? o[end - 1] : this.last[c];
+      for (let i = end; i < n; i++) o[i] = v *= down;
+      this.last[c] = v;
+    }
+    this.up += end;
+    this.sounds = plays;
+    this.fading = !plays && Math.max(...this.last.map(Math.abs)) > 1e-5;
+  }
   process(inputs, [out]) {
     if (!this.e) return false;                                              // closed: the browser may let go of it
     const n = out[0].length;
@@ -108,6 +131,7 @@ class TcEngine extends AudioWorkletProcessor {
       this.heard = [0, 1].map((c) => new Float32Array(this.x.memory.buffer, this.out + c * 4 * 128, n));
     out[0].set(this.heard[0]);
     if (out[1]) out[1].set(this.heard[1]);
+    if (!this.file) this.soften(out, n);
     if (this.coming && !this.x.tce_changing(this.e)) {                      // the new mix is what is heard now
       this.port.postMessage({ id: this.coming.id, value: this.mixInfo() });
       this.coming = null;
