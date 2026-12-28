@@ -1325,6 +1325,13 @@ ui.hOpen = undefined;              // the activity open on the home (one at a ti
    [&set=<id|all>] for a list, or &pair=<code>[&opt=<option id>][&set=<id>] for one pair. Back returns there, to the set
    when one is given. Without these the page is as it always was. */
 const QS = new URLSearchParams(location.search), FROM = QS.get("from") === "tower", clean = k => FROM ? (QS.get(k) || "").replace(/[^\w~.:-]/g, "") : "";
+if (FROM) {
+/* Left for another app and closed by the phone meanwhile (Bill, 28 Dec 2026): the phone app opens here again. The address is
+   noted only while this page is in the background, and forgotten when you come back or go to another page. tower/app.js reads it. */
+(() => { let gone = 0; const K = "tc-place-url";
+  addEventListener("pagehide", () => { gone = 1; localStorage.removeItem(K); }); addEventListener("pageshow", () => { gone = 0; });
+  document.addEventListener("visibilitychange", () => { if (gone) return; if (document.hidden) localStorage.setItem(K, JSON.stringify({ t: Date.now(), u: location.pathname.split("/").slice(-2).join("/") + location.search + location.hash })); else localStorage.removeItem(K); }); })();
+}
 const LINK = { act: clean("act"), pair: clean("pair").toUpperCase(), opt: clean("opt"), set: clean("set") === "all" ? "" : clean("set") };
 ui.direct = false;                 // on the list or pair the app opened: Back leaves the page
 ui.dp = null;                      // the one pair the app opened

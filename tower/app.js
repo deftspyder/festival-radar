@@ -566,11 +566,15 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
   const url = v => { const h = hash(v); return location.pathname + location.search + (h === " " ? "" : h); };
   function nav(v) { S.stack.push(S.view); S.view = v; S.sheet = null; S.toast = null; if (v.n !== "listen") stop(); history.pushState({ d: S.stack.length }, "", url(v)); }
   function swap(v) { S.view = v; S.sheet = null; history.replaceState({ d: S.stack.length }, "", url(v)); }
+  // Back only closed a panel: step forward again onto the screen's own entry. Not a new entry: Chrome's Back button skips
+  // the screen before one that was added without a tap, so the next Back left the app instead of going Home (28 Dec 2026)
+  let unT = 0;
+  function stay() { S.unpop = 1; clearTimeout(unT); unT = setTimeout(() => { S.unpop = 0; }, 800); history.forward(); }
   addEventListener("popstate", () => {
     if (S.unpop) { S.unpop = 0; return; }
     if (S.first && !S.sheet) { S.stack = []; S.view = { n: "home" }; return history.back(); }      // Back on the first screen leaves, as on Home
-    if (S.sheet) { S.sheet = null; if (PL.one) stop(); history.pushState({ d: S.stack.length, first: S.first }, "", url(S.view)); return draw(); }
-    if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }
+    if (S.sheet) { S.sheet = null; if (PL.one) stop(); stay(); return draw(); }
+    if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; stay(); return draw(); }
     if (S.view.n === "new") { S.view = { n: "name" }; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }      // one step back: the name
     if (S.view.n === "plot" || S.view.n === "addnew") TC.stopPlan();
     if (S.view.n === "scan" && SC.run) { SC.run.own = false; SC.quiet(true); } stop(); yieldScan(); if (!S.keep) S.toast = null; S.keep = 0; S.view = S.stack.pop() || { n: "home" }; draw();
@@ -770,6 +774,14 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
     return { views: V, sheet: sh, pq: sh && p.pq || "", lq: whole && p.lq || "", fq: whole && p.fq || "", y: whole ? p.y : 0, sy: sh ? p.sy : 0 };
   }
   async function boot() {
+    // the phone closed the app while a mix or Arrivals was open in the background: back there (those pages note it)
+    try { const u = JSON.parse(localStorage.getItem("tc-place-url") || "null"); localStorage.removeItem("tc-place-url");
+      if (u && navigator.onLine !== false && Date.now() - u.t < 4 * 3600e3 && !location.hash && !location.search && /^(festival-radar\/|[^/]*\/)?(research-next\.html|arrivals\/(audition\.html)?)\?[^#]*from=tower/.test(u.u)) {
+        // as its own step after this page has loaded, so the phone's Back leads here again: to the set the mix belongs to, else Home
+        const to = "../" + u.u.replace(/^.*?(research-next\.html|arrivals\/)/, "$1"), set = (/[?&]set=([\w~.:-]+)/.exec(to) || [])[1];
+        if (set) history.replaceState(history.state, "", "#set=" + set);
+        if (document.readyState !== "complete") await new Promise(r => addEventListener("load", r, { once: true }));
+        setTimeout(() => { location.href = to; }, 0); return; } } catch (e) {}
     draw();
     const here = Promise.all([KP.start(), SC.start()]);
     // with no signal, or one too weak to answer, it opens from what the phone kept

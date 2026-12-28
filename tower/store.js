@@ -103,10 +103,11 @@
     Object.assign(D, { me: u, sets: new Map(s.sets), shared: s.shared, songs: s.songs, playlists: s.playlists, five: new Map(s.five), synced: s.synced, ready: true, offline: !soon, old: soon ? 0 : s.at, early: soon ? s.at : false }); OUT = readOut();
     loadLib((D.shared || {}).library); return true;
   }
-  async function loadSets() {
+  let setsAt = 0;
+  async function loadSets(only) {              // only: just these sets, the ones a change of yours waits on
     try {
-      const rows = await all(() => sb.from("tc_sets").select("id,value").neq("id", "_library").neq("id", "_model").order("id"));
-      D.noTable = false; D.sets = new Map(); D.shared = null;
+      const rows = await all(() => only ? sb.from("tc_sets").select("id,value").in("id", only).order("id") : sb.from("tc_sets").select("id,value").neq("id", "_library").neq("id", "_model").order("id"));
+      D.noTable = false; if (only) only.forEach(i => { if (i !== "_shared") D.sets.delete(i); }); else { D.sets = new Map(); D.shared = null; setsAt = Date.now(); }
       for (const r of rows) if (r.id === "_shared") D.shared = r.value; else D.sets.set(r.id, r.value);
       loadLib((D.shared || {}).library); snap();
     } catch (e) { if (/^(42P01|PGRST205)$/.test(e.code || "")) D.noTable = true; else throw e; }
@@ -169,6 +170,8 @@
     for (const e of mine().filter(x => x.done && isDel(x) && !D.sets.has(x.set))) mine().filter(x => x.set === e.set).forEach(drop);      // a deleted set: nothing of it is left to show
     for (const e of mine().filter(x => x.done)) { const v = e.set === "_shared" ? D.shared : D.sets.get(e.set); if (v && (v.seen || 0) >= e.id) drop(e); }
   }
+  // has your PC sent anything since this phone last read it all? One small question; unsure counts as yes
+  async function synced() { try { const { data, error } = await sb.from("tc_meta").select("key,value").eq("key", "sync").maybeSingle(); return !!error || (((data || {}).value || {}).at || 0) !== D.synced; } catch (e) { return true; } }
   let polling = 0;
   async function poll(full) {
     clearTimeout(polling);
@@ -176,7 +179,8 @@
     else if (!document.hidden && D.me && !D.early) {      // early: the first answer is still on its way
       try {
         if (mine().some(e => !e.id)) await send();
-        if (full || D.old) await load(); else { await loadSets(); await settle(); }
+        if (full && !D.old && D.ready) full = await synced();      // back at the front: everything again only if your PC has sent since
+        if (full || D.old) await load(); else { const w = [...new Set(mine().map(e => e.set))]; await loadSets(w.length && Date.now() - setsAt < 30000 ? w : null); await settle(); }      // while a change waits (every 3 s): only its set; all of them every 30 s as always
         D.offline = false;
       } catch (e) { D.offline = true; }
       onChange();
