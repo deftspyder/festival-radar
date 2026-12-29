@@ -198,7 +198,7 @@
       return old[key] || { key, from: a.occ, to: b.occ, status: "missing", readiness: "blocked", mix_id: null, style: null, fix: null, local: 1 }; });
   }
   function useMix(j, o) { Object.assign(j, { mix_id: o.id, style: null, status: "ok", readiness: "ready", fix: null, local: 1 }); }
-  function autoSelect(doc) { doc.joins.forEach((j, i) => { if (j.status !== "missing") return; const o = approved(doc.items[i], doc.items[i + 1])[0]; if (o) useMix(j, o); }); }
+  function autoSelect(doc) { doc.joins.forEach((j, i) => { if (j.status !== "missing") return; const [a, b] = [doc.items[i], doc.items[i + 1]], no = T.skipped ? T.skipped(doc.id, a.track, b.track) : [], o = approved(a, b).find(x => !no.includes(x.id)); if (o) useMix(j, o); }); }
   const take = (list, occ) => { const i = list.findIndex(x => x.occ === occ); return i < 0 ? null : list.splice(i, 1)[0]; };
   const songOf = ref => {
     const s = ((D.shared || {}).arrivals || []).find(x => x.ref === ref); if (s) return clone(s);
@@ -206,6 +206,9 @@
     const t = /^t:(\d+)$/.exec(ref), q = t && D.songs[t[1]];
     return q ? { ref, track: q.id, title: q.title, artist: q.artist, duration_s: q.duration, bpm: q.bpm, cam: q.cam, analysed: true } : { ref, track: null, title: "Song", artist: "", duration_s: 0 };
   };
+  /* how much shorter a set is because its songs overlap: at each approved transition the first song stops early and the next one is under way
+     already. Only for transitions this phone has the times of; your PC sends the exact length */
+  function saved(d) { const by = {}; D.five.forEach(l => l.forEach(o => { by[o.id] = o; })); return d.joins.reduce((t, j, i) => { const o = !T.isOpen(j) && by[j.mix_id], q = o && ((o.data || {}).live || {}).def, a = d.items[i]; return q && q.a && q.b && a ? t + Math.max(0, (a.duration_s || 0) - (q.a.claim_from_s || a.duration_s || 0)) + Math.max(0, q.b.entry_s || 0) : t; }, 0); }
   const OPS = {
     rename(d, o) { d.name = o.name; },
     add_standby(d, o) { d.standby.push(Object.assign(songOf(o.ref), { occ: o.key })); },
@@ -215,6 +218,7 @@
     remove_item(d, o) { const s = take(d.items, o.occ); if (s) { d.standby.push(s); est(d, -(s.duration_s || 0)); rejoin(d); } },
     set_order(d, o) { order(d, o.order); },
     select_mix(d, o) { const j = d.joins.find(x => x.key === o.join), all = [...D.five.values()].flat(), m = all.find(x => x.id === o.mix_id); if (j && m) useMix(j, m); },
+    clear_mix(d, o) { const j = d.joins.find(x => x.key === o.join); if (j) Object.assign(j, { mix_id: null, style: null, status: "missing", readiness: "blocked", fix: null, local: 1 }); },
     auto_select(d) { autoSelect(d); },
     place_added(d, o) { o.occs.forEach(k => { const x = d.standby.find(y => y.occ === ((d.keys || {})[k] || k)); if (x) x.placing = 1; }); },      // your PC finds the place
     plot(d, o) { if (o.standby) { const s = d.standby.filter(x => x.analysed !== false); s.forEach(x => { take(d.standby, x.occ); d.items.push(x); est(d, x.duration_s || 0); }); rejoin(d); autoSelect(d); } },
@@ -228,6 +232,7 @@
   }
   function apply(d, e) {
     const p = e.payload || {};
+    const was = saved(d);
     if (e.kind === "edit") { const nm = d.keys || {}; for (const o of p.ops) if (OPS[o.op]) OPS[o.op](d, Object.assign({}, o, nm[o.occ] ? { occ: nm[o.occ] } : {})); d.dirty = true; }
     else if (e.kind === "undo") { if (e.snap) Object.assign(d, clone(e.snap)); }
     else if (e.kind === "save") d.dirty = false;
@@ -235,6 +240,7 @@
       const n = Number(e.at).toString(36); (p.songs || []).forEach((ref, i) => d.standby.push(Object.assign(songOf(ref), { occ: `n${i}.${n}` })));
       order(d, p.order.map(k => /^n\d+$/.test(k) ? `${k}.${n}` : k)); autoSelect(d); d.dirty = true;
     }
+    if (e.kind === "edit" || e.kind === "use_plan") d.duration_s = Math.max(0, (d.duration_s || 0) + was - saved(d));
   }
   function fresh(e) {                        // a set just made here, before the PC has published it
     const p = e.payload, now = e.at / 1000;
@@ -280,7 +286,13 @@
   const HIST = {};                           // set id -> what it looked like before each change made on this screen, for Undo
   const pic = d => { const { name, items, standby, joins, duration_s, duration_confirmed, dirty } = d; return clone({ name, items, standby, joins, duration_s, duration_confirmed, dirty }); };
   function edit(id, kind, payload) { const d = show(id); if (!d) return; (HIST[id] ||= []).push(pic(d)); return add(id, kind, payload); }
-  const reorder = ops => ({ ops: ops.concat({ op: "auto_select", keep_user: true }) });
+  // your PC gives each new spot the best approved transition. With one taken out of this set in play, the phone names each pick instead
+  function reorder(id, ops) {
+    const d = show(id), sk = d && T.skipped && d.items.concat(d.standby).some((a, i, L) => L.some(b => T.skipped(id, a.track, b.track).length));
+    if (!sk) return { ops: ops.concat({ op: "auto_select", keep_user: true }) };
+    ops.forEach(o => { if (OPS[o.op]) OPS[o.op](d, Object.assign({}, o, (d.keys || {})[o.occ] ? { occ: d.keys[o.occ] } : {})); }); const open = d.joins.filter(j => j.status === "missing").map(j => j.key); autoSelect(d);
+    return { ops: ops.concat(d.joins.filter(j => open.includes(j.key) && j.mix_id).map(j => ({ op: "select_mix", join: j.key, mix_id: j.mix_id }))) };
+  }
   const FINE = {};
   function heights(txt, m) {                 // a waveform file as m heights, the highest 1
     const bin = atob(JSON.parse(txt).data), n = Math.floor(bin.length / 3), v = [];
@@ -292,7 +304,7 @@
     on(change, refused) { onChange = change; onRefused = refused; },
     pending: () => mine().length,
     away: () => !D.synced || Date.now() / 1000 - Math.max(D.synced, (D.shared || {}).at || 0) > 600,      // the PC reports every 3 minutes: three missed in a row
-    ops: (id, ops) => edit(id, "edit", { ops }), move: (id, ops) => edit(id, "edit", reorder(ops)),
+    ops: (id, ops) => edit(id, "edit", { ops }), move: (id, ops) => edit(id, "edit", reorder(id, ops)),
     usePlan: (id, songs, ord) => edit(id, "use_plan", { songs, order: ord }),
     canUndo: d => !!((HIST[d.id] || []).length || d.can_undo),
     undo(id) { const snap = (HIST[id] || []).pop(); return add(id, "undo", {}, snap); },
