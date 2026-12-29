@@ -62,7 +62,9 @@ window.TCWanted = function (X, FL) {
     return `<button class="f-mbk" data-a="mclose" aria-label="Close" tabindex="-1"></button><div class="f-mnu ${so ? "" : "f-mexp"}" role="group" aria-label="${so ? "Sort" : "Export songs to"}">${l.map(([k, t, no]) => { const b = act((so ? "wby:" : "wexp:") + k, `${t}${no ? `<span class="f-nf">${no}</span>` : ""}${so && k === by() ? ic("ok") : ""}`, "", so ? `aria-pressed="${k === by()}"` : no || !n ? "disabled" : ""); return so || S.ss || k !== "mornye" || no ? b : `<div class="f-mrw ${auto() ? "f-on" : ""}">${b}${act("wauto", "Auto<i></i>", "f-swt", `role="switch" aria-checked="${auto()}" aria-label="Export to Mornye automatically"`)}</div>`; }).join("")}</div>`;
   }
   // Mornye waits for you to verify: your PC stops trying until you have (Bill, 29 Dec 2026). One notice for all the songs it holds up
-  const verify = L => { const n = L.filter(r => r.pc_status === "verification" && r.up).length; return n && pcOk() ? `<div class="f-vfy" role="status">${ic("tri").replace('"i"', '"i f-al"')}<div><b>Mornye needs you to verify</b><p>On your PC. ${pl(n, "song")} ${n === 1 ? "is" : "are"} waiting for it.</p></div></div>` : ""; };
+  // "I've verified" exports those songs again (sent.mornye), which tells the PC to go on; the notice stays away unless the PC reports it anew
+  const held = L => L.filter(r => r.pc_status === "verification" && r.up && !(Date.parse((r.sent || {}).mornye) >= Date.parse(r.pc_status_at)));
+  const verify = L => { const n = held(L).length; return n && pcOk() ? `<div class="f-vfy" role="status">${ic("tri").replace('"i"', '"i f-al"')}<div><b>Mornye needs you to verify</b><p>On your PC, ${pl(n, "song")} waiting</p></div>${act("wverified", "I've verified", "f-key")}</div>` : ""; };
   V.wanted = () => {
     const L = rows(), n = picked(L).length, f = finding(), un = L.filter(r => r.up), ex = L.filter(r => !r.up); let body;
     if (!ready()) body = `<div class="f-none">${S.ar && !S.ar.off && S.ar.total === 0 ? "<p>Arrivals isn't switched on for this account.</p>" : S.ar && S.ar.off ? "<p>Wanted needs a signal.</p>" : '<span class="spin"></span>'}</div>`;
@@ -95,6 +97,8 @@ window.TCWanted = function (X, FL) {
     wcg(i) { i = +i; S.cg = S.cg === i ? null : i; draw(); const e = $(".f-cg"); if (e && !calm()) e.animate([{ height: "0px" }, { height: e.offsetHeight + "px" }], FL.EASE); return 1; },
     wretry(i) { const r = rows().find(q => q.track_id === +i); if (!r) return; if (X.noSignal()) return say("Mornye needs a signal."); S.cg = null; later({ way: "mornye", ids: [+i], at: new Date().toISOString() }); if (S.ar) S.ar.wanted = count(); say(`Trying ${r.title} again`, 0, "unexp"); },
     wforget(i) { const r = rows().find(q => q.track_id === +i); if (!r) return; if (X.noSignal()) return say("That needs a signal."); S.cg = null; later({ forget: +i }); if (S.ar) S.ar.wanted = count(); say(`${r.title} is off the list`, 0, "unexp"); },
+    async wverified() { const ids = held(rows()).map(r => r.track_id); if (!ids.length) return; if (X.noSignal()) return say("That needs a signal."); flush();
+      try { await AR.markSent(ids, "mornye"); say(`Mornye goes on with ${pl(ids.length, "song")}`); } catch (e) { say("Couldn't reach your PC. Check your connection."); } },
     wauto() { const on = !auto(), n = count(); later({ auto: on }); say(on ? n ? `Automatic on, ${pl(n, "song")} ${n === 1 ? "goes" : "go"} to Mornye` : "Automatic on" : "Automatic off", 0, "unexp"); },
     unexp() { clearTimeout(ot); out = null; try { localStorage.removeItem(OK); } catch (e) {} S.toast = S.mn = null; if (S.ar) S.ar.wanted = count(); },
   });
