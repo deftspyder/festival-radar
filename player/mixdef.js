@@ -44,11 +44,27 @@
     return n - 1;
   }
   const ownHeard = (own, n) => { const v = own.lines.Bv, i = v.findIndex((p) => p[1] > 0); return r4(n * v[Math.max(0, i - 1)][0]); };
-  function ownLanes({ own, both_bass, exit, n, t, lane }) {                     // draws the lanes; returns the beat where A leaves
+  // where A leaves, in mix beats
+  function ownOut(own, n) {
+    const av = own.lines.Av, last = av.reduce((k, p, i) => p[1] > 0 ? i : k, 0);
+    return last === av.length - 1 ? n : Math.max(1, even(av[last + 1][0] * n));
+  }
+  // where the person put the effects, in whole mix beats: { effect: [start, end] or [start, end, caught] }
+  function ownMoved(own, fx, n, out) {
+    const got = {};
+    for (const f in own.at || {}) if (fx.includes(f)) {
+      const w = own.at[f].map((v) => even(v * n));
+      if (f === "loop_roll") got[f] = [Math.max(0, Math.min(w[0], out - 2)), out];
+      else if (f === "reverb") { const c = Math.max(1, w[2]); got[f] = [Math.min(w[0], c - 1), Math.max(w[1], c + 1), c]; }
+      else { const s = Math.max(f === "echo" ? 1 : 0, Math.min(w[0], f === "echo" ? n : n - 1)); got[f] = [s, Math.max(w[1], s + 1)]; }
+    }
+    return got;
+  }
+  function ownLanes({ own, both_bass, exit, n, t, lane, out }) {                // draws the lanes; returns the beat where A leaves
     const L = {};
     for (const k in own.lines) L[k] = own.lines[k] && own.lines[k].map(([x, v]) => [x * n, v]);
     let av = L.Av;
-    const last = av.reduce((k, p, i) => p[1] > 0 ? i : k, 0), out = last === av.length - 1 ? n : Math.max(1, even(av[last + 1][0]));
+    const last = av.reduce((k, p, i) => p[1] > 0 ? i : k, 0);
     if (exit) {                                                                // the last way down of A ends at the floor instead of at nothing
       const i = Math.min(last + 1, av.length - 1); let j = i;
       while (j && av[j - 1][1] >= av[j][1]) j--;
@@ -70,9 +86,11 @@
     return out;
   }
   const even = (x) => { const f = Math.floor(x), d = x - f; return d < .5 || (d === .5 && f % 2 === 0) ? f : f + 1; };   // as Python rounds
+  // where the effects the person moved play in this definition, in mix beats
+  const moved = (def) => { const { own, fx } = def.recipe, n = def.tempo.overlap_beats; return own ? ownMoved(own, fx, n, ownOut(own, n)) : {}; };
   // the lines of a mix, without its effects. The bass swap is there also where these two parts have no bass to swap
   function lines(def) {
-    if (def.recipe.own) return JSON.parse(JSON.stringify((({ lines, hp, bands, cut }) => ({ lines, hp, bands, cut }))(def.recipe.own)));
+    if (def.recipe.own) return JSON.parse(JSON.stringify((({ lines, hp, bands, cut, at }) => Object.assign({ lines, hp, bands, cut }, at && { at }))(def.recipe.own)));
     const plain = JSON.parse(JSON.stringify(def)); plain.recipe.both_bass = true;
     if (!def.recipe.mix) plain.compiled_from = {};                               // the type that plays, also where its effects are what made it one
     const md = remix(plain, { fx: [] }), n = md.tempo.overlap_beats, L = {}, hp = { A: true, B: false }, r2 = (v) => Math.round(v * 100) / 100;
@@ -138,9 +156,10 @@
     t.overlap_beats = n;
     t.overlap_s = r4(cum(n, t));
     const h = cut ? n : own ? ownSwap(own, n) : Math.round(n * swap), last = (t.a_beat_s + (n - 1) * t.b_beat_s) / n, one = beatAt(t, last);
-    const exit = fx.filter((f) => EXIT_FX.includes(f)), lanes = [], events = [], floor = exit.length ? EXIT_FLOOR : 0;
+    const oOut = own && ownOut(own, n), moved = own ? ownMoved(own, fx, n, oOut) : {};
+    const exit = fx.filter((f) => EXIT_FX.includes(f)), leaves = exit.filter((f) => !moved[f] || moved[f][f === "echo" ? 0 : moved[f].length - 1] >= oOut - 1), lanes = [], events = [], floor = exit.length ? EXIT_FLOOR : 0;
     const lane = (deck, control, points, interp = "linear") => lanes.push({ deck, control, interp, points: points.map(([at, v]) => ({ at: r4(at), v: r4(v) })) });
-    const out = own ? ownLanes({ own, both_bass: was.both_bass, exit: exit.length > 0, n, t, lane }) : vol === "center" ? h : n, outS = out === n ? t.overlap_s : timeAt(t, out), outBeat = out === n ? last : outS - timeAt(t, out - 1);
+    const out = own ? ownLanes({ own, both_bass: was.both_bass, exit: leaves.length > 0, n, t, lane, out: oOut }) : vol === "center" ? h : n, outS = out === n ? t.overlap_s : timeAt(t, out), outBeat = out === n ? last : outS - timeAt(t, out - 1);
     const back = (k) => beatAt(t, outS - k * outBeat), fade = (x0, x1) => [[x0, 1], [x1, floor], ...(floor ? [[x1, 0]] : [])];
     const both = (a, b, interp) => { lane("a", "volume", a, interp); lane("b", "volume", b, interp); };
     if (own) { /* drawn above */ } else if (cut) both([[0, 1], [n, 1], [n, 0]], [[0, 0], [n, 0], [n, 1]]);
@@ -160,13 +179,16 @@
       if (flt === "lp_hp" || flt === "hp_hp") lane("a", "filter_hp", [[h, HP_OPEN], [n, floor && flt === "hp_hp" ? EXIT_HZ : 2000]], "exp");
       if (flt === "hp_half") lane("a", "filter_hp", [[h, HP_OPEN], [n, 400]], "exp");
     }
-    if (fx.includes("flanger")) lane("a", "fx_flanger", [[0, 0], [h, 1]]);
-    if (fx.includes("filter_sweep")) lane("a", "fx_filter_sweep", [[cut || out !== n ? 0 : h, HP_OPEN], [out, 2000]], "exp");
+    if (moved.flanger) { const [s, e] = moved.flanger; lane("a", "fx_flanger", [[s, 0], [(s + e) / 2, 1], [e, 1], ...(e < n ? [[e, 0]] : [])]); }
+    else if (fx.includes("flanger")) lane("a", "fx_flanger", [[0, 0], [h, 1]]);
+    if (moved.filter_sweep) { const [s, e] = moved.filter_sweep; lane("a", "fx_filter_sweep", [[s, HP_OPEN], [e, 2000], ...(e < n ? [[e, HP_OPEN]] : [])], "exp"); }
+    else if (fx.includes("filter_sweep")) lane("a", "fx_filter_sweep", [[cut || out !== n ? 0 : h, HP_OPEN], [out, 2000]], "exp");
     const event = (name, at, len, params) => { if (exit.includes(name)) events.push({ deck: "a", fx: name, at: r4(at), len: len === null ? null : r4(len), params }); };
-    event("brake", back(2), out - back(2), {});
-    event("loop_roll", back(4), out - back(4), { slices: [2, 4, 8] });
-    event("echo", out, null, { delay_beats: 1, feedback: 0.75, repeats: 10 });
-    event("reverb", out, null, Object.assign({ rt60_s: 4, in_beats: 2 }, level && { level: level / 100 }));
+    const span = (f, k) => moved[f] || [back(k), out], [s1, e1] = span("brake", 2), [s2, e2] = span("loop_roll", 4), ec = moved.echo || [out], rv = moved.reverb || [out - 2, null, out];
+    event("brake", s1, e1 - s1, {});
+    event("loop_roll", s2, e2 - s2, { slices: [2, 4, 8] });
+    event("echo", ec[0], null, { delay_beats: 1, feedback: moved.echo ? r4(Math.pow(0.75, 10 / (ec[1] - ec[0]))) : 0.75, repeats: 10 });
+    event("reverb", rv[2], null, Object.assign({ rt60_s: moved.reverb ? r4(Math.min(8, Math.max(1, 1.5 * (timeAt(t, rv[1]) - timeAt(t, rv[2]))))) : 4, in_beats: rv[2] - rv[0] }, level && { level: level / 100 }));
     const d2 = t.b_beat_s, b = md.b;
     b.start_s = r4(b.entry_s - (cut ? n * d2 : 0));
     b.end_s = r4(b.start_s + n * d2);
@@ -183,6 +205,6 @@
     delete md.requires;
     return md;
   }
-  const api = { STYLES, EXIT_FX, DURING_FX, levelOf, remix, timeAt, beatAt, lines, place, first, lineAt };
+  const api = { STYLES, EXIT_FX, DURING_FX, levelOf, remix, timeAt, beatAt, lines, moved, place, first, lineAt };
   if (typeof module !== "undefined") module.exports = api; else root.TcMixdef = api;
 })(typeof window === "undefined" ? globalThis : window);
