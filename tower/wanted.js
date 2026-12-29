@@ -12,9 +12,11 @@ window.TCWanted = function (X, FL) {
   const OK = "tc-export"; let out = ls.get(OK, null), ot = 0;                   // { way, ids, at } or { auto }
   const later = o => { flush(); out = o; ls.set(OK, o); clearTimeout(ot); ot = setTimeout(flush, 5000); };
   async function flush() {
-    const o = out; if (!o || !ready()) return; clearTimeout(ot); out = null; try { localStorage.removeItem(OK); } catch (e) {}
+    const o = out; if (!o || !ready()) return; clearTimeout(ot); out = null;
     if (S.toast && S.toast.u === "unexp") S.toast = null;
-    try { if ("auto" in o) await AR.pcAsk({ want_auto: o.auto }); else await AR.markSent(o.ids, o.way); } catch (e) { say("auto" in o ? e.message || "Couldn't reach your PC's settings." : o.way === "mornye" ? "Couldn't export to Mornye. Check your connection." : "The file is made, but couldn't be noted here. Check your connection."); }
+    try { if ("auto" in o) await AR.pcAsk({ want_auto: o.auto }); else await AR.markSent(o.ids.filter(i => !(Date.parse(((AR.st.reviews.get(i) || {}).sent || {})[o.way]) >= Date.parse(o.at))), o.way); } catch (e) { say("auto" in o ? e.message || "Couldn't reach your PC's settings." : o.way === "mornye" ? "Couldn't export to Mornye. Check your connection." : "The file is made, but couldn't be noted here. Check your connection."); }
+    // only now: if the phone closed the app meanwhile, the note is still there and it is written the next time (not twice, see above)
+    try { if (localStorage.getItem(OK) === JSON.stringify(o)) localStorage.removeItem(OK); } catch (e) {}
     seen();
   }
   const auto = () => out && "auto" in out ? out.auto : AR.autoOn();
@@ -107,7 +109,7 @@ window.TCWanted = function (X, FL) {
   let on = 0;
   return {
     count, flush,
-    after() { if (S.view.n !== "charts") folAt = null; if (S.view.n === "wanted") { exLine(); putMenu(); if (!on && ready()) { on = 1; AR.watchMine(() => { if (S.ar) S.ar.wanted = count(); if (["home", "wanted"].includes(S.view.n)) draw(); }); } } },
+    after() { if (S.view.n !== "charts") folAt = null; if (S.view.n === "wanted") { exLine(); putMenu(); if (!on && ready()) { on = 1; if (!ot) flush(); AR.watchMine(() => { if (S.ar) S.ar.wanted = count(); if (["home", "wanted"].includes(S.view.n)) draw(); }); } } },
     leave() { S.ss = S.mn = null; S.vq = S.cq = ""; flush(); },
   };
 };

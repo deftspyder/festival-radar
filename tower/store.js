@@ -169,6 +169,22 @@
     }
     for (const e of mine().filter(x => x.done && isDel(x) && !D.sets.has(x.set))) mine().filter(x => x.set === e.set).forEach(drop);      // a deleted set: nothing of it is left to show
     for (const e of mine().filter(x => x.done)) { const v = e.set === "_shared" ? D.shared : D.sets.get(e.set); if (v && (v.seen || 0) >= e.id) drop(e); }
+    takeUses();
+  }
+  /* what you chose with "Use in set" in the Transition Editor (tower/editor.js leaves it in tc-use): the set plays it as soon as that
+     transition is approved on your PC. And a transition you took out of a set stays out, also when your PC filled the spot again. */
+  const putBack = new Set();                 // once per visit for each, so a PC that says no is never asked again and again
+  function takeUses() {
+    const change = (id, op) => { const d = show(id), was = d.dirty; add(id, "edit", { ops: [op] }); if (!was) add(id, "save", {}); }, spot = (d, a, b) => d && d.joins.find((j, i) => d.items[i].track === a && d.items[i + 1].track === b);
+    const left = (Array.isArray(ls.get("tc-use", [])) ? ls.get("tc-use", []) : []).filter(u => {
+      if (!u || Date.now() - u.at > 7 * 864e5) return false;
+      const d = show(u.set), j = spot(d, u.a, u.b); if (!d) return !D.sets.size; if (!j) return false;
+      const m = (D.five.get(u.a + ">" + u.b) || []).find(o => { const v = (o.data || {}).variant; return u.id ? o.id === u.id : v && v.base === u.way ? !(u.had || []).includes(o.id) && (v.mix || "tower") === u.style : o.id === u.way && u.style === "tower" && (!u.as || u.as === "tower"); });
+      if (!m) return true;
+      if (T.unskip) T.unskip(u.set, u.a, u.b, m.id); if (j.mix_id !== m.id) change(u.set, { op: "select_mix", join: j.key, mix_id: m.id }); return false; });
+    ls.set("tc-use", left);
+    if (T.skips) for (const [id, a, b, x] of T.skips()) { const d = show(id), j = d && !d.waiting && spot(d, a, b); if (!j || !j.mix_id || !x.includes(j.mix_id) || putBack.has(id + j.key + j.mix_id)) continue; putBack.add(id + j.key + j.mix_id);
+      const o = (D.five.get(a + ">" + b) || []).find(y => !x.includes(y.id)); change(id, o ? { op: "select_mix", join: j.key, mix_id: o.id } : { op: "clear_mix", join: j.key }); }
   }
   // has your PC sent anything since this phone last read it all? One small question; unsure counts as yes
   async function synced() { try { const { data, error } = await sb.from("tc_meta").select("key,value").eq("key", "sync").maybeSingle(); return !!error || (((data || {}).value || {}).at || 0) !== D.synced; } catch (e) { return true; } }

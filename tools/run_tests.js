@@ -9,7 +9,7 @@
 const fs = require('fs'), os = require('os'), path = require('path'); const { spawn, execFileSync } = require('child_process');
 const root = path.resolve(__dirname, '..'), rel = f => path.relative(root, f).split(path.sep).join('/'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
 const TC = path.resolve(process.env.TC_REPO || path.join(root, '../tower-control')), PY = process.env.TC_PYTHON || 'python3', JOBS = +process.env.JOBS || Math.min(4, os.cpus().length);
-const songs = fs.mkdtempSync(path.join(os.tmpdir(), 'fr-songs-')), ORT = process.env.ORT_DIST || path.join(songs, 'node_modules/onnxruntime-web/dist'), SONGS = ['live', 'found', 'mixes', 'offline'];
+const songs = fs.mkdtempSync(path.join(os.tmpdir(), 'fr-songs-')), ORT = process.env.ORT_DIST || path.join(songs, 'node_modules/onnxruntime-web/dist'), SONGS = ['live', 'editor', 'found', 'mixes', 'offline'];
 const SLOW_FIRST = ['outbox', 'scan', 'reviewed', 'links', 'offline', 'approval', 'mixes', 'audition_done', 'audition_title_fit'];
 // app_test runs its own parts at once and live_test listens to sound as it plays: crowded, they fail now and then without a fault
 const BY_ITSELF = ['app'], LAST = ['live'], LIVE_PARTS = ['play', 'change', 'sound', 'kept'];

@@ -20,7 +20,7 @@ const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/
   const browser = await chromium.launch(), ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await ctx.addInitScript(() => { window.__FLAGS = { delay: 50 }; try { localStorage.setItem('tc-music-asked', '1'); } catch (e) {} window.__loaded = Date.now(); });
   const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
-  const open = async () => { await p.goto(base + '/tower/'); await p.waitForSelector('.home'); };
+  const open = async () => { await p.goto(base + '/tower/'); await p.waitForSelector('.f-home'); };
   const front = () => p.evaluate(() => { Date.now = (t => () => t() + 120000)(Date.now.bind(Date)); document.dispatchEvent(new Event('visibilitychange')); });   // back to the front, two minutes later
   const marker = () => p.evaluate(() => [...document.styleSheets].some(x => [...x.cssRules].some(r => r.cssText.includes('--deploy'))) ? 'two' : '');
   await open(); await p.waitForFunction(() => navigator.serviceWorker.controller); await open(); await p.waitForTimeout(1500);      // the copy is made
@@ -37,11 +37,11 @@ const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/
   await p.click('[data-a^="open:"]'); await p.waitForFunction(() => /#set=/.test(location.hash)); await front(); await p.waitForTimeout(1500);
   assert.strictEqual(await p.evaluate(() => window.__loaded), first, 'never inside a set');
   assert.ok(/#set=/.test(p.url()), 'the set is still on screen');
-  await p.evaluate(() => history.back()); await p.waitForSelector('.home'); await p.waitForTimeout(300);
+  await p.evaluate(() => history.back()); await p.waitForSelector('.f-home'); await p.waitForTimeout(300);
   assert.strictEqual(await p.evaluate(() => window.__loaded), first, 'and not at the moment you get back to Home either');
   await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });      // the next time the app comes to the front on Home
 
-  await p.waitForFunction(t => window.__loaded && window.__loaded !== t, first, { timeout: 10000 }); await p.waitForSelector('.home');
+  await p.waitForFunction(t => window.__loaded && window.__loaded !== t, first, { timeout: 10000 }); await p.waitForSelector('.f-home');
   assert.strictEqual(await marker(), 'two', 'the newer page is the one on screen');
   const second = await p.evaluate(() => window.__loaded); await p.waitForTimeout(2500);
   assert.strictEqual(await p.evaluate(() => window.__loaded), second, 'and it loads again once, not in a loop');

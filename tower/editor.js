@@ -66,9 +66,10 @@ window.TcEditor = R => {
     $("teRp").onclick = () => { const n = (rp() + 1) % 3; SET.all = n === 1; SET.loop = n === 2; write("tcr-all", SET.all ? 1 : 0); write("tcr-loop", SET.loop ? 1 : 0); R.controls(); };
     $("teNx").onclick = () => step(1);
     $("teBk").onclick = () => { const g = gm(), o = cur(); if (g && PL.is(o) && PL.time - from(g) > 2) return R.seek(from(g)); step(-1); };
+    for (const n of ["pointerup", "pointercancel"]) row().addEventListener(n, () => setTimeout(() => { if (!touch) place(); }, 0));      // a block let go: its card, which may have moved along
     row().addEventListener("scroll", scrolled, { passive: true });
-    row().addEventListener("touchstart", () => { touch = true; }, { passive: true });
-    for (const n of ["touchend", "touchcancel"]) row().addEventListener(n, () => { touch = false; scrolled(); }, { passive: true });
+    // the end of a touch goes to what it started on, also when that was drawn again meanwhile and is no longer in the row
+    row().addEventListener("touchstart", e => { touch = true; aim = 0; const t = e.target, end = () => { t.removeEventListener("touchend", end); t.removeEventListener("touchcancel", end); touch = false; scrolled(); }; t.addEventListener("touchend", end); t.addEventListener("touchcancel", end); }, { passive: true });
   }
   const rp = () => SET.loop ? 2 : SET.all ? 1 : 0;
   const gm = () => { const o = cur(); return o && R.geom(R.heard(o)); }, from = g => SET.tight && g ? Math.max(0, g.bIn - LEAD * 240 / (g.A.bpm || 120)) : 0, to = g => SET.tight ? g.aOut : g.secs;
@@ -84,7 +85,7 @@ window.TcEditor = R => {
   }
 
   /* ---------- the cards: one per transition, the open one holds the waveform ---------- */
-  let touch = false, idle = 0, was = "";
+  let touch = false, idle = 0, was = "", aim = 0;         // aim: until when the row is on its way to the open card by itself
   function cards() {
     const r = row(), L = W(), box = $("oWaveBox"), bars = $("teBars"), key = L.map(o => o.id).join("|"), s = inSet();
     if (!L.length) { r.innerHTML = `<div class="te-w on lone"><p></p><div class="te-m"></div></div>`; r.firstChild.append(box, bars); r.dataset.k = ""; $("teDots").innerHTML = ""; $("teDots").dataset.k = ""; return; }
@@ -95,9 +96,9 @@ window.TcEditor = R => {
       c.dataset.way = o.id; c.classList.toggle("on", isOn); c.classList.toggle("ins", !!set); c.setAttribute("aria-pressed", isOn); c.setAttribute("role", isOn ? "group" : "button"); if (isOn) c.removeAttribute("tabindex"); else c.tabIndex = 0;
       c.setAttribute("aria-label", name(o)); c.onclick = isOn ? null : () => go(o.id);
       const t = `<b>${esc(name(o))}</b><span> · ${MX.own(o) ? "Yours" : "Score " + Math.round(o.score)}</span>`; if (c.dataset.t !== t) { c.dataset.t = t; c.firstChild.innerHTML = t; }
-      const m = MX.canDrag(o) ? MX.card(o, isOn) : R.spotMap(o); if (c.dataset.m !== m) { c.dataset.m = m; c.children[1].innerHTML = m; }
+      const m = (MX.canDrag(o) ? MX.card(o, isOn) : R.spotMap(o)).replace(/y2="\d"/, 'y2="100%"'); if (c.dataset.m !== m) { c.dataset.m = m; c.children[1].innerHTML = m; }
       if (isOn && box.parentNode !== c) c.append(box, bars); });
-    const x = was !== ui.sel && was !== ""; was = ui.sel; place(!x); dots();
+    const x = was !== ui.sel && was !== ""; was = ui.sel; place(!x || MX.dragging()); dots();
     requestAnimationFrame(near);
   }
   // the cards beside the open one show their own waveform, so a swipe has something to land on
@@ -107,11 +108,12 @@ window.TcEditor = R => {
       if (cv.dataset.k === key) continue; cv.dataset.k = key; const q = R.canvasOf(cv); q.g.clearRect(0, 0, q.w, q.h); if (g) R.waveBody(q.g, q.w, q.h, h, g, wa, wb); }
   }
   const spots = r => { const m = r.children[0].offsetLeft, max = r.scrollWidth - r.clientWidth; return [...r.children].map(c => Math.min(max, c.offsetLeft - m)); };
-  function place(calm) { const r = row(), i = W().findIndex(o => o.id === ui.sel); if (i < 0 || touch || MX.dragging()) return; const x = spots(r)[i]; if (Math.abs(r.scrollLeft - x) > 1) r.scrollTo({ left: x, behavior: calm || still ? "auto" : "smooth" }); }
+  function place(calm) { const r = row(), i = W().findIndex(o => o.id === ui.sel); if (i < 0 || (touch && !MX.dragging())) return; const x = spots(r)[i]; if (Math.abs(r.scrollLeft - x) > 1) { aim = Date.now() + 1000; r.scrollTo({ left: x, behavior: calm || still ? "auto" : "smooth" }); } }
   function scrolled() { dots(); clearTimeout(idle); idle = setTimeout(settle, 130); }
   function settle() {
     const r = row(), L = W(); if (!r || touch || slide || MX.dragging() || ui.view !== "one" || !L.length) return;
     const p = spots(r), x = r.scrollLeft, i = L.findIndex(o => o.id === ui.sel), off = x - p[i]; let to = p.reduce((b, q, k) => Math.abs(q - x) < Math.abs(p[b] - x) ? k : b, 0);
+    if (i >= 0 && Date.now() < aim) { if (Math.abs(off) > 1) { clearTimeout(idle); idle = setTimeout(settle, 130); } else aim = 0; return; }
     if (to === i && Math.abs(off) > 40) to = Math.max(0, Math.min(L.length - 1, to + Math.sign(off)));
     if (to !== i) go(L[to].id); else if (Math.abs(off) > 1) place();
   }
@@ -149,6 +151,9 @@ window.TcEditor = R => {
     const l = b.querySelector("span"); l.style.left = g.bIn / g.secs * 100 + "%"; l.style.right = 100 - g.aOut / g.secs * 100 + "%"; b.querySelector("b").textContent = `${n} bars`; b.firstChild.disabled = !many; b.firstChild.setAttribute("aria-label", `${n} bars${many ? ", tap for the next length" : ""}`);
     const [x, y] = $("teEnds").children; $("teEnds").hidden = !SET.tight; x.style.cssText = `left:0;width:${from(g) / g.secs * 100}%`; y.style.cssText = `right:0;width:${100 - to(g) / g.secs * 100}%`;
   }
+  function words() {
+    for (const e of document.querySelectorAll("#oEmpty b, #oEmpty span, #oNext .sub")) if (/\bmix(es)?\b/i.test(e.textContent)) e.textContent = e.textContent.replace(/\bmix\b/g, "transition").replace(/\bmixes\b/g, "transitions").replace(/\bMixes\b/g, "Transitions");      // his word for it (29 Dec)
+  }
   function tiles(o) {
     const e = $("oTry"); if (!e.classList.contains("icons")) return;
     e.querySelectorAll(".o-types button > span").forEach(s => { if (/ blend$/.test(s.textContent)) s.textContent = short(s.textContent); });
@@ -163,5 +168,5 @@ window.TcEditor = R => {
   // Tight ends where the transition ends; Repeat all goes to the next one
   const tick = () => { if (!SET.tight || MX.editing() || PL.paused || !PL.is(cur())) return false; const g = gm(); if (!g || PL.time < g.aOut || PL.time > g.aOut + 1) return false; PL.stop(); PL.paused = true; PL.pos = 0; R.ended(); return true; };
   const ended = () => { if (SET.loop || !SET.all || MX.editing() || W().length < 2) return false; PL.paused = true; PL.pos = 0; step(1, true); return true; };
-  return { on, load, build, cards, after, tiles, controls, tick, ended, flush, start: g => from(g), clock: (t, g) => Math.max(0, t - from(g)), useSet, go, tidy: () => { document.body.classList.remove("te", "te-rev"); hush(); } };
+  return { on, load, build, cards, near, words, after, tiles, controls, tick, ended, flush, start: g => from(g), clock: (t, g) => Math.max(0, t - from(g)), useSet, go, tidy: () => { document.body.classList.remove("te", "te-rev"); hush(); } };
 };

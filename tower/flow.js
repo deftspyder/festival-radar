@@ -98,6 +98,8 @@ window.TCFlow = function (X) {
   const SPOT = ls.get("tc-spot", {}), spotOf = (id, a, b) => (SPOT[id] || {})[a + ">" + b] || { o: [], x: [] };
   const setSpot = (id, a, b, v) => { (SPOT[id] ||= {})[a + ">" + b] = v; ls.set("tc-spot", SPOT); };
   TC.skipped = (id, a, b) => spotOf(id, a, b).x;
+  TC.unskip = (id, a, b, o) => { const q = spotOf(id, a, b); if (q.x.includes(o)) setSpot(id, a, b, { o: q.o, x: q.x.filter(y => y !== o) }); };
+  TC.skips = () => Object.entries(SPOT).flatMap(([id, L]) => Object.entries(L).filter(([, q]) => q.x.length).map(([k, q]) => [id, ...k.split(">").map(Number), q.x]));
   const partsOf = o => { const d = o.data || {}, lab = (t, q, i) => (q || {}).label || (((D.songs[t] || {}).sections || []).find(y => y.i === i) || {}).label || ""; return [lab(o.a, d.sa, d.a_sec), lab(o.b, d.sb, d.b_sec)]; };
   const wayName = o => { const [a, b] = partsOf(o); return a && b ? `${esc(a)}<u> → </u>${esc(b)}` : "Transition"; };
   const styleName = o => X.styleOf(o) || (o.style && X.STYLE[o.style]) || "";
@@ -230,6 +232,7 @@ window.TCFlow = function (X) {
     if (ok && d.moved && x) {
       if (d.hot === "rm") { if (inSet >= 0) TC.move(s.id, [{ op: "remove_item", occ: d.x }, { op: "remove_standby", occ: d.x }]); else TC.ops(s.id, [{ op: "remove_standby", occ: d.x }]); say(`${x.title} removed`, s.id); }
       else if (d.hot === "sb") { if (inSet >= 0) { TC.move(s.id, [{ op: "remove_item", occ: d.x }]); say(`${x.title} in Standby`, s.id); } }
+      else if (inSet < 0 && x.placing) say("Your PC is placing it");
       else if (d.at != null) { const i = inSet >= 0 && inSet < d.at ? d.at - 1 : d.at; if (inSet !== i) { TC.move(s.id, [{ op: inSet >= 0 ? "move_item" : "insert_item", occ: d.x, index: i }]); glow([x.ref]); if (inSet < 0) say("Song placed", s.id); } }
     }
     draw();

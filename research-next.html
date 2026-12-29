@@ -1193,7 +1193,7 @@ function renderOne() {
   $("oRates").classList.toggle("off", mute);
   for (const id of ["oPlay", "oBack", "oLoop"]) $(id).disabled = mute;
   if (TE.on()) TE.after(o);
-  oControls(); oPrompt(); oDraw(true); renderUpNext();
+  oControls(); oPrompt(); oDraw(true); renderUpNext(); if (TE.on()) TE.words();
 }
 // under the main screen: the pairs up next, solid when every spot is on your phone, greyed while the PC makes them
 function renderUpNext() {
@@ -2021,6 +2021,7 @@ function oDraw(full) {
     c.fillStyle = "#141415"; c.fillRect(0, 0, w, h);
     if (gm) waveBody(c, w, h, o, gm, wa, wb);
     oCache = { key, off };
+    if (TE.on()) requestAnimationFrame(TE.near);
   }
   g.clearRect(0, 0, w, h); g.drawImage(oCache.off, 0, 0, w, h);
   if (gm && PL.is(o0)) {

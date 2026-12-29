@@ -35,7 +35,7 @@
   const MEASURED = [["f:ms", null, "Ona Reyes - Measured.wav", 48044, "Measured", "Ona Reyes", 260, 126, "7A", "measured"]];
   function pub(db, v) {                       // joins, length and places as the PC would publish them
     const old = Object.fromEntries(v.joins.map(j => [j.key, j]));
-    v.joins = v.items.slice(1).map((b, i) => { const a = v.items[i], key = a.occ + ">" + b.occ, k = old[key]; if (k && k.mix_id) return Object.assign(k, { local: undefined }); const o = best(db, a.track, b.track);
+    v.joins = v.items.slice(1).map((b, i) => { const a = v.items[i], key = a.occ + ">" + b.occ, k = old[key]; if (k && (k.mix_id || v.cleared && v.cleared[key])) return Object.assign(k, { local: undefined }); const o = best(db, a.track, b.track);
       return { key, from: a.occ, to: b.occ, status: o ? "ok" : "missing", readiness: o ? "ready" : "blocked", mix_id: o ? o.id : null, style: o ? o.data.pv.mix : null, fix: o ? null : "listen" }; });
     const len = L => L.reduce((t, x) => t + x.duration_s, 0) - Math.max(0, L.length - 1) * 31; v.duration_s = len(v.items); v.duration_confirmed = true;
     v.places = {}; v.standby.forEach(x => { v.places[x.occ] = Array.from({ length: v.items.length + 1 }, (_, i) => { const a = v.items[i - 1], b = v.items[i], d = Math.min(...[a, b].filter(Boolean).map(y => Math.abs(y.bpm - x.bpm) * 6 + Math.abs(parseInt(y.cam) - parseInt(x.cam)) * 5), 60);
@@ -60,6 +60,7 @@
       const row = DB.sets.find(r => r.id === e.set_id), fin = (outcome, more) => { e.synced_at = new Date().toISOString(); e.result = Object.assign({ outcome, error: null }, more); };
       if (F.refuse) { fin("refused", { error: F.refuse }); F.refuse = ""; continue; }
       if (e.kind === "plan") { fin("applied", { plan: plan(row.value, e.payload) }); continue; }
+      if (row) for (const o of e.payload.ops || []) if (o.op === "clear_mix") (row.value.cleared ||= {})[o.join] = 1; else if (o.op === "auto_select") row.value.cleared = {};      // taken out stays open, until a change that chooses again
       const T = window.TC, mine = JSON.parse(localStorage.getItem("tc-set-outbox") || "[]"); if (mine.some(x => x.set === e.set_id && x.kind !== "plan" && (!x.id || x.id > e.id))) { if (DB.edits.some(x => !x.synced_at && x.id > e.id && x.set_id === e.set_id && x.kind !== "plan")) { fin("applied"); continue; } return; }
       if (e.kind === "edit" && e.payload.ops[0].op === "delete_set") { DB.sets = DB.sets.filter(x => x !== row); fin("applied"); continue; }
       const d = T.show(e.set_id); if (!d) { fin("refused", { error: "This set isn't on your PC any more." }); continue; }

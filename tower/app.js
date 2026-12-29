@@ -610,7 +610,7 @@ ${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"}
   // it was opened from Needs You: back there while something is left
   function needs(w) { if (!w.needs || !FL.nAlerts()) return; leave(); S.stack = []; S.view = { n: "home" }; history.replaceState({ d: 0 }, "", url(S.view)); S.sheet = ["needs"]; }
   async function loadArrivals() {
-    if (noSignal()) { S.ar = { total: "", charts: [], off: 1 }; if (S.view.n === "home") draw(); return; }
+    if (noSignal()) { S.ar = { total: "", charts: [], off: 1, wanted: WN.count() }; if (S.view.n === "home") draw(); return; }
     try { const g = await AR.boot(); if (!g || !g.ok) { S.ar = { total: 0, charts: [] }; return; }
       const base = s => s.replace(/-hype$/, ""), q = AR.queue(), n = {}; q.forEach(r => { n[base(r.chart)] = (n[base(r.chart)] || 0) + 1; });
       S.ar = { total: q.length, wanted: 0, charts: [...new Set(AR.st.subs.map(base))].filter(c => n[c]).map(c => ({ slug: AR.st.subs.includes(c) ? c : c + "-hype", n: n[c], name: AR.chartName(AR.st.subs.includes(c) ? c : c + "-hype") + (AR.st.subs.includes(c) && AR.st.subs.includes(c + "-hype") ? " + Hype" : "") })) }; }
