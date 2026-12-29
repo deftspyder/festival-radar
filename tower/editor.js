@@ -1,6 +1,6 @@
 /* The Transition Editor on the phone (Bill, 29 Dec 2026, from the set flow mockup): Research's one pair, laid out the new way when
    the phone app opened it. The parts, the player and the ratings stay Research's own; this places them and adds the row of
-   transitions on top, the cards you swipe, "Use in set", Full or Tight, and Repeat. The page behind New is tower/mixes.js. */
+   transitions on top, the cards you swipe, "Use in set", Full or Tight, and Repeat. The page behind New and behind the pencil is tower/mixes.js. */
 window.TcEditor = R => {
   "use strict";
   const { $, esc, ui, PL, SET, MX } = R, on = R.on, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -9,6 +9,7 @@ window.TcEditor = R => {
   const kb = k => { const m = /^(1[0-2]|[1-9])([AB])$/.exec(k || ""); return m ? `<i class="te-k" style="background:#${KEY[m[1] - 1].substr(m[2] === "B" ? 6 : 0, 6)}">${k}</i>` : ""; };
   const svg = (d, x = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${x}><path d="${d}"/></svg>`;
   const OK = "M5 12.5l4.5 4.5L19 7.5", RPT = "M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z";
+  const PENCIL = "M4 20h4L19 9l-4-4L4 16zM13 7l4 4";
   const FULL = svg("M3 9.5v5M7.5 6.5v11M12 3.5v17M16.5 6.5v11M21 9.5v5"), TIGHT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 9.5v5M21 9.5v5" opacity=".3"/><path d="M7.5 6.5v11M12 3.5v17M16.5 6.5v11"/></svg>`;
   const LEAD = 2;                                            // Tight plays this many bars before the second song comes in, and as many after the first one is gone (Bill, 29 Dec 2026)
   SET.tight = read("tcr-tight", 0) === 1; SET.all = read("tcr-all", 0) === 1;
@@ -23,7 +24,7 @@ window.TcEditor = R => {
     try { const { data } = await R.sb.from("tc_sets").select("id,value").eq("id", R.link.set).maybeSingle(); if (data) { DOC = data.value; if (ui.view === "one") R.renderOne(); } } catch (e) {}
   }
   const spec = id => { const o = R.opts()[id], v = o && o.data.variant; return o ? v && v.mix && R.opts()[v.base] ? { way: v.base, style: v.mix } : { way: o.id, style: "tower" } : null; };
-  const good = o => R.liveOK(o) ? MX.all().filter(s => R.triedIn(o, s) === 5) : R.rating(o.id) === 5 ? ["tower"] : [];
+  const good = o => R.liveOK(o) ? MX.all(o).filter(s => R.triedIn(o, s) === 5) : R.rating(o.id) === 5 ? ["tower"] : [];
   function inSet() {
     const o = cur(); if (!o) return null; if (P) return P;
     const [a, b] = pair(o), u = uses().filter(x => x.a === a && x.b === b && (!R.link.set || x.set === R.link.set)).pop(); if (u) return u;
@@ -58,6 +59,7 @@ window.TcEditor = R => {
     const s = document.createElement("div"); s.id = "teEnds"; s.innerHTML = "<s></s><s></s>"; $("oWave").after(s);
     const b = document.createElement("div"); b.id = "teBars"; b.className = "te-b"; b.innerHTML = `<button type="button"><span><b></b></span></button>`; b.firstChild.onclick = e => { e.stopPropagation(); R.barsNext(); };
     $("oWaveBox").after(b);
+    const e = document.createElement("button"); e.type = "button"; e.id = "teEd"; e.setAttribute("aria-label", "Edit this transition only"); e.innerHTML = svg(PENCIL); e.onclick = q => { q.stopPropagation(); MX.open("one"); }; b.after(e);
     const t = $("oPlay").parentNode;
     for (const [id, col] of [["teTi", 1], ["teBk", 2], ["teNx", 4], ["teRp", 5]]) { const c = document.createElement("div"); c.className = "te-c"; c.style.gridColumn = col; c.innerHTML = `<button type="button" id="${id}"></button><span></span>`; t.append(c); }
     $("teBk").innerHTML = svg("M18 5v14L8 12zM5 5h2.5v14H5z"); $("teBk").setAttribute("aria-label", "Back, to the start or the transition before");
@@ -87,8 +89,8 @@ window.TcEditor = R => {
   /* ---------- the cards: one per transition, the open one holds the waveform ---------- */
   let touch = false, idle = 0, was = "", aim = 0;         // aim: until when the row is on its way to the open card by itself
   function cards() {
-    const r = row(), L = W(), box = $("oWaveBox"), bars = $("teBars"), key = L.map(o => o.id).join("|"), s = inSet();
-    if (!L.length) { r.innerHTML = `<div class="te-w on lone"><p></p><div class="te-m"></div></div>`; r.firstChild.append(box, bars); r.dataset.k = ""; $("teDots").innerHTML = ""; $("teDots").dataset.k = ""; return; }
+    const r = row(), L = W(), box = $("oWaveBox"), bars = $("teBars"), pen = $("teEd"), key = L.map(o => o.id).join("|"), s = inSet();
+    if (!L.length) { r.innerHTML = `<div class="te-w on lone"><p></p><div class="te-m"></div></div>`; r.firstChild.append(box, bars, pen); r.dataset.k = ""; $("teDots").innerHTML = ""; $("teDots").dataset.k = ""; return; }
     if (r.dataset.k !== key) {
       const at = r.scrollLeft; r.innerHTML = L.map(() => `<div class="te-w"><p></p><div class="te-m"></div><div class="o-wave te-g"><canvas></canvas></div></div>`).join(""); r.dataset.k = key; r.scrollLeft = at;
     }
@@ -97,7 +99,7 @@ window.TcEditor = R => {
       c.setAttribute("aria-label", name(o)); c.onclick = isOn ? null : () => go(o.id);
       const t = `<b>${esc(name(o))}</b><span> · ${MX.own(o) ? "Yours" : "Score " + Math.round(o.score)}</span>`; if (c.dataset.t !== t) { c.dataset.t = t; c.firstChild.innerHTML = t; }
       const m = (MX.canDrag(o) ? MX.card(o, isOn) : R.spotMap(o)).replace(/y2="\d"/, 'y2="100%"'); if (c.dataset.m !== m) { c.dataset.m = m; c.children[1].innerHTML = m; }
-      if (isOn && box.parentNode !== c) c.append(box, bars); });
+      if (isOn && box.parentNode !== c) c.append(box, bars, pen); });
     const x = was !== ui.sel && was !== ""; was = ui.sel; place(!x || MX.dragging()); dots();
     requestAnimationFrame(near);
   }
@@ -145,6 +147,7 @@ window.TcEditor = R => {
   function after(o) {
     document.body.classList.toggle("te-rev", !one());
     $("oKey").innerHTML = $("oKey").innerHTML.replace("VOL", "Vol").replace("BASS", "Bass").replace("FILTER", "Filter");
+    $("teEd").hidden = !(o && MX.on() && R.tcOK(o) && R.liveOK(o));
     if (!o) { $("teBars").hidden = true; return; }
     for (const [id, t] of [["oA", o.a], ["oB", o.b]]) { const s = R.song(t); $(id).innerHTML = `<span>${esc(s.title || R.shortT(s))}</span>${kb(s.cam)}<small>${Math.round(s.bpm)}</small>`; }
     const g = gm(), b = $("teBars"), n = R.liveOK(o) ? R.barsFor(o) : g && Math.round((g.aOut - g.bIn) * (g.A.bpm || 120) / 240), many = R.liveOK(o) && R.barsChoices(o).length > 1; b.hidden = !g; if (!g) return;
@@ -157,7 +160,7 @@ window.TcEditor = R => {
   function tiles(o) {
     const e = $("oTry"); if (!e.classList.contains("icons")) return;
     e.querySelectorAll(".o-types button > span").forEach(s => { if (/ blend$/.test(s.textContent)) s.textContent = short(s.textContent); });
-    const b = document.createElement("button"); b.type = "button"; b.id = "teNew"; b.setAttribute("aria-label", "New transition: draw your own lines"); b.innerHTML = svg("M12 5v14M5 12h14") + "<span>New</span>"; b.disabled = !(MX.on() && R.tcOK(o) && R.liveOK(o)); b.onclick = MX.open; e.append(b);
+    const b = document.createElement("button"); b.type = "button"; b.id = "teNew"; b.setAttribute("aria-label", "New tile: draw your own lines, for any song"); b.innerHTML = svg("M12 5v14M5 12h14") + "<span>New</span>"; b.disabled = !(MX.on() && R.tcOK(o) && R.liveOK(o)); b.onclick = () => MX.open("new"); e.append(b);
   }
   function controls() {
     if (!$("teTi")) return; const n = rp(), t = $("teTi"), r = $("teRp"), off = $("oPlay").disabled, few = W().length < 2;

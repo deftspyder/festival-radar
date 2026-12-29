@@ -2,6 +2,9 @@
    saving, the mix panel, and dragging where a song goes out and the next comes in.
    The PC keeps them (Tower Control: tower/own_mixes.py, docs/contracts/phone-sets.md, row `_shared`). This shows what the PC
    sent with this phone's own unsent changes on top. What a mix does is worked out in player/mixdef.js, never here.
+   Two ways into the editor (Bill, 29 Dec 2026): New makes a tile for any song and asks for its name; the pencil on a transition
+   changes that one transition only. Such an edit is kept as an own mix too, named after its transition (editKey), so your PC needs
+   nothing new; it never shows as a tile anywhere else, and its transition keeps one: editing again replaces it.
    Built-in mixes can't be saved over, and a saved mix never changes: saving over one gives it a new id in the same place, so
    ratings and sets keep exactly what was heard.
    Research hands over what it needs (R) and calls the functions returned at the end. */
@@ -63,20 +66,26 @@ window.TcMixes = R => {
   }
 
   /* ---------- the mixes and the panel, with this phone's own changes on top ---------- */
+  const PEN = "\u270e", EDITED = "Edited", isEdit = n => String(n || "").startsWith(PEN), plain = n => String(n || "").replace(/\u270e\S*/g, EDITED);
+  const editKey = o => { const k = PEN + o.id; return k.length <= 24 ? k : PEN + o.id.replace(/\d+/g, n => (+n).toString(36)); };      // a name has 24 letters at most on your PC
+  const editOf = o => o && on() ? state().mixes.find(m => m.only === editKey(o)) || null : null;
+  const fits = (id, o) => { const m = get(id); return !m || !m.only || !!o && m.only === editKey(o); };         // an edit plays in its own transition, nowhere else
+  const withEdit = (L, o) => { const m = editOf(o); return m ? [...L, m.id] : L; };
   function state() {
     let L = ((SHARED || {}).mixes || []).slice(), P = (SHARED || {}).panel || null;
     for (const e of mine()) if (!(e.id && e.id <= ((SHARED || {}).seen || 0))) for (const o of e.payload.ops) {
       if (o.op === "save_mix") { const i = L.findIndex(m => m.id === (o.replaces || o.mix.id)); if (i >= 0) L[i] = o.mix; else L.push(o.mix); if (P && o.replaces) P = P.map(x => x === o.replaces ? o.mix.id : x); }
       else if (o.op === "set_panel") P = o.panel;
     }
-    const all = [...R.STYLES, ...L.map(m => m.id)];
+    L = L.map(m => isEdit(m.name) ? Object.assign({}, m, { name: EDITED, only: m.name }) : m);
+    const tiles = L.filter(m => !m.only), all = [...R.STYLES, ...tiles.map(m => m.id)];
     P = P ? P.filter(x => all.includes(x)) : all;
-    return { mixes: L, panel: P.length ? P : all, all };
+    return { mixes: L, tiles, panel: P.length ? P : all, all };
   }
   const get = id => /^own_/.test(id || "") && on() ? state().mixes.find(m => m.id === id) || null : null;
   const recipe = m => ({ id: m.id, name: m.name, lines: m.lines, hp: m.hp, bands: m.bands, cut: m.cut });
   const levelOf = m => m && (m.fx || []).includes("reverb") && m.reverb_level || 100;
-  const nameOf = (id, def) => R.MIXN[id] || (get(id) || {}).name || ((def || {}).recipe && def.recipe.own && def.recipe.own.id === id && def.recipe.own.name) || null;
+  const nameOf = (id, def) => R.MIXN[id] || (get(id) || {}).name || ((def || {}).recipe && def.recipe.own && def.recipe.own.id === id && plain(def.recipe.own.name)) || null;
 
   /* ---------- how a mix looks: its own lines, and the icons of its effects in the corner ---------- */
   const LINE = { v: ["Volume", "v"], b: ["Bass", "e"], f: ["Filter", "f"] }, REST = { v: 1, b: 1, f: 0 };
@@ -233,12 +242,13 @@ window.TcMixes = R => {
   const change = f => { R.tcChange(() => { f(); E.rev++; E.own = { id: "own_00000000", name: "Edited", lines: clone(E.S.lines), hp: E.hp, bands: E.bands, cut: E.cut }; }); show(); };
   const did = was => { if (JSON.stringify(was) !== JSON.stringify(E.S)) { E.un.push(was); E.re = []; } };
 
-  function open() {
+  // how: "one" = the pencil, only this transition; "new" = the New tile; anything else = Research's own Edit button, as it always was
+  function open(how) {
     const o = R.opts()[ui.sel]; if (!on() || !o || !R.tcOK(o) || !R.liveOK(o) || E) return;
     if (ui.cmp) ui.cmp.run = false; if (ui.pend) R.undo();
     const id = R.tcStyle(o), m = get(id), def = R.tcDef(o).def, L = M.lines(def), fx = def.recipe.fx.slice().sort(), base = m ? { fx: m.fx.slice().sort(), level: levelOf(m) } : { fx: R.liveFx(o).slice().sort(), level: R.ownLevel(o) }, lev = f => f.includes("reverb");
     const S = { lines: L.lines, fx, level: lev(fx) ? R.tcLevel(o) : 100 };
-    E = { opt: o.id, id, name: m ? m.name : R.styleName(id === "tower" ? R.ownStyle(o) : id), mine: !!m, S, from: clone({ lines: L.lines, fx: base.fx, level: lev(base.fx) ? base.level : 100 }), hp: L.hp, bands: L.bands, cut: L.cut, both: def.recipe.both_bass, act: "v", sel: null, un: [], re: [], rev: 0 };
+    E = { how: how === "one" || how === "new" ? how : "", opt: o.id, id, name: m ? m.name : R.styleName(id === "tower" ? R.ownStyle(o) : id), mine: !!m && !m.only, S, from: clone({ lines: L.lines, fx: base.fx, level: lev(base.fx) ? base.level : 100 }), hp: L.hp, bands: L.bands, cut: L.cut, both: def.recipe.both_bass, act: "v", sel: null, un: [], re: [], rev: 0 };
     E.own = { id: "own_00000000", name: "Edited", lines: clone(S.lines), hp: L.hp, bands: L.bands, cut: L.cut };
     const s = document.createElement("section"); s.id = "mxEd"; s.className = "mx-scr"; s.setAttribute("role", "dialog"); s.setAttribute("aria-modal", "true"); s.setAttribute("aria-label", "Edit mix");
     s.innerHTML = `<div class="mx-top"><button type="button" class="mx-key sq" id="mxX" aria-label="Close the editor">${ic("x")}</button><h1><span id="mxName"></span><small id="mxState"></small></h1><button type="button" class="mx-key go" id="mxSave">Save</button></div>
@@ -258,15 +268,15 @@ window.TcMixes = R => {
   function shut(f) { const el = $("mxEd"); if (!E) return; R.tcChange(() => { E = null; drag = null; f && f(); }); cancelAnimationFrame(raf); raf = 0; if (el) el.remove(); document.body.classList.remove("mx-open"); back(); }
   function askClose() {
     if (same()) return shut();
-    R.sheet(`<h2 class="h" id="shTitle">Save your changes first?</h2><p class="small muted">You changed ${esc(E.name)}.</p><button type="button" class="mx-key go" id="mxYes">Save</button><div class="mx-two"><button type="button" class="mx-key" id="mxNo">Don't save</button><button type="button" class="mx-key" data-close>Keep editing</button></div>`);
-    $("mxYes").onclick = saveSheet; $("mxNo").onclick = () => { R.closeSheet(); shut(); };
+    R.sheet(`<h2 class="h" id="shTitle">Save your changes first?</h2>${E.how ? "" : `<p class="small muted">You changed ${esc(E.name)}.</p>`}<button type="button" class="mx-key go" id="mxYes">Save</button><div class="mx-two"><button type="button" class="mx-key" id="mxNo">Don't save</button><button type="button" class="mx-key" data-close>Keep editing</button></div>`);
+    $("mxYes").onclick = save1; $("mxNo").onclick = () => { R.closeSheet(); shut(); };
   }
   window.addEventListener("popstate", () => { if (closing) { closing = false; return; } const go = E ? askClose : $("mxPan") ? panDone : null; if (!go) return; if (E && !same()) try { history.pushState({ mx: 1 }, ""); } catch (e) {} if ($("sheetRoot").innerHTML) R.closeSheet(); go(); });
 
   function show() {
     if (!E || !$("mxEd")) return; const o = opt(); if (!o) return shut();
     const n = beats(), B = n / 4, s = E.sel;
-    $("mxName").textContent = E.name; $("mxState").textContent = same() ? (E.mine ? "Your mix" : "Built-in mix") : "Changed, not saved"; $("mxSave").disabled = same(); $("mxUn").disabled = !E.un.length; $("mxRe").disabled = !E.re.length;
+    $("mxName").textContent = { one: "Edit transition", new: "New tile" }[E.how] || E.name; $("mxState").textContent = E.how === "one" ? (editOf(o) && editOf(o).id !== E.id ? "Replaces your earlier edit here" : "Only this transition") : E.how === "new" ? "For any song" : same() ? (E.mine ? "Your mix" : "Built-in mix") : "Changed, not saved"; $("mxSave").disabled = same(); $("mxUn").disabled = !E.un.length; $("mxRe").disabled = !E.re.length;
     $("mxLines").querySelectorAll("[data-l]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.l === E.act)));
     $("mxFx").querySelectorAll("[data-fx]").forEach(b => { const x = E.S.fx.includes(b.dataset.fx); b.classList.toggle("on", x); b.setAttribute("aria-pressed", String(x)); });
     const g = geo($("mxPic").clientWidth || 300, 1), st = B > 16 ? 4 : B > 8 ? 2 : 1; let r = ""; for (let i = 0; i < B; i += st) if (!i || B - i >= st) r += `<span style="left:${g.X(i / B)}px">${i ? i + 1 : "B in"}</span>`; $("mxRul").innerHTML = r + `<span style="left:${g.X(1)}px">A out</span>`;
@@ -324,7 +334,7 @@ window.TcMixes = R => {
 
   function bind(s) {
     const pic = $("mxPic"), cv = pic.querySelector("canvas"), hop = (a, b) => { if (!a.length || drag) return; change(() => { b.push(clone(E.S)); E.S = a.pop(); E.sel = null; }); };
-    $("mxX").onclick = askClose; $("mxSave").onclick = saveSheet; $("mxUn").onclick = () => hop(E.un, E.re); $("mxRe").onclick = () => hop(E.re, E.un);
+    $("mxX").onclick = askClose; $("mxSave").onclick = save1; $("mxUn").onclick = () => hop(E.un, E.re); $("mxRe").onclick = () => hop(E.re, E.un);
     $("mxRem").onclick = () => change(() => { const w = clone(E.S); E.S.lines[E.sel.k].splice(E.sel.i, 1); E.sel = null; did(w); });
     $("mxLines").onclick = e => { const b = e.target.closest("[data-l]"); if (b) { E.act = b.dataset.l; E.sel = null; show(); } };
     $("mxFx").onclick = e => { const b = e.target.closest("[data-fx]"); if (b) change(() => { const w = clone(E.S), f = b.dataset.fx; E.S.fx = E.S.fx.includes(f) ? E.S.fx.filter(x => x !== f) : [...E.S.fx, f].sort(); if (!E.S.fx.includes("reverb")) E.S.level = 100; did(w); }); };
@@ -357,25 +367,34 @@ window.TcMixes = R => {
 
   /* ---------- saving: a built-in mix can only become a new one ---------- */
   const names = () => [...Object.values(R.MIXN), "Low-pass", "3-band", "High-pass", "Fade in, cut", "Quick cut"];
+  const save1 = () => E.how === "one" ? saveOne() : saveSheet();
+  function drawn(name) {
+    const r4 = t => Math.round(t * 1e4) / 1e4, lines = {}; for (const q in E.S.lines) lines[q] = E.S.lines[q] && E.S.lines[q].map(([t, v]) => [r4(t), v]);
+    return Object.assign({ id: "own_" + hex(8), name, lines, hp: E.hp, bands: E.bands, cut: E.cut, fx: E.S.fx.slice() }, E.S.fx.includes("reverb") && E.S.level !== 100 ? { reverb_level: E.S.level } : {});
+  }
+  function saveOne() {                                       // only this transition: nothing to name or choose
+    const o = opt(), was = editOf(o); if (!was && state().mixes.length >= 60) { R.closeSheet(); return R.toast("Your PC keeps 60 mixes and edits of your own, and that's how many you have."); }
+    const mix = drawn(editKey(o)); R.closeSheet(); add([Object.assign({ op: "save_mix", mix }, was ? { replaces: was.id } : {})]);
+    shut(() => { R.setStyle(mix.id); ui.fx = ui.rv = null; });                                    // its tile lights up, and Use in set is there again: no message on top of them
+  }
   function saveSheet() {
-    const st = state(), used = [...names(), ...st.mixes.map(m => m.name)].map(x => x.toLowerCase()), own = E.mine && st.mixes.find(m => m.id === E.id);
+    const st = state(), used = [...names(), EDITED, ...st.tiles.map(m => m.name)].map(x => x.toLowerCase()), own = E.mine && st.tiles.find(m => m.id === E.id), fresh = E.how === "new";
     let nm = ("My " + E.name.replace(/^My /, "").replace(/ \d+$/, "").replace(/^./, c => c.toLowerCase())).slice(0, 22), k = 2; const first = nm; while (used.includes(nm.toLowerCase())) nm = first + " " + k++;
-    const V = { over: !!own, panel: true, name: nm }, face = `<span class="mx-tile">${icon(E.S.lines)}${badges(E.S.fx)}</span>`;
-    const paint = () => { R.sheet(`<h2 class="h" id="shTitle">Save mix</h2>${own ? `<button type="button" class="mx-opt" role="radio" aria-checked="${V.over}" data-s="over"><span><b>Save over ${esc(own.name)}</b><small>Its button changes to this. Sets that already use it keep the old one.</small></span>${face}</button><button type="button" class="mx-opt" role="radio" aria-checked="${!V.over}" data-s="new"><span><b>Save as a new mix</b><small>${esc(own.name)} stays as it is.</small></span>${face}</button>`
-        : `<div class="mx-lock">${ic("lock")}<span>${esc(E.name)} is built in, so it always stays as it is. This saves as a new mix.</span></div>`}
-        ${V.over ? "" : `<label class="mx-nm" for="mxNam">Name<input id="mxNam" maxlength="24" autocomplete="off" value="${esc(V.name)}"></label><p class="mx-err" id="mxErr" role="alert"></p><button type="button" class="mx-sw" role="switch" aria-checked="${V.panel}" data-s="panel">Show on my mix panel<i></i></button>`}
-        <div class="mx-two"><button type="button" class="mx-key" data-close>Cancel</button><button type="button" class="mx-key go" data-s="ok">${V.over ? "Save over it" : "Save new mix"}</button></div>`);
+    const V = { over: !!own && !fresh, panel: true, name: nm }, face = `<span class="mx-tile">${icon(E.S.lines)}${badges(E.S.fx)}</span>`;
+    const paint = () => { R.sheet(`<h2 class="h" id="shTitle">${fresh ? "Save tile" : "Save mix"}</h2>${own ? `<button type="button" class="mx-opt" role="radio" aria-checked="${V.over}" data-s="over"><span><b>Save over ${esc(own.name)}</b><small>Its button changes to this. Sets that already use it keep the old one.</small></span>${face}</button><button type="button" class="mx-opt" role="radio" aria-checked="${!V.over}" data-s="new"><span><b>Save as a new ${fresh ? "tile" : "mix"}</b><small>${esc(own.name)} stays as it is.</small></span>${face}</button>`
+        : fresh ? `<p class="small muted">You can use it on any song.</p>` : `<div class="mx-lock">${ic("lock")}<span>${esc(E.name)} is built in, so it always stays as it is. This saves as a new mix.</span></div>`}
+        ${V.over ? "" : `<label class="mx-nm" for="mxNam">Name<input id="mxNam" maxlength="24" autocomplete="off" value="${esc(V.name)}"></label><p class="mx-err" id="mxErr" role="alert"></p><button type="button" class="mx-sw" role="switch" aria-checked="${V.panel}" data-s="panel">${fresh ? "Show with my tiles" : "Show on my mix panel"}<i></i></button>`}
+        <div class="mx-two"><button type="button" class="mx-key" data-close>Cancel</button><button type="button" class="mx-key go" data-s="ok">${V.over ? "Save over it" : fresh ? "Save new tile" : "Save new mix"}</button></div>`);
       if ($("mxNam")) $("mxNam").oninput = e => { V.name = e.target.value; $("mxErr").textContent = ""; };
       $("sheetRoot").querySelectorAll("[data-s]").forEach(b => b.onclick = () => ({ over() { V.over = true; paint(); }, new() { V.over = false; paint(); }, panel() { V.panel = !V.panel; b.setAttribute("aria-checked", String(V.panel)); }, ok: save })[b.dataset.s]()); };
     const save = () => {
-      const name = V.over ? own.name : V.name.trim().replace(/\s+/g, " "), hit = st.mixes.find(m => m.name.toLowerCase() === name.toLowerCase());
+      const name = V.over ? own.name : V.name.trim().replace(/\s+/g, " "), hit = st.tiles.find(m => m.name.toLowerCase() === name.toLowerCase());
       if (!V.over) { const bad = !name ? "Give it a name." : hit ? `You already have a mix called ${hit.name}.` : used.includes(name.toLowerCase()) ? `${name} is a built-in name. Pick another.` : st.mixes.length >= 60 ? "You have 60 mixes of your own, as many as fit." : ""; if (bad) return $("mxErr").textContent = bad; }
-      const id = "own_" + hex(8), r4 = t => Math.round(t * 1e4) / 1e4, lines = {}; for (const q in E.S.lines) lines[q] = E.S.lines[q] && E.S.lines[q].map(([t, v]) => [r4(t), v]);
-      const mix = Object.assign({ id, name, lines, hp: E.hp, bands: E.bands, cut: E.cut, fx: E.S.fx.slice() }, E.S.fx.includes("reverb") && E.S.level !== 100 ? { reverb_level: E.S.level } : {});
+      const mix = drawn(name), id = mix.id;
       const ops = [Object.assign({ op: "save_mix", mix }, V.over ? { replaces: own.id } : {})], cur = (SHARED.panel || mine().some(e => e.payload.ops.some(x => x.op === "set_panel"))) ? st.panel : null;
       if (!V.over && (cur ? V.panel : !V.panel)) ops.push({ op: "set_panel", panel: V.panel ? [...st.panel, id] : st.panel });
       R.closeSheet(); add(ops); shut(() => { R.setStyle(id); ui.fx = ui.rv = null; });
-      R.toast(V.over ? `Saved over ${name}.` : V.panel ? `${name} is on your mix panel.` : `${name} is saved. Add it to your panel in Settings.`, 4000);
+      R.toast(V.over ? `Saved over ${name}.` : fresh && V.panel ? `${name} is with your tiles, for any song.` : V.panel ? `${name} is on your mix panel.` : `${name} is saved. Add it to your panel in Settings.`, 4000);
     };
     paint();
   }
@@ -407,6 +426,6 @@ window.TcMixes = R => {
   }
 
   // seen(): what load() brought, to tell whether anything is new
-  return { on, load, seen: () => [SHARED, GAPS, mine()], send, waiting: () => mine().filter(e => !e.id).length, inject, get, recipe, levelOf, nameOf, tile, said, panelIds: () => on() ? state().panel : R.STYLES, all: () => on() ? state().all : R.STYLES, window9, roll,
+  return { on, load, seen: () => [SHARED, GAPS, mine()], send, waiting: () => mine().filter(e => !e.id).length, inject, get, recipe, levelOf, nameOf, plain, isEdit, fits, editOf, tile, said, panelIds: o => on() ? withEdit(state().panel, o) : R.STYLES, all: o => on() ? withEdit(state().all, o) : R.STYLES, window9, roll,
     canDrag, card, bindRow, mineOK, own, gaps, none, tellWay, draftOf, open, controls, panel, count: () => { const s = state(); return [s.panel.length, s.all.length]; }, moveTo, editing: () => E, dragging: () => !!G };
 };

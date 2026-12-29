@@ -148,8 +148,9 @@
   }
   /* the mix chosen for each join, as something to play; null when there is none or this phone can't get at it now */
   function mixesOf(s) { const by = {}; D.five.forEach(l => l.forEach(o => { by[o.id] = o; })); return s.joins.map(j => { const o = !TC.isOpen(j) && by[j.mix_id]; return canHear(o) ? o : null; }); }
-  const styleOf = o => { const pv = (o.data || {}).pv || {}, d = (((o.data || {}).live || {}).def || {}).recipe || {}; return (d.own || {}).name || STYLE[pv.mix] || STYLE[d.style] || STYLE[pv.style] || ""; };
-  const joinName = (s, j) => { if (!TC.isOpen(j)) { const o = [...D.five.values()].flat().find(x => x.id === j.mix_id); return STYLE[j.style] || (o && styleOf(o)) || j.style || "Approved transition"; }
+  const said1 = n => /^\u270e/.test(n || "") ? "Edited" : n;                 // an edit of one transition is stored under that transition (tower/mixes.js editKey)
+  const styleOf = o => { const pv = (o.data || {}).pv || {}, d = (((o.data || {}).live || {}).def || {}).recipe || {}; return said1((d.own || {}).name) || STYLE[pv.mix] || STYLE[d.style] || STYLE[pv.style] || ""; };
+  const joinName = (s, j) => { if (!TC.isOpen(j)) { const o = [...D.five.values()].flat().find(x => x.id === j.mix_id); return STYLE[j.style] || (o && styleOf(o)) || said1(j.style) || "Approved transition"; }
     return j.status === "missing" ? (joinMixes(s, j).length ? "Approved transition ready to use" : "No transition approved yet") : j.status === "ambiguous_recording" ? "Choose the song on your PC" : "Pick another transition"; };
   const ends = (s, j) => [s.items.find(x => x.occ === j.from), s.items.find(x => x.occ === j.to)];
   const joinMixes = (s, j) => TC.approved(...ends(s, j));

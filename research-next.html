@@ -813,7 +813,7 @@ function triedIn(o, s) {
   const v = ((VARS || varsBy()).get(fam(o)) || []).find(x => x.data.variant.mix === s && (own ? fxSaid(liveFx(x), ownLevel(x)) === fxSaid(own.fx, MX.levelOf(own)) : !liveFx(x).length));
   return v ? rating(v.id) : null;
 }
-const triedAny = o => liveOK(o) ? MX.all().some(s => triedIn(o, s) != null) : rating(o.id) != null;
+const triedAny = o => liveOK(o) ? MX.all(o).some(s => triedIn(o, s) != null) : rating(o.id) != null;
 const dotC = r => OR[r - 1][0];   // tried: the rating's own colour
 // up next: your PC's order (the pairs that best complete a set on the template), ready ones first
 function upRank() { const m = new Map(); (ui.aq ? aqOrder().map(q => q.pair) : (META.up_next || {}).pairs || []).forEach((k, i) => m.set(k, i)); return m; }
@@ -833,6 +833,7 @@ function tally(list) {
   return { done, total: list.length, noPv: list.filter(p => !qDone(p) && !needs(p)).length };
 }
 const styleOnly = o => { const v = o.data.variant; if (!v || !v.mix) return false; const b = OPTS[v.base];
+  if (b && tcOK(b) && MX.isEdit((((o.data.live || {}).def || {}).recipe || {}).own?.name)) return true;                  // an edit of that one transition: on its card, also an earlier one
   if (/^own_/.test(v.mix)) { const m = MX.get(v.mix); return !!(b && tcOK(b) && m && MX.panelIds().includes(v.mix)) && fxSaid(liveFx(o), ownLevel(o)) === fxSaid(m.fx, MX.levelOf(m)); }   // its button is on the panel
   return !!(b && (hasStems(b) || tcOK(b))) && !liveFx(o).length; };
 function ways(p) {
@@ -846,7 +847,7 @@ function ways(p) {
 }
 const KIND = { section: "Section", end: "End to start", layer: "Vocal over" };
 function wayName(o, first) {
-  const v = o.data.variant, what = v && (v.what || "").replace(/(, |^)(\d+)-bar overlap/, (m, a, n) => (a && " · ") + n + " bars");
+  const v = o.data.variant, what = v && MX.plain(v.what).replace(/(, |^)(\d+)-bar overlap/, (m, a, n) => (a && " · ") + n + " bars");
   const vm = v && v.mix && MX.nameOf(v.mix, (o.data.live || {}).def);
   if (vm) return [vm, `v${v.n}${what && what !== vm ? " · " + what.replace(vm + " · ", "") : ""}`];
   if (v) return [`v${v.n} · ${v.by === "you" ? "your idea" : "TCM's try"}`, what];
@@ -1107,7 +1108,7 @@ function renderOne() {
     $("oLoop").onclick = () => { SET.loop = !SET.loop; lsSet("tcr-loop", SET.loop ? "1" : "0"); oControls(); };
     $("oCmp").onclick = oCompareBtn;
     $("oBars").onclick = oBarsNext;
-    $("oMore").onclick = waysSheet; $("oEdit").onclick = MX.open; MX.bindRow();
+    $("oMore").onclick = waysSheet; $("oEdit").onclick = () => MX.open(); MX.bindRow();
     $("oRates").querySelectorAll("[data-or]").forEach(b => b.onclick = () => oRate(+b.dataset.or));
     window.TcLevel && TcLevel.hold($("oTry"), '[data-fx="reverb"]', b => { const r = b.getBoundingClientRect(); oLevel(r.left + r.width / 2, r.top); });
     const cv = $("oWave");
@@ -1303,7 +1304,7 @@ const STYLE_SPEC = {   // volume, EQ, filter (null = TCM's own blend: B in to th
   merge: ["ficut", "end", "hp_half"], direct: ["hard", null, null] };
 const STYLE_HINT = { tower: "B in, bass swap halfway, A out", glide: "Smooth fade across the overlap", cruise: "B opens from a low-pass, A closes into one", climb: "B opens up, A thins out, bass swap late", formation: "Highs, mids, then bass hand over",
   descent: "B fills in from a high-pass, A fades and thins away", handoff: "A cut, B in, halfway", merge: "B fades in, A thins out, then cuts", direct: "A plays to the end, B lands on the downbeat" };
-const styleOn = () => STYLE_SPEC[ui.style] || MX.get(ui.style) ? ui.style : "tower";   // the type chosen on the panel: built in, or one of your own
+const styleOn = () => STYLE_SPEC[ui.style] || MX.get(ui.style) && MX.fits(ui.style, OPTS[ui.sel]) ? ui.style : "tower";   // the type chosen on the panel: built in, or one of your own
 const liveOK = o => tcOK(o) || MX.mineOK(o) ? !(o.data.variant && o.data.variant.mix) : !!o && hasStems(o) && !((o.data.pv || {}).fx || []).length && !(o.data.variant && o.data.variant.mix);   // any style, from the strip
 // can be mixed live at all: also a version your PC made in one style (it plays in that style)
 const stemOK = o => !!o && hasStems(o) && !((o.data.pv || {}).fx || []).length;
@@ -1535,7 +1536,7 @@ function tcBars(o) {
   if (o.data.variant && o.data.variant.mix) return [own];
   return [...new Set([4, 8, 16, 32].filter(b => b <= Math.max(16, own)).concat(own))].sort((a, b) => a - b);
 }
-const tcStyle = o => o.data.variant && o.data.variant.mix ? "tower" : styleOn();   // tower: the mix's own type
+const tcStyle = o => o.data.variant && o.data.variant.mix ? "tower" : MX.fits(styleOn(), o) ? styleOn() : "tower";   // tower: the mix's own type
 const ownOf = o => MX.get(tcStyle(o)), baseFx = o => (ownOf(o) || { fx: liveFx(o) }).fx;                            // the effects the chosen type has by itself
 const tcFx = o => MX.draftOf(o) ? MX.draftOf(o).S.fx : (o.data.variant && o.data.variant.mix) || !ui.fx ? baseFx(o) : ui.fx;
 const levelOf = r => TcMixdef.levelOf(r) || 100, ownLevel = o => { const d = (o.data.live || {}).def; return d ? levelOf(d.recipe) : 100; };
@@ -1877,7 +1878,7 @@ function renderStyles(o) {
   el.hidden = false;
   const others = sug.filter(x => !(x.mix || /^mix_/.test(x.id)));
   if (liveOK(o)) {
-    const tc = tcOK(o) || MX.mineOK(o), cur = tc ? styleOn() : STYLE_SPEC[ui.style] ? ui.style : "tower", list = tc ? MX.panelIds() : STYLES;
+    const tc = tcOK(o) || MX.mineOK(o), cur = tc ? styleOn() : STYLE_SPEC[ui.style] ? ui.style : "tower", list = tc ? MX.panelIds(o) : STYLES;
     const ratedIn = s => triedIn(o, s);
     const tried = ui.cmp ? ui.cmp.tried : [];
     el.classList.remove("codes"); el.classList.add("icons"); el.classList.toggle("nofx", !tc);
@@ -1947,7 +1948,7 @@ function oLoadPlay(o, from) {
 function cmpItems() {
   const W = OP ? ways(OP) : [];
   if (W.length > 1 || !W.length || !liveOK(W[0])) return W.map(o => ({ id: o.id, style: null }));
-  return (tcOK(W[0]) ? MX.panelIds() : STYLES).map(s => ({ id: W[0].id, style: s }));
+  return (tcOK(W[0]) ? MX.panelIds(W[0]) : STYLES).map(s => ({ id: W[0].id, style: s }));
 }
 function oHear() {
   ctx();   // a tap: lets the phone play live mixes from here on
