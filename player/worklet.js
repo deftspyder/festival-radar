@@ -143,6 +143,7 @@ class TcEngine extends AudioWorkletProcessor {
   // from stock and less is made: 72% of the time at most is spent on it with a full stock, 86% as it runs out. The stock grows back
   // slowly, a fifth faster than it is used. The phone needs time for its own sound work: when it was kept too busy, the browser fell
   // behind and threw away sound that was already made (measured, 28 Dec 2026). Date.now counts whole milliseconds, which is right on average.
+  // What it owes is capped (-20 ms): after half a minute of too much work the next start stayed silent for 24 s (a cheap phone, 29 Dec 2026).
   refill(n) {
     const x = this.x, ms = 1000 * n / sampleRate;
     this.spare = Math.min(4, this.spare + Math.min(0.86 - 0.14 * (this.have / this.most) ** 2, 1.2 * this.cost) * ms);
@@ -153,7 +154,7 @@ class TcEngine extends AudioWorkletProcessor {
       place.time = x.tce_time(this.e); place.beat = x.tce_beat(this.e); place.plays = !!x.tce_playing(this.e);
       this.have++;
       const took = Date.now() - t;
-      this.spare -= took; this.cost += (took / ms - this.cost) / 64;
+      this.spare = Math.max(-20, this.spare - took); this.cost += (took / ms - this.cost) / 64;
     }
   }
   // Sound that starts or stops from one sample to the next ticks. So a start comes up over 5 ms, and after a stop the last
@@ -193,7 +194,7 @@ class TcEngine extends AudioWorkletProcessor {
     } else if (this.waiting && this.most) {                                 // warming up: some time left for the phone here too
       const ms = 1000 * n / sampleRate, t = Date.now();
       this.spare = Math.min(4, this.spare + 0.7 * ms);
-      if (this.spare > 0) { this.make(n); this.spare -= Date.now() - t; }
+      if (this.spare > 0) { this.make(n); this.spare = Math.max(-20, this.spare - (Date.now() - t)); }
     } else {
       this.make(n);
       for (let c = 0; c < Math.min(2, out.length); c++) out[c].set(this.heard[c]);

@@ -125,6 +125,8 @@ window.TCWanted = function (X, FL) {
   return {
     count, flush,
     after() { if (S.view.n !== "charts") folAt = null; if (S.view.n === "wanted") { exLine(); putMenu(); if (!on && ready()) { on = 1; if (!ot) flush(); AR.watchMine(() => { if (S.ar) S.ar.wanted = count(); if (["home", "wanted"].includes(S.view.n)) draw(); }); } } },
+    // the phone's Back closes an open menu first, then the checkboxes. True when it did
+    up() { if (S.mn) S.mn = null; else if (S.ss) A.wsel(); else return false; return true; },
     leave() { S.ss = S.mn = S.cg = null; S.vq = S.cq = ""; flush(); },
   };
 };

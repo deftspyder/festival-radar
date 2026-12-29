@@ -482,8 +482,17 @@ ${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"}
   // the screen before one that was added without a tap, so the next Back left the app instead of going Home (28 Dec 2026)
   let unT = 0;
   function stay() { S.unpop = 1; clearTimeout(unT); unT = setTimeout(() => { S.unpop = 0; }, 800); history.forward(); }
+  // The front page has nothing before it to step back to, so a panel (or the search field) there gets an entry of its own while it is open
+  const open0 = () => S.view.n === "home" && !S.first && !!(S.sheet || S.sq != null);
+  function entry() {
+    const p = (history.state || {}).p; if (S.unpop || S.view.n !== "home" || S.first || !!p === open0()) return;
+    if (!p) return history.pushState({ d: 0, p: 1 }, "", location.href);
+    S.unpop = 1; clearTimeout(unT); unT = setTimeout(() => { S.unpop = 0; }, 800); history.back();
+  }
   addEventListener("popstate", () => {
-    if (S.unpop) { S.unpop = 0; return; }
+    if (S.unpop) { S.unpop = 0; return entry(); }
+    if (open0() && !(history.state || {}).p) { if (!S.sheet) A.unfind(); else if (!FL.up()) A.close(); if (open0()) stay(); return draw(); }
+    if (S.view.n === "wanted" && !S.sheet && WN.up()) { stay(); return draw(); }
     if (S.first && !S.sheet) { S.stack = []; S.view = { n: "home" }; return history.back(); }      // Back on the first screen leaves, as on Home
     if (S.sheet) { if (!FL.up()) A.close(); stay(); return draw(); }
     if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; stay(); return draw(); }
@@ -572,16 +581,21 @@ ${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"}
     const T = S.toast, un = T && T.u ? `<button data-a="${esc(T.u)}">Undo</button>` : "", toast = !T ? "" : W.fl ? `<div class="fl f-ov f-ovt"><div class="f-toast ${/class="f-now"/.test(page) ? "" : "f-lo"}" role="status"><span>${esc(T.t)}</span>${un}</div></div>` : `<div class="toast" role="status"><span>${esc(T.t)}</span>${un}</div>`;
     return `<div class="ph" style="--t:${S.txt}">${W.fl ? `<div class="fl">${page}</div>` : page}${sh}${toast}</div>`; };
   const SCR = {}, spots = () => Object.fromEntries([...app.querySelectorAll("[data-keep]")].map(e => [e.dataset.keep, [e.scrollTop, e.scrollLeft]]));
+  // A redraw that comes by itself (news from your PC, a copy that finished) waits while a finger is on the screen: it replaces what is under
+  // the finger, so a scroll stopped short and a tap was lost now and then (29 Dec 2026)
+  let finger = 0, late = 0;
+  addEventListener("touchstart", e => { finger = e.touches.length; const up = q => { finger = q.touches.length; if (!finger && late) setTimeout(() => { if (late && !finger) draw(); }, 60); }; for (const n of ["touchend", "touchcancel"]) e.target.addEventListener(n, up, { once: true, passive: true }); }, { passive: true, capture: true });
   function draw() {
     if (jm) jm.late = true;
     if (FL.busy() || jm || (S.ed && S.ed.hold)) return;
+    if (finger && !window.event && !FL.quiet()) { late = 1; return; } late = 0;
     const k = (S.first ? "first" : "") + S.view.n + (S.view.s || ""), keep = k === last, at0 = spots(), back = S.again && SCR[k]; if (!keep) SCR[last] = at0; S.again = 0; const y = keep && (app.querySelector(".body") || {}).scrollTop, sy = (app.querySelector(".sheet") || {}).scrollTop, wy = keep && (app.querySelector(".wsc") || {}).scrollTop, hx = [...app.querySelectorAll(".body .hs")].map(e => e.scrollLeft);
     const f = document.activeElement, fi = f && f.dataset && (f.dataset.i ? `[data-i="${f.dataset.i}"]` : f.dataset.a ? `[data-a="${CSS.escape(f.dataset.a)}"]` : ""), at = f && f.dataset && f.dataset.i ? f.selectionStart : null;
     app.innerHTML = html(); const pos = keep ? at0 : back || {}; app.querySelectorAll("[data-keep]").forEach(e => { const p = pos[e.dataset.keep]; if (p) { e.scrollTop = p[0]; e.scrollLeft = p[1]; } });
     if (keep) { const b = app.querySelector(".body"); if (b) b.scrollTop = y; app.querySelectorAll(".body .hs").forEach((e, i) => { e.scrollLeft = hx[i] || 0; }); }
     if (wy) { const e = app.querySelector(".wsc"); if (e) e.scrollTop = wy; }
     if (sy) { const e = app.querySelector(".sheet"); if (e) e.scrollTop = sy; }
-    last = k; FL.after(); WN.after(); if (S.to) { const e = document.getElementById(S.to); S.to = 0; if (e) e.scrollIntoView(); } if (S.view.n === "type") line();
+    last = k; entry(); FL.after(); WN.after(); if (S.to) { const e = document.getElementById(S.to); S.to = 0; if (e) e.scrollIntoView(); } if (S.view.n === "type") line();
     if (window.TCApp && TCApp.awake) TCApp.awake(!S.first && S.view.n === "perform");      // inside the Android app the screen stays on while Perform is open
     if (foc) { const all = foc === 2; foc = 0; const e = app.querySelector("[data-focus]"); if (e && (all || matchMedia("(hover:hover)").matches)) { e.focus({ preventScroll: true }); if (all) e.select(); } }
     else if (fi) { const e = app.querySelector(fi); if (e) { e.focus({ preventScroll: true }); if (at != null) e.setSelectionRange(at, at); } }
