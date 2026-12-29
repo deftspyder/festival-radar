@@ -59,7 +59,7 @@ window.TcEditor = R => {
     const s = document.createElement("div"); s.id = "teEnds"; s.innerHTML = "<s></s><s></s>"; $("oWave").after(s);
     const b = document.createElement("div"); b.id = "teBars"; b.className = "te-b"; b.innerHTML = `<button type="button"><span><b></b></span></button>`; b.firstChild.onclick = e => { e.stopPropagation(); R.barsNext(); };
     $("oWaveBox").after(b);
-    const e = document.createElement("button"); e.type = "button"; e.id = "teEd"; e.setAttribute("aria-label", "Edit this transition only"); e.innerHTML = `<span><i aria-hidden="true">Filter</i>${svg(PENCIL)}</span>`; e.onclick = q => { q.stopPropagation(); MX.open("one"); }; $("oKey").after(e);   // under Vol, Bass, Filter, its box as wide as "Filter" (Bill, 29 Dec 2026)
+    const e = document.createElement("button"); e.type = "button"; e.id = "teEd"; e.setAttribute("aria-label", "Edit this transition only"); e.innerHTML = `<span>${svg(PENCIL)}</span>`; e.onclick = q => { q.stopPropagation(); MX.open("one"); }; b.after(e);
     const t = $("oPlay").parentNode;
     for (const [id, col] of [["teTi", 1], ["teBk", 2], ["teNx", 4], ["teRp", 5]]) { const c = document.createElement("div"); c.className = "te-c"; c.style.gridColumn = col; c.innerHTML = `<button type="button" id="${id}"></button><span></span>`; t.append(c); }
     $("teBk").innerHTML = svg("M18 5v14L8 12zM5 5h2.5v14H5z"); $("teBk").setAttribute("aria-label", "Back, to the start or the transition before");
@@ -89,8 +89,8 @@ window.TcEditor = R => {
   /* ---------- the cards: one per transition, the open one holds the waveform ---------- */
   let touch = false, idle = 0, was = "", aim = 0;         // aim: until when the row is on its way to the open card by itself
   function cards() {
-    const r = row(), L = W(), box = $("oWaveBox"), bars = $("teBars"), key = L.map(o => o.id).join("|"), s = inSet();
-    if (!L.length) { r.innerHTML = `<div class="te-w on lone"><p></p><div class="te-m"></div></div>`; r.firstChild.append(box, bars); r.dataset.k = ""; $("teDots").innerHTML = ""; $("teDots").dataset.k = ""; return; }
+    const r = row(), L = W(), box = $("oWaveBox"), bars = $("teBars"), pen = $("teEd"), key = L.map(o => o.id).join("|"), s = inSet();
+    if (!L.length) { r.innerHTML = `<div class="te-w on lone"><p></p><div class="te-m"></div></div>`; r.firstChild.append(box, bars, pen); r.dataset.k = ""; $("teDots").innerHTML = ""; $("teDots").dataset.k = ""; return; }
     if (r.dataset.k !== key) {
       const at = r.scrollLeft; r.innerHTML = L.map(() => `<div class="te-w"><p></p><div class="te-m"></div><div class="o-wave te-g"><canvas></canvas></div></div>`).join(""); r.dataset.k = key; r.scrollLeft = at;
     }
@@ -99,7 +99,7 @@ window.TcEditor = R => {
       c.setAttribute("aria-label", name(o)); c.onclick = isOn ? null : () => go(o.id);
       const t = `<b>${esc(name(o))}</b><span> · ${MX.own(o) ? "Yours" : "Score " + Math.round(o.score)}</span>`; if (c.dataset.t !== t) { c.dataset.t = t; c.firstChild.innerHTML = t; }
       const m = (MX.canDrag(o) ? MX.card(o, isOn) : R.spotMap(o)).replace(/y2="\d"/, 'y2="100%"'); if (c.dataset.m !== m) { c.dataset.m = m; c.children[1].innerHTML = m; }
-      if (isOn && box.parentNode !== c) c.append(box, bars); });
+      if (isOn && box.parentNode !== c) c.append(box, bars, pen); });
     const x = was !== ui.sel && was !== ""; was = ui.sel; place(!x || MX.dragging()); dots();
     requestAnimationFrame(near);
   }
