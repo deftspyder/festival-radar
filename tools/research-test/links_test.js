@@ -49,20 +49,21 @@ const H = require('./harness.js');
   // one mix opened from the app asks for its own ways first; every other mix comes in behind it (the whole list is 14 MB)
   ok(await p.T(() => new Promise(y => { const t0 = Date.now(), k = setInterval(() => { const n = Object.keys(window.TC_TEST.OPTS()).length; if (n >= 4 || Date.now() - t0 > 5000) { clearInterval(k); y(n); } }, 50); })) >= 4
     && await pair(p) === 'AA2BB' && await sel(p) === '1-2-2-1', 'the other mixes arrive behind it, and the one on screen stays');
-  ok((await p.textContent('#oSkip')).includes('Back to set'), 'Skip is Back to set'); 
-  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri');
-  ok(!(await p.$('#oAuto')), 'no Auto next switch for one mix of a set');
-  await p.T(() => sessionStorage.setItem('tc-away', JSON.stringify({ set: 'set_fri', join: 'o1>o2' })));
-  await p.click('[data-or="2"]'); await p.waitForTimeout(8500); ok(/research-next/.test(p.url()) && db.ratings.length === 1, 'a Go around stays, to try another way');
-  await p.click('[data-or="4"]'); await p.waitForTimeout(400); ok(/Back to the set in/.test(await p.textContent('#oPrompt')), 'Smooth: says it goes back');
-  ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 2, 'and does');
-  ok(await p.T(() => JSON.parse(sessionStorage.getItem('tc-away')).rated === 4), 'and tells the app what you rated');
-  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.click('#oSkip');
-  ok(await at(p) === '/tower/#set=set_fri' && !db.ratings.length, 'Back to set sends nothing');
-  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.click('[data-or="5"]');
-  ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 1, 'G6: sent, then back to the set');
-  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); db.down = true; await p.click('[data-or="5"]');
-  ok(await at(p) === '/tower/#set=set_fri' && await p.T(() => JSON.parse(localStorage.getItem('tcr-outbox')).length === 1), 'no signal: the rating is kept on the phone and you still get back');
+  ok(!(await p.isVisible('#oRates')) && !(await p.isVisible('#oSkip')) && await p.textContent('.te-h') === 'Transition Editor', 'one spot of a set: the Transition Editor, without the ratings (Bill, 29 Dec 2026)');
+  // Use in set: held for 5 s with Undo, then an approval, and the set gets it (tower/store.js takeUses reads tc-use)
+  const use = '.te-d button.on', uses = () => p.T(() => JSON.parse(localStorage.getItem('tc-use') || '[]')), word = () => p.textContent(use + ' em');
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.T(() => sessionStorage.setItem('tc-away', JSON.stringify({ set: 'set_fri', join: 'o1>o2' })));
+  ok(await word() === 'Use in set', 'the open transition offers Use in set'); await p.click(use);
+  ok(await word() === 'In the set' && /plays in the set now/.test(await p.textContent('#teSay')) && !db.ratings.length, 'a tap: it says so at once, nothing sent yet');
+  await p.click('#teSay button'); ok(await word() === 'Use in set' && !(await p.$('#teSay')), 'Undo takes it back'); await p.waitForTimeout(5400); ok(!db.ratings.length && !(await uses()).length, 'and nothing is ever sent');
+  await p.click(use); await p.waitForTimeout(5600); const u = (await uses())[0];
+  ok(db.ratings.length === 1 && db.ratings[0].rating === 5 && u && u.set === 'set_fri' && u.a === 1 && u.b === 2 && u.way === await sel(p) && await word() === 'In the set', 'after that it is approved, and kept for the set ' + JSON.stringify(u));
+  ok(/research-next/.test(p.url()) && await p.T(() => JSON.parse(sessionStorage.getItem('tc-away')).rated === 5), 'you stay on the page, and the app is told');
+  await p.click('#oBk'); ok(await at(p) === '/tower/#set=set_fri', 'Back returns to the set');
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.click('#oBk'); ok(await at(p) === '/tower/#set=set_fri' && !db.ratings.length, 'Back alone sends nothing');
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); await p.click(use); await p.click('#oBk'); ok(await at(p) === '/tower/#set=set_fri' && db.ratings.length === 1, 'leaving within the 5 s still counts');
+  db = db0(); p = await open(db, '&from=tower&pair=AA2BB&set=set_fri'); db.down = true; await p.click(use); await p.click('#oBk');
+  ok(await at(p) === '/tower/#set=set_fri' && await p.T(() => JSON.parse(localStorage.getItem('tcr-outbox')).length === 1), 'no signal: it is kept on the phone and you still get back');
 
   p = await open(db0(), '&from=tower&pair=CC2DD'); ok(await pair(p) === 'CC2DD', 'a pair without a set'); await p.click('#oAuto'); await p.click('[data-or="5"]'); await p.waitForTimeout(4200);
   ok(/research-next/.test(p.url()) && await pair(p) !== 'CC2DD', 'G6 goes on to the next pair, as always'); await p.click('#oBk'); ok(await at(p) === '/tower/', 'Back goes home');
@@ -72,7 +73,7 @@ const H = require('./harness.js');
 
   // the gear opens the app's one Settings page, and Back leads to the same mix; without the app this page's own Settings opens (Bill, 28 Dec 2026)
   p = await open(db0(), '&from=tower&act=improve&set=all'); await p.click('#oSkip'); await p.waitForTimeout(300); const was = [await pair(p), await sel(p)];
-  await p.click('#oGear'); ok(await at(p) === '/tower/#settings=research', 'the gear opens Settings in Tower Control at Research');
+  await p.T(() => document.querySelector('#oGear').click()); ok(await at(p) === '/tower/#settings=research', 'the gear opens Settings in Tower Control at Research');
   await p.T(() => localStorage.setItem('tcr-n', '5')); await p.goBack(); await p.waitForFunction(() => window.TC_TEST && document.querySelector('#oRates'), null, { timeout: 8000 });
   ok(await pair(p) === was[0] && /^Improve/.test(await p.textContent('#oPl')), 'Back leads to the same mix: ' + was + ' ' + await pair(p)); await p.T(() => localStorage.removeItem('tcr-n'));
   p = await open(db0(), '&from=tower'); const url = p.url(), tower = url.replace(/research-next.*/, 'tower/'); await p.goto(tower); await p.goto(url + '#people'); await p.waitForSelector('#sheetRoot [data-close]');

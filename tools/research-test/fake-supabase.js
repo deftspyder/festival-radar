@@ -27,7 +27,7 @@ window.supabase = { createClient: () => {
     storage: { from: () => ({
       createSignedUrls: async paths => ({ data: paths.map(p => ({ path: p, signedUrl: url(p) })) }),
       createSignedUrl: async p => ({ data: { signedUrl: url(p) } }),
-      download: async () => ({ data: null, error: { message: "no waveform in the tests" } }),
+      download: async f => (window.__WAVES || {})[f] ? { data: { text: async () => window.__WAVES[f] }, error: null } : ({ data: null, error: { message: "no waveform in the tests" } }),
     }) },
   };
 } };

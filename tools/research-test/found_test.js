@@ -23,7 +23,7 @@ function db0(more = {}) {
 const PAIR = '&from=tower&pair=AA2BB&set=set_a', wait = (p, f, a) => p.waitForFunction(f, a, { timeout: 8000 });
 const shot = (p, n) => SHOTS && p.screenshot({ path: path.join(SHOTS, n + '.png') });
 const ops = db => db.edits.flatMap(e => e.payload.ops), sent = p => wait(p, () => !JSON.parse(localStorage.getItem('tc-set-outbox') || '[]').some(e => !e.id));
-const cards = p => p.evaluate(() => [...document.querySelectorAll('.o-way')].map(x => x.dataset.way));
+const cards = p => p.evaluate(() => [...document.querySelectorAll('#oRow [data-way]')].map(x => x.dataset.way));
 async function open(T, db, q, music = true) {
   const p = await T.phone(db, { w: 412, h: 915, dsf: 2 }); await p.open('research-next.html', q);
   if (music) { await p.evaluate(() => TC_TEST.setSheet());      /* its own Settings: from Tower Control the gear leads to the app's */ await p.setInputFiles('#sMusicF', MUSIC); await p.waitForTimeout(150); await p.click('[data-close]'); }
@@ -37,25 +37,25 @@ const TESTS = {
     const db = db0(), p = await open(T, db, PAIR); await shot(p, 'found');
     const C = await cards(p), s = await p.evaluate(() => { const T = TC_TEST, o = T.OPTS()[T.ui.sel]; return { id: o.id, found: o.data.found, ok: T.tcOK(o), score: document.querySelector('#oScore').textContent, bad: T.OPTS()['1-9-4-1'] }; });
     ok(C.length >= 2 && C.every(x => /^1-2-/.test(x)) && s.found && s.ok && /^Score \d\d$/.test(s.score), 'two songs your PC sent nothing for: their mixes are there, with a score ' + JSON.stringify([C, s]));
-    ok(await p.locator('#oRates').evaluate(e => !e.classList.contains('off')) && db.edits.length === 0 && db.ratings.length === 0, 'ready to play and rate; nothing asked of your PC');
+    ok(await p.isVisible('.te-d button.on') && db.edits.length === 0 && db.ratings.length === 0, 'ready to play and rate; nothing asked of your PC');
     await p.click('#oPlay'); await wait(p, () => TC_TEST.PL.on && TC_TEST.PL.mode === 'tc'); ok(true, 'it plays, mixed on the phone');
     await p.click('[data-style="climb"]'); await p.waitForTimeout(100); ok(await p.evaluate(() => TC_TEST.heard(TC_TEST.OPTS()[TC_TEST.ui.sel]).def.recipe.mix) === 'climb', 'every mix type works on it');
-    await p.click('[data-or="5"]'); await sent(p); await p.waitForTimeout(3700);
+    await p.click('.te-d button.on'); await p.waitForTimeout(5500); await sent(p); await p.waitForTimeout(700);
     const [way] = ops(db), R = db.ratings.find(r => r.kind === 'rate');
     ok(way && way.op === 'add_way' && way.found === true && `${way.a}-${way.b}-${way.a_sec}-${way.b_sec}` === s.id && ops(db).length === 1, 'your PC hears of the way first, once ' + JSON.stringify(ops(db)));
-    ok(R && R.option_id === s.id && R.rating === 5 && /^climb/.test(R.style) && !R.mix_fp && db.edits[0].id < R.id, 'then your G6 for it ' + JSON.stringify(R));
+    ok(R && R.option_id === s.id && R.rating === 5 && /^climb/.test(R.style) && !R.mix_fp && db.edits[0].id < R.id, 'then your approval of it ' + JSON.stringify(R));
   },
   async takesover(T, ok) {
-    const db = db0(), p = await open(T, db, PAIR), id = (await cards(p))[0]; await p.click('[data-or="4"]'); await sent(p); await p.waitForTimeout(3700);
+    const db = db0(), p = await open(T, db, PAIR), id = (await cards(p))[0]; await p.click('.te-d button.on'); await p.waitForTimeout(5500); await sent(p); await p.waitForTimeout(700);
     await p.open('research-next.html', PAIR); ok((await cards(p)).filter(x => x === id).length === 1 && await p.evaluate(i => TC_TEST.OPTS()[i].data.found, id), 'still there after opening the page again');
-    db.options.push(Object.assign(H.option(id, 1, 2, db.codes, 1, 91, { rating: 4 }), { updated_at: '2027-01-01T00:00:00Z' })); db.edits[0].synced_at = 'x'; db.edits[0].result = { outcome: 'applied' }; db.sets[0].value.seen = db.edits[0].id;
+    db.options.push(Object.assign(H.option(id, 1, 2, db.codes, 1, 91, { rating: 5 }), { updated_at: '2027-01-01T00:00:00Z' })); db.edits[0].synced_at = 'x'; db.edits[0].result = { outcome: 'applied' }; db.sets[0].value.seen = db.edits[0].id;
     await p.open('research-next.html', PAIR);
     ok(await p.evaluate(i => !TC_TEST.OPTS()[i].data.found && localStorage.getItem('tcr-ways') === '[]', id), 'once your PC sends it, its own version is the one used');
   },
   async drag(T, ok) {
     const db = db0(), p = await open(T, db, PAIR), before = await cards(p);
     await p.evaluate(() => { const o = TC_TEST.OPTS()[TC_TEST.ui.sel]; for (let i = 0; i < 5; i++) if (!TC_TEST.OPTS()[`1-2-${o.data.a_sec}-${i}`]) return TC_TEST.MX.moveTo('b', i); });
-    const after = await cards(p); ok(after.length === before.length + 1 && before.every(x => after.includes(x)) && await p.locator('#oScore').innerText() === 'No score yet', 'a block dragged on a found mix makes one of yours beside it');
+    const after = await cards(p); ok(after.length === before.length + 1 && before.every(x => after.includes(x)) && await p.locator('#oScore').textContent() === 'No score yet', 'a block dragged on a found mix makes one of yours beside it');
   },
   async nomusic(T, ok) {
     const db = db0(), p = await open(T, db, PAIR, false); await shot(p, 'found-no-music');
@@ -70,7 +70,7 @@ const TESTS = {
   },
   async edges(T, ok) {
     let db = db0({ cam: [3, 'B'], bpm: 97, level: 1, sound: Array(12).fill(0).map((_, i) => 1 - i % 3), secs: song(2, 'b').secs.map(s => Object.assign({}, s, { loud: 0, vocal: true, phrase: false, bars: 4 })) }), p = await open(T, db, PAIR, false);
-    ok(/no mix to suggest/.test(await p.locator('#oEmpty').innerText()), 'two songs that don\'t go together: it says so'); await shot(p, 'found-none'); await p.close();
+    ok(/no transition to suggest/.test(await p.locator('#oEmpty').innerText()), 'two songs that don\'t go together: it says so'); await shot(p, 'found-none'); await p.close();
     db = db0(); db.sets[1].value.songs.t2 = undefined; p = await open(T, db, PAIR, false); ok(/when your PC has made them/.test(await p.locator('#oEmpty').innerText()), 'a song your PC hasn\'t analyzed: as before'); await p.close();
     db = db0(); delete db.sets[0].value.model; db.sets.splice(1, 1); p = await open(T, db, PAIR, false); ok(/when your PC has made them/.test(await p.locator('#oEmpty').innerText()), 'a PC that isn\'t updated yet: as before'); await p.close();
     db = db0(); p = await open(T, db, '', false); ok(!db.calls.length || await p.evaluate(() => !Object.values(TC_TEST.OPTS()).some(o => o.data.found)), 'Research opened by itself: nothing is added'); await p.close();

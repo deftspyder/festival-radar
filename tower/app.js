@@ -1,5 +1,5 @@
-/* Tower Control on the phone: Home, Sets, Inside a set, New set, Add new songs, Review, Settings (Bill, 24 Dec 2026,
-   from the approved phone mockup). Data, edits and sync: store.js. Listening to new music is arrivals/, rating mixes is
+/* Tower Control on the phone: playing, settings, connecting music and moving between screens (Bill, 24 Dec 2026). The front page, a set
+   and adding songs: flow.js. Wanted and Edit Charts: wanted.js. Data, edits and sync: store.js. Listening to new music is arrivals/, rating mixes is
    research-next.html: this page only leads there and back. */
 (function () {
   "use strict";
@@ -20,10 +20,9 @@
   const pl = (n, w) => n + " " + w + (n === 1 ? "" : w.endsWith("x") ? "es" : "s");
   const app = document.getElementById("app");
   /* names of the mix types as Research shows them (tc_meta "feedback", mix_<style>) */
-  const STYLE = { glide: "Crossfade", cruise: "Low-pass blend", climb: "Filter build", formation: "3-band blend", descent: "High-pass blend", handoff: "Hard swap", merge: "Fade in, cut out", direct: "Drop swap", layer: "Bass swap", blend: "Blend", cut: "Quick cut" };
+  const STYLE = { glide: "Crossfade", cruise: "Low-pass", climb: "Filter build", formation: "3-band", descent: "High-pass", handoff: "Hard swap", merge: "Fade in, cut out", direct: "Drop swap", layer: "Bass swap", blend: "", cut: "Quick cut" };
 
-  const S = { view: { n: "load" }, stack: [], sheet: null, toast: null, q: "", lq: "", pq: "", filter: "All", nw: null, plan: null, ed: null, cs: ls.get("tc-cs", 1), txt: ls.get("tc-txt", 1), gate: null, ar: null, fq: "", fits: null, dir: null, lm: ls.get("tc-lm", 0), shell: false, res: null, first: false, out: false, free: 0 };
-  const stages = ls.get("tc-stage", {}), asked = ls.get("tc-asked", {});
+  const S = { view: { n: "load" }, stack: [], sheet: null, toast: null, aq: "", sq: null, nw: null, ed: null, txt: ls.get("tc-txt", 1), gate: null, ar: null, fits: null, dir: null, lm: ls.get("tc-lm", 0), shell: false, res: null, first: false, out: false, free: 0 };
 
   /* ---------- small pieces ---------- */
   // a song's waveform in 64 heights or 160 (0 to 1), and where its sections end. Songs Syndicate knows: the file the PC sends. All
@@ -46,7 +45,6 @@
   const openJ = s => s.joins.filter(TC.isOpen), good = s => s.joins.length - openJ(s).length;
   const isOk = s => s.items.length > 1 && !openJ(s).length;
   const left = s => openJ(s).length;
-  const status = s => s.unreadable ? `<div class="st">${ic("bad")}Your PC can't read this set</div>` : isOk(s) ? `<div class="st ok">${ic("ok")}Every mix approved</div>` : s.items.length < 2 ? `<div class="st">${ic("bad")}Needs songs</div>` : `<div class="st">${ic("bad")}${pl(left(s), "mix")} to approve</div>`;
   /* every set's songs and mixes always copied to this phone (Bill, 27 Dec 2026: "Always sync sets locally"): Play offline for all sets */
   const spv = (t, n, c, say) => `<span class="spv"><span>${S.total ? `<i class="sw ${c}"></i>` : ""}${t}</span><b>${say || (n ? size(n).replace(".0 ", " ") : "0 MB")}</b></span>`;
   // the phone's whole storage as one bar: everything else on it, the sets copied here, what the next sync adds, free (Bill, 27 Dec 2026; it took the place of a storage warning)
@@ -99,7 +97,7 @@
   }
   /* music came in: a folder, a drive or Dropbox was connected. Asked once for each, not again after Skip, and never over something else */
   function askNew() {
-    if (SC.off || SC.run || S.first || S.sheet || S.picking || document.hidden || !D.ready || playing() || !["home", "settings", "source", "sets"].includes(S.view.n)) return;
+    if (SC.off || SC.run || S.first || S.sheet || S.picking || document.hidden || !D.ready || playing() || !["home", "settings"].includes(S.view.n)) return;
     if (!D.old && !SC.checked) { if (!SC.asked) SC.share(TC.sb, D.me); return; }      // first which songs the cloud knows already
     const K = MU.kinds(), was = ls.get("tc-asked", {}), nu = K.filter(k => MU.S[k].status === "on" && MU.S[k].n && was[k] !== MU.S[k].folder); if (!nu.length || K.some(k => MU.S[k].status === "reading")) return;
     nu.forEach(k => { was[k] = MU.S[k].folder; }); ls.set("tc-asked", was); if (toScan().left.length) { S.sheet = ["ask"]; draw(); }
@@ -108,7 +106,6 @@
   const scanBox = () => {
     if (SC.off) return ""; const T = toScan(), n = T.left.length, rd = MU.kinds().some(k => MU.S[k].status === "reading"), R = SC.run, row = (x, k = "") => `<div class="anr"><p class="anl">${x}</p>${k}</div>`;
     return `<section class="box"><h3 class="h">Analyze songs</h3>${rd ? `<p class="wait"><span class="spin"></span>Still looking through your music</p>` : n ? row(`${pl(n, "song")} left to analyze${R ? "<br>" + scanNow(R) : ""}`, R ? key("scansee", "See progress") : key("scanyes", "Analyze", "pri")) : row(T.pc ? `${pl(T.pc, "song")} left to analyze. Your PC does ${T.pc === 1 ? "it" : "them"} when it's on.` : T.files.length || D.lib.length ? "Every song is analyzed" : "Connect your music above, so it can be analyzed")}</section>`; };
-  const penb = `<span class="thumb pen">${ic("edit")}</span>`, phb = `<span class="thumb">${ic("ear")}</span>`, phe = `<span class="thumb ed">${ic("mixes")}</span>`;
   const playable = s => mixesOf(s).some(Boolean) || s.items.some(TC.fileOf);
   const goal = s => (s.target || {}).duration_s || 0;
   const nm = s => esc(s.name);
@@ -119,14 +116,7 @@
   /* no two sets with one name, whatever date is in front (Bill, 27 Dec 2026) */
   const taken = (name, id) => TC.list().some(x => x.id !== id && called(x).toLowerCase() === called({ name }).toLowerCase());
   const free = name => { let n = name, i = 1; while (taken(n)) n = name + " v" + ++i; return n; };
-  const card = (s, p) => `<div class="srow sc ${isOk(s) ? "ok" : ""}"><button class="hit" data-a="${p ? "stage:" + s.id + ":perform" : "open:" + s.id}" aria-label="Open ${nm(s)}"></button><div class="wt"><h3>${nm(s)}</h3><p class="cap">${pl(s.items.length, "song")} · ${mmss(s.duration_s)}${ready(s) ? ` · <span class="ofl">${ic("phone")}Offline</span>` : ""}</p><div class="meter"><i style="width:${good(s) / Math.max(1, s.items.length - 1) * 100}%"></i></div>${status(s)}</div><button data-a="edit:${s.id}" aria-label="Edit ${nm(s)}">${penb}</button><button data-a="listen:${s.id}" aria-label="Listen to ${nm(s)}" ${playable(s) ? "" : "disabled"}>${phb}</button></div>`;
-  const mini = (s, p) => { const k = isOk(s); return `<button class="sc mc ${k ? "ok" : ""}" data-a="${p ? "stage:" + s.id + ":perform" : "open:" + s.id}" aria-label="${nm(s)}, ${k ? "every mix approved" : "mixes to approve"}"><h3>${sn(s)}</h3><span class="ln"><span class="cap">${pl(s.items.length, "song")}</span><span class="st ${k ? "ok" : ""}">${ic(k ? "ok" : "bad")}</span></span></button>`; };
-  const acard = (href, n, t, sub, c, icon) => `<a class="acard ${c}" href="${esc(href)}"><span class="an">${n}</span><span class="anm">${t}${sub ? `<small>${sub}</small>` : ""}</span>${icon}</a>`;
-  const head = (a, t, act, r = "") => { const link = /\//.test(act); return `<${link ? "a" : "button"} class="hd2" ${link ? `href="${act}"` : `data-a="${act}"`}><span><span class="av">${a}</span><span class="lab">${t}</span></span><span class="sp"></span>${r}${ic("next")}</${link ? "a" : "button"}>`; };
   const bk = x => [x.bpm && Math.round(x.bpm * 10) / 10 + " BPM", x.cam, mmss(x.duration_s)].filter(Boolean).join(" · ");
-  /* the headphones above Add: tap to hear the song, tap again to stop (Bill, 27 Dec 2026) */
-  const hearKey = x => { const f = TC.fileOf(x), on = PL.one === x.ref && PL.on; return `<button class="thumb hk ${on ? "on" : ""} ${f ? "" : "no"}" data-a="hsong:${esc(x.ref)}" aria-label="${on ? "Stop" : "Listen to"} ${esc(x.title)}" aria-pressed="${on}">${on && PL.busy ? '<i class="spin"></i>' : ic(on ? "stop" : "ear")}</button>`; };
-  const hearNote = L => L.some(TC.fileOf) ? "" : reading() ? '<p class="wait"><span class="spin"></span>Still looking through your music</p>' : `<div class="hn"><p>To listen here, connect your music.</p>${key("go:settings", "Connect your music", "pri")}</div>`;
   /* a song can be added once the PC has scanned it (Bill, 27 Dec 2026): until then the row is gray and says so, and a file the scan
      never takes says why. A minute and 20 minutes are the limits of tower/measured.py. "" = scanned */
   const unscanned = x => { const l = D.ref.get(x.ref) || x, d = l.duration_s || 0; return l.analysed || l.measured || D.songs[l.track] || (!l.state && l.analysed == null) ? "" : d && d < 60 ? "Under a minute, too short to mix" : d > 1200 ? "Over 20 minutes, too long to mix" : l.state === "failed" ? "Your PC couldn't analyze this file" : l.state === "online_only" ? "Online only in Dropbox, your PC can't analyze it" : "Not analyzed yet"; };
@@ -136,16 +126,13 @@
     if (!w) return '<svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true"><path stroke="#6b6380" stroke-width="3" d="M0 20H160"/></svg>';
     return `<svg viewBox="0 0 ${w.e.length} 40" preserveAspectRatio="none" aria-hidden="true">${bars(w, 40, 38).map(([c, d]) => `<path stroke="${SEC[c]}" stroke-width=".72" d="${d.join("")}"/>`).join("")}</svg>`;
   };
-  const jumper = x => { if (PL.one !== x.ref || !PL.on) return ""; const [a, len] = place(), d = len || x.duration_s || 0, f = len ? a / len : 0, w = wide(x);
-    return `<div class="jmp"><div class="jw" data-jump role="slider" tabindex="0" aria-label="Where you are in ${esc(x.title)}" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(a)}" aria-valuetext="${mmss(a)}" style="--f:${f}"><div>${w}</div><div class="pd">${w}</div><i></i></div><p><span class="ja">${PL.busy ? "Getting it ready" : mmss(a)}</span><span>${d ? mmss(d) : ""}</span></p></div>`; };
-  const songRow = (x, acts, sub, no, more) => `<div class="li ${no ? "uns" : ""} ${more ? "now" : ""}">${more ? "" : wave(x)}<div><h3>${esc(x.title)}</h3><p>${sub || esc(x.artist || "")}</p><p>${no ? `<b>${no}</b>` : bk(x)}</p></div>${acts}${more || ""}</div>`;
+  const songRow = (x, acts) => `<div class="li">${wave(x)}<div><h3>${esc(x.title)}</h3><p>${esc(x.artist || "")}</p><p>${bk(x)}</p></div>${acts}</div>`;
   const pcNote = s => D.old ? "No connection. This is what your phone had last. Your changes are kept here and sent when you're back." : D.offline ? "No connection. Your changes are kept on this phone and sent when you're back." : s && s.waiting && TC.away() ? "Your PC hasn't answered for a while. Your changes are kept and made when it's back." : "";
   const note = t => t ? `<p class="pcn" role="status">${t}</p>` : "";
 
   /* ---------- songs that could go into a set ---------- */
   const arrivals = () => ((D.shared || {}).arrivals || []);
   const has = (s, x) => s.items.concat(s.standby).some(y => (x.ref && y.ref === x.ref) || (x.track && y.track === x.track));
-  const fresh = () => { const L = TC.list(); return arrivals().filter(x => !unscanned(x) && !L.some(s => has(s, x))); };
   // songs of other sets that can go into this one: the file has to be on the PC, or the PC refuses the whole change
   const canAdd = (s, x) => !has(s, x) && !unscanned(x);
   const usable = f => { const seen = new Set(); return f.items.concat(f.standby).filter(x => x.ref && !/ambiguous|missing/.test(x.identity || "") && (!D.lib.length || D.ref.has(x.ref)) && !seen.has(x.ref) && seen.add(x.ref)); };
@@ -159,32 +146,23 @@
     const A = L.map(([x, name, e]) => ({ r: rank(x), x, name: String(name), e })).sort((a, b) => (a.r === b.r ? 0 : a.r - b.r) || !a.x - !b.x || a.name.localeCompare(b.name)), n = A.filter(o => o.r < Infinity).length;
     return { L: A.map(o => o.e), n };
   }
-  /* songs go to their best place in the set (your PC finds it); one it hasn't analyzed yet, or an older PC: to Standby.
-     measured: Syndicate doesn't know the song, so your PC knows its BPM and energy; its mixes are made next to another song in a set */
-  function addTo(id, L) {
-    const ops = L.map(x => ({ op: "add_standby", ref: x.ref, key: TC.key() })), occs = (D.shared || {}).place_added ? ops.filter((o, i) => L[i].analysed || L[i].measured).map(o => o.key) : [], n = occs.length, w = L.length - n;
-    TC.ops(id, n ? ops.concat({ op: "place_added", occs }) : ops);
-    say(!n ? (L.length === 1 ? "Added" : pl(w, "song") + " added") + " to Standby" : w ? `${pl(n, "song")} added. ${w} not analyzed yet, in Standby.` : n === 1 ? "Added. Your PC is placing it." : pl(n, "song") + " added. Your PC is placing them.", id);
-  }
-  const fitList = ({ L, n }, row) => { const a = L.slice(0, Math.min(n, 100)), b = L.slice(n, Math.max(n, 100)); return (n ? `<h3 class="h first">Best fit for this set</h3><p class="cap gap0">By BPM and energy</p>` : "") + a.map(row).join("") + (n && b.length ? `<h3 class="h">Other songs, A to Z</h3>` : "") + b.map(row).join(""); };
-  const askKey = () => fresh().map(x => x.ref).sort().join(",");
   /* the mix chosen for each join, as something to play; null when there is none or this phone can't get at it now */
   function mixesOf(s) { const by = {}; D.five.forEach(l => l.forEach(o => { by[o.id] = o; })); return s.joins.map(j => { const o = !TC.isOpen(j) && by[j.mix_id]; return canHear(o) ? o : null; }); }
   const styleOf = o => { const pv = (o.data || {}).pv || {}, d = (((o.data || {}).live || {}).def || {}).recipe || {}; return (d.own || {}).name || STYLE[pv.mix] || STYLE[d.style] || STYLE[pv.style] || ""; };
-  const joinName = (s, j) => { if (!TC.isOpen(j)) { const o = [...D.five.values()].flat().find(x => x.id === j.mix_id); return STYLE[j.style] || (o && styleOf(o)) || j.style || "Approved mix"; }
-    return j.status === "missing" ? (joinMixes(s, j).length ? "Approved mix ready to use" : "No mix approved yet") : j.status === "ambiguous_recording" ? "Choose the song on your PC" : "Pick another mix"; };
+  const joinName = (s, j) => { if (!TC.isOpen(j)) { const o = [...D.five.values()].flat().find(x => x.id === j.mix_id); return STYLE[j.style] || (o && styleOf(o)) || j.style || "Approved transition"; }
+    return j.status === "missing" ? (joinMixes(s, j).length ? "Approved transition ready to use" : "No transition approved yet") : j.status === "ambiguous_recording" ? "Choose the song on your PC" : "Pick another transition"; };
   const ends = (s, j) => [s.items.find(x => x.occ === j.from), s.items.find(x => x.occ === j.to)];
   const joinMixes = (s, j) => TC.approved(...ends(s, j));
-  const jn = (s, j) => { const ok = !TC.isOpen(j); return `<button class="jn ${ok ? "" : "bad"}" data-a="join:${s.id}:${j.key}"><span class="dot">${ic(ok ? "ok" : "warn")}</span><span class="nm">${joinName(s, j)}</span>${ic("next")}</button>`; };
+
 
   /* ---------- Research and Arrivals, and back ---------- */
   const RES = "../research-next.html?from=tower";
-  const away = (s, j) => { try { sessionStorage.setItem("tc-away", JSON.stringify({ set: s, join: j })); } catch (e) {} };
+  const away = (s, j, needs) => { try { sessionStorage.setItem("tc-away", JSON.stringify({ set: s, join: j, needs: needs ? 1 : undefined })); } catch (e) {} };
   const noSignal = () => navigator.onLine === false || !!D.old, needsNet = () => say("That needs a signal. Your sets and what you copied to this phone still work.");
   function research(s, j, opt) {
     if (noSignal()) return needsNet();
     const [a, b] = ends(s, j), A = D.songs[(a || {}).track], B = D.songs[(b || {}).track];
-    const no = [a, b].find(x => x && x.measured); if (no) return say(`No mixes for ${no.title} yet. ${(D.shared || {}).set_pairs ? "Your PC makes them in a moment, when it is on and nothing is playing." : "Add it to Syndicate on your PC to get them."}`);
+    const no = [a, b].find(x => x && x.measured); if (no) return say(`No transitions for ${no.title} yet. ${(D.shared || {}).set_pairs ? "Your PC makes them in a moment, when it is on and nothing is playing." : "Add it to Syndicate on your PC to get them."}`);
     if (!A || !B || !A.code || !B.code) return say("Your PC is still getting these songs ready. Try again in a moment.");
     away(s.id, j.key); location.href = `${RES}&pair=${encodeURIComponent(A.code + "2" + B.code)}${opt ? "&opt=" + encodeURIComponent(opt) : ""}&set=${encodeURIComponent(s.id)}`;
   }
@@ -199,83 +177,20 @@
       const K = MU.kinds(), got = k => MU.S[k].status === "reading" || (MU.S[k].status === "on" && MU.S[k].n > 0), any = K.some(got), on = !!KP.want.always, ok = `<span class="st ok">${ic("ok")}</span>`, wf = net().type !== undefined;
       const place = k => { const m = MU.S[k], off = m.status === "off", sub = m.error ? "Try again" : m.n > 0 ? pl(m.n, "song") : off ? "" : m.status === "reading" ? "Reading" : "Tap to finish";
         return `<button class="${got(k) ? "on" : ""}" data-a="${!off || m.error ? "sheet:src:" : cloud(k) ? "dbin:" : "srcpick:"}${k}">${m.status === "reading" ? '<span class="spin"></span>' : ic(cloud(k) ? "cloud" : k)}<span>${MU.NAMES[k]}</span>${sub ? `<small>${sub}</small>` : ""}</button>`; };
-      return `<div class="wback" inert aria-hidden="true">${V.home()}</div><div class="wsc"><div class="cnm" role="dialog" aria-modal="true" aria-label="Welcome to Tower Control"><img src="logo.png" alt=""><h1>Welcome to Tower Control</h1>
+      return `<div class="wback" inert aria-hidden="true"><div class="fl">${V.home()}</div></div><div class="wsc"><div class="cnm" role="dialog" aria-modal="true" aria-label="Welcome to Tower Control"><img src="logo.png" alt=""><h1>Welcome to Tower Control</h1>
 <section class="stp"><div class="sth"><b class="num">1</b><h2>${S.out ? "Sign in" : "Signed in"}</h2>${S.out ? key("signin", "Sign in", "pri") : ok}</div></section>
 <section class="stp"><div class="sth"><b class="num">2</b><h2>Connect your music<small>Where your music is now</small></h2>${any ? ok : ""}</div><div class="wpl">${K.map(place).join("")}</div></section>
 ${KP.off ? "" : `<section class="stp"><div class="sth"><b class="num">3</b><h2>Set up sync</h2></div><button class="wtg" data-a="alw" role="switch" aria-checked="${on}"><span>Always sync sets locally<small>Plays offline. ${wf ? "Copies on Wi-Fi only." : "May use mobile data."}</small></span><span class="tog ${on ? "on" : ""}"><i></i></span></button>${welSize()}</section>`}
 ${S.out ? key("", "Sign in to continue", "big", "disabled") : any ? key("firstok", "Continue", "pri big") : key("firstok:skip", "Skip for now", "big")}</div></div>`; },
-    home() {
-      const L = TC.list(), c = L.filter(isOk).length, n = L.length - c, q = L.reduce((t, s) => t + left(s), 0), A = S.ar;
-      const aud = "../arrivals/audition.html?from=tower";
-      return `<div class="top hm"><img src="logo.png" alt=""><h2><span>Tower Control</span>${window.TCApp && TCApp.app ? `<span class="ver">v${esc(TCApp.app)}</span>` : ""}</h2>${key("go:settings", ic("gear"), "sq", 'aria-label="Settings"')}</div><div class="body home">
-<section class="tile">${head("Arrivals", "Hear new music", "../arrivals/?from=tower")}${A ? acard(aud, A.total, "All Charts", A.off ? "Needs a signal" : "", "all", phb) : `<div class="acard all"><span class="an"><span class="spin"></span></span><span class="anm">All Charts</span></div>`}<div class="hs">${A ? A.charts.map(x => `<a class="chip" href="${aud}&chart=${encodeURIComponent(x.slug)}"><b>${x.n}</b>${esc(x.name)}</a>`).join("") || (A.off ? "" : '<span class="cap">All caught up</span>') : ""}</div></section>
-<section class="tile">${head("Flight Plan", "Arrange", "go:sets", `<span class="cnt">${q ? `<span>${ic("bad")}${pl(q, "mix")} to approve</span>` : ""}</span>`)}${D.noTable ? `<p class="cap">Sets appear here once your PC sends them.</p>` : `<div class="hs s${S.cs}"><button class="key nc" data-a="new:blank" aria-label="New set">${ic("plus")}<span>New<br>set</span></button>${L.map(s => mini(s)).join("")}${key("go:sets", "See all")}</div>`}${acard(RES, q, "Research", q ? "Mixes to approve" : L.length ? "Every mix approved" : "", "", phe)}</section>
-<section class="tile">${head("Flight", "Perform", "sets:1", `<span class="cnt"><span>${ic("gd")}<b>${c}</b> ready</span></span>`)}<div class="hs s${S.cs}">${[...L].sort((a, b) => isOk(b) - isOk(a)).map(s => mini(s, 1)).join("") || '<span class="cap">No sets yet</span>'}${L.length ? key("sets:1", "See all") : ""}</div></section></div>`; },
-
-    sets(v) {
-      const all = TC.list(), L = all.filter(s => s.name.toLowerCase().includes(S.q.toLowerCase()) && (S.filter === "All" || (S.filter === "Complete") === isOk(s)));
-      return top(v.p ? "Perform a set" : "Sets", pl(all.length, "set"), D.noTable ? "" : key("new:blank", ic("plus") + "New set", "pri")) + `<div class="body">${note(pcNote())}<input type="search" data-i="q" value="${esc(S.q)}" placeholder="Search sets" aria-label="Search sets"><div class="hs flt">${["All", "Needs approval", "Complete"].map(x => `<button class="chip ${S.filter === x ? "on" : ""}" data-a="filter:${x}" aria-pressed="${S.filter === x}">${x === "Needs approval" ? "Mixes to approve" : x}</button>`).join("")}</div>
-<div class="cards">${L.map(s => card(s, v.p)).join("") || `<p class="none">${all.length ? "No sets match. Clear the search or pick All." : "No sets yet."}</p>`}</div></div>`; },
-
-    set(v) {
-      const s = TC.show(v.s); if (!s) return top("Set", "") + `<div class="body"><div class="done"><h2>This set isn't here any more</h2><p>It may have been deleted on your PC.</p>${key("home", "Home", "pri")}</div></div>`;
-      const st = v.st, n = s.items.length, L = s.duration_s || 0, g = goal(s), tol = (s.target || {}).tolerance_s || 0, over = g && L > g + tol, f = left(s), ok = isOk(s), pc = g ? Math.min(100, L / g * 100) : n ? 100 : 0;
-      const stg = [["discover", "Discover", pl(n, "song"), 100], ["arrange", "Arrange", mmss(L), pc], ["research", "Research", `${good(s)} of ${s.joins.length}`, good(s) / Math.max(1, s.joins.length) * 100], ["perform", "Perform", ok ? "Ready" : n > 1 ? f + " to approve" : "Needs songs", ok ? 100 : 0]];
-      const hd = `<div class="top">${key("back", ic("back"), "sq", 'aria-label="Back"')}<div class="tt"><button class="rnm" data-a="rename:${s.id}" aria-label="Rename ${nm(s)}"><h2>${sn(s)}</h2>${ic("edit")}</button><small>${mmss(L)}${s.duration_confirmed ? "" : " est."}${g ? ` / ${mmss(g)}${over ? ` · ${mmss(L - g)} over` : ""}` : ""}</small></div>${key("undo:" + s.id, ic("undo"), "sq", `aria-label="Undo" ${TC.canUndo(s) ? "" : "disabled"}`)}${key("save:" + s.id, "Save", s.dirty ? "pri" : "", s.dirty ? "" : "disabled")}</div>
-<nav class="stage" aria-label="Set stages">${stg.map(x => `<button data-a="${x[0] === "research" ? "approve:" + s.id : "stage:" + s.id + ":" + x[0]}" ${x[0] === "research" && n < 2 ? "disabled" : ""} ${x[0] === st ? 'aria-current="page"' : ""} class="${x[0] === st ? "on" : ""} ${x[3] >= 99.9 && x[0] !== "discover" && x[0] !== "arrange" ? "full" : ""}"><b>${x[1]}</b><span>${x[2]}</span>${x[0] === "arrange" ? `<i class="len" style="--w:${x[3]}%;--g:${over ? g / L * 100 : 100}%"></i>` : `<i style="--w:${x[3]}%"></i>`}</button>`).join("")}</nav>`;
-      const stand = key("sheet:stand:" + s.id, "Standby " + s.standby.length), pn = note(pcNote(s));
-      if (st === "discover") {
-        const P = prior(s), A = arrivals().filter(x => !has(s, x)), K = MU.kinds(), from = (a, i, t, sub) => `<button class="li" data-a="${a}">${ic(i)}<div><h3>${t}</h3><p>${sub}</p></div>${ic("next")}</button>`;
-        return hd + `<div class="body">${pn}<h3 class="h first">${n || s.standby.length ? "Add more songs" : "Fill your set"}</h3><div>${P.length ? from("sheet:psets:" + s.id, "copy", "Previous sets", "Songs from " + pl(P.length, "other set")) : ""}${from("library:" + s.id, "lib", "Music on your PC", pl(D.lib.length || Object.keys(D.songs).length, "song"))}${K.filter(k => MU.S[k].status !== "off" && !(only(k) && !only(k).files.length)).map(k => from(`source:${s.id}:${k}`, cloud(k) ? "cloud" : k, MU.NAMES[k], srcAlso(k))).join("")}${D.playlists.length ? from("sheet:pls:" + s.id, "list", "Playlists", pl(D.playlists.length, "playlist") + " from Syndicate") : ""}${A.length ? from("sheet:arr:" + s.id, "new", "New from Arrivals", pl(A.length, "song") + " your PC already has") : ""}</div><p class="cap gap">${(D.shared || {}).place_added ? "Added songs go to their best place in the set. Songs that aren't analyzed yet can't be added until they are." : "Added songs wait in Standby until you place them."}</p></div><div class="foot">${stand}${key(`stage:${s.id}:arrange`, "Go to Arrange", "pri")}</div>`;
-      }
-      if (st === "perform") {
-        const miss = s.joins.filter(j => TC.isOpen(j) && j.status === "missing").length, clash = f - miss, lost = s.items.filter(x => /ambiguous|missing/.test(x.identity || "")).length, res = s.joins.filter(j => j.readiness === "needs_resolution").length;
-        const R = [[!lost, lost ? `${pl(lost, "song")} to find on your PC` : `${pl(n, "song")} on your PC`, lost ? "Open the set on your PC to choose the file" : "Files found", ""],
-          [!miss && n > 1, miss ? `${pl(miss, "mix")} to approve` : "Every mix approved", miss ? "Have a listen before the set" : "You approved each one", "approve:" + s.id],
-          [!clash, clash ? `${pl(clash, "mix point")} to give another mix` : "All mixes fit together", clash ? "Tap to see them in the set" : "Every way in and way out fits", `stage:${s.id}:arrange`]];
-        if (res && ok) R.push([0, `${pl(res, "mix")} to look at on your PC`, "Your PC asks about them before it plays the set", ""]);
-        return hd + `<div class="body">${pn}${!ok && n > 1 ? "" : `<div class="tile fly ${ok ? "ok" : ""}"><div class="lab">${ic(ok ? "gd" : "bad")}${ok ? "Ready to fly" : n < 2 ? "Needs songs" : pl(f, "mix") + " to approve"}</div><div class="cap">${pl(n, "song")} · ${mmss(L)}</div></div>`}
-${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"} class="li" ${b ? `data-a="${r[3]}"` : ""}><span class="st ${r[0] ? "ok" : ""}">${ic(r[0] ? "ok" : "bad")}</span><div><h3>${r[1]}</h3><p>${r[2]}</p></div>${b ? ic("next") : ""}</${b ? "button" : "div"}>`; }).join("") : ""}
-${ok ? '<p class="cap gap">Start the set from Perform on your PC.</p>' : ""}${offPanel(s)}</div>${ok ? "" : `<div class="foot">${n < 2 ? key(`stage:${s.id}:discover`, "Add songs", "pri") : miss ? key("approve:" + s.id, "Approve " + pl(miss, "mix"), "pri") : key(`stage:${s.id}:arrange`, "Go to Arrange", "pri")}</div>`}`;
-      }
-      const N = fresh(), ask = n && N.length && s.id === (TC.list().find(x => x.items.length) || {}).id && asked[s.id] !== askKey();
-      return hd + `<div class="body">${pn}${ask ? `<div class="ask"><h3>Add your new songs?</h3><p>${pl(N.length, "download")} not in any set yet.</p><div class="row">${key("asked:" + s.id, "Not now")}${key("addnew:" + s.id, "Choose songs")}</div></div>` : ""}${n ? strip(s) : `<div class="done"><h2>No songs yet</h2><p>${s.standby.some(x => x.placing) ? "Your PC is placing the songs you added." : s.standby.length ? pl(s.standby.length, "song") + " waiting in Standby." : "Add songs from your sets or your music to start."}</p>${s.standby.some(x => x.placing) ? "" : s.standby.length ? key("placeall:" + s.id, "Place them for me", "pri big") + key("sheet:stand:" + s.id, "Place them myself", "big") : key(`stage:${s.id}:discover`, "Add songs", "pri big")}</div>`}${rows(s)}</div>
-<div class="foot">${stand}${ok ? key(`stage:${s.id}:perform`, "Go to Perform", "pri") : f ? key("approve:" + s.id, `Approve ${pl(f, "mix")}`, "pri") : key(`stage:${s.id}:discover`, "Add songs", "pri")}</div>`; },
-
-    library(v) {
-      const s = TC.show(v.s), q = S.lq.toLowerCase().split(/\s+/).filter(Boolean), L = (D.lib.length ? D.lib : Object.values(D.songs).map(x => lib(x.id))).filter(x => q.every(w => `${x.title} ${x.artist}`.toLowerCase().includes(w))), R = byFit(s, L.map(x => [x, x.title, x]));
-      return top("Music on your PC", nm(s)) + `<div class="body"><input type="search" data-i="lq" value="${esc(S.lq)}" placeholder="Search your songs" aria-label="Search your songs"><div class="list">${fitList(R, x => addRow(s, x)) || '<p class="none">No songs match.</p>'}</div>${L.length > 100 ? `<p class="cap gap">Showing 100 of ${L.length}. Search to see the rest.</p>` : ""}</div><div class="foot">${key("back", "Done", "pri")}</div>`; },
-
-    source(v) {
-      const s = TC.show(v.s), m = MU.S[v.k], q = S.fq.toLowerCase().split(/\s+/).filter(Boolean), hit = [], F = MU.own(v.k).files, had = new Set();
-      if (m.status === "on" || m.status === "reading") F.forEach(f => { const X = TC.songsOfFile(f); (X.length ? X : [null]).forEach(x => { const id = x ? x.ref : f.name; if (had.has(id)) return; had.add(id); const t = `${f.name} ${f.folder} ${x ? x.title + " " + x.artist : ""}`.toLowerCase(); if (q.every(w => t.includes(w))) hit.push([f, x]); }); });
-      const R = byFit(s, hit.map(h => [h[1], (h[1] || h[0]).title || h[0].name, h]));
-      return top(MU.NAMES[v.k], nm(s), key("sheet:src:" + v.k, "Folders")) + `<div class="body">${m.error ? note(esc(m.error)) : ""}${m.status === "reading" ? `<p class="wait"><span class="spin"></span>Reading your folder, ${pl(m.n, "song")} so far</p>` : ""}${m.status === "off" || m.status === "ask" || m.status === "gone" || (m.status === "on" && !m.n) ? srcAsk(v.k) : `<input type="search" data-i="fq" value="${esc(S.fq)}" placeholder="Search ${pl(had.size, "song")}" aria-label="Search your songs"><div class="list">${fitList(R, ([f, x]) => x ? addRow(s, x) : `<div class="li">${wave(null)}<div><h3>${esc(f.name)}</h3><p>Not on your PC, so it can't go in a set yet</p></div></div>`) || (m.status === "reading" ? "" : '<p class="none">No songs match.</p>')}</div>${hit.length > 100 ? `<p class="cap gap">Showing 100 of ${hit.length}. Search to see the rest.</p>` : ""}`}</div><div class="foot">${key("back", "Done", "pri")}</div>`; },
-
-    addnew() {
-      const p = S.plan, s = TC.show(p.s), N = fresh().filter(x => p.sel[x.ref]), t = (s.duration_s || 0) + N.reduce((a, x) => a + (x.duration_s || 0), 0);
-      return top("Add your new songs", nm(s)) + `<div class="body">${gauge(t, s, N.length ? "If you keep every song" : "Now")}<h3 class="h">Newest downloads, not in any set</h3>${fresh().map(x => `<button class="li" data-a="pickn:${x.ref}" aria-pressed="${!!p.sel[x.ref]}">${wave(x)}<div><h3>${esc(x.title)}</h3><p>${esc(x.artist)}</p><p>${bk(x)}${x.found ? " · " + ago(x.found) : ""}</p></div><span class="tick ${p.sel[x.ref] ? "on" : ""}">${p.sel[x.ref] ? ic("ok") : ""}</span></button>`).join("")}</div><div class="foot">${key("tostandby", "To Standby", "", N.length ? "" : "disabled")}${key("plot", N.length ? "Plot " + pl(N.length, "song") : "Plot", "pri", N.length ? "" : "disabled")}</div>`; },
-
-    plot() {
-      const p = S.plan, s = TC.show(p.s);
-      if (!p.items) return top("Best places", nm(s)) + `<div class="body"><div class="done">${p.err ? `<h2>That didn't work</h2><p>${esc(p.err)}</p>${key("plot", "Plot again", "pri")}` : `<span class="spin big"></span><h2>Your PC is finding the best places</h2><p>${D.offline ? "No connection right now. It starts when you're back." : TC.away() ? "Your PC hasn't answered for a while. It has to be on for this." : "This can take up to a minute."}</p>`}</div></div>`;
-      const E = p.items.filter(x => !p.rm[x.key]), outs = p.items.filter(x => p.rm[x.key]), J = planJ(E), bad = J.filter(j => !j).length, mark = marks(), n = mark.length, loose = E.some(x => x.new && !p.lock[x.key]);
-      return top("Best places", nm(s), key("replot", ic("loop") + "Plot again", "", loose ? "" : "disabled")) + `<div class="body">${gauge(planLen(), s, "")}${goal(s) ? `<div class="need ${n ? "" : "ok"}" role="status">${ic(n ? "bad" : "gd")}<b class="dsp">${n ? `Take out about ${n} more` : "Everything fits"}</b>${n ? key("takeall", "Take out marked") : ""}</div>` : ""}<p class="cap gap">Drag to move. Lock a song to hold its place when you plot again. Songs are never cut short.</p>
-${E.map((x, k) => { const L = p.lock[x.key], m = mark.includes(x.key); return `<div class="sg pr ${m ? "out" : x.new ? "fresh" : ""}" data-ix="${k}">${wave(x)}<div><h3>${esc(x.title)}</h3><p>${L ? "Locked" : m ? ic("bad") + "Take this one out?" : x.new ? "New song" : esc(x.artist)}</p><p>${bk(x)}</p></div><button class="key sq ${L ? "on" : ""}" data-a="lock:${x.key}" aria-label="${L ? "Unlock" : "Lock"} ${esc(x.title)}" aria-pressed="${!!L}">${ic(L ? "lock" : "open")}</button><button class="key sq" data-a="rm:${x.key}" aria-label="Take out ${esc(x.title)}">${ic("minus")}</button>${L ? "<span></span>" : `<span class="grip" data-g="plan:${k}">${ic("grip")}</span>`}</div>${k < E.length - 1 ? `<div class="jn ${J[k] ? "" : "bad"}"><span class="dot">${ic(J[k] ? "ok" : "warn")}</span><span class="nm">${J[k] ? "Approved mix" : "No mix approved yet"}</span></div>` : ""}`; }).join("")}
-${outs.length ? `<h3 class="h">Taken out, goes to Standby</h3>${outs.map(x => songRow(x, key("rm:" + x.key, "Put back"))).join("")}` : ""}</div><div class="foot wrap"><div class="st ${bad ? "" : "ok"}">${ic(bad ? "bad" : "ok")}${bad ? `${pl(bad, "mix point")} to approve after this` : "Every mix approved"}</div>${key("back", "Back")}${key("useplan", "Use this plan", "pri", E.length ? "" : "disabled")}</div>`; },
-
     listen(v) {
-      const s = TC.show(v.s); if (!s) return V.set(v); const m = mode(s), F = m > 1, M = queue(s), J = m === 3 ? joinsOf(s).filter(x => !x).length : 0, on = PL.set === s.id, now = on && PL.now, n = M.filter(Boolean).length;
-      return top(sn(s), `<b class="rv">Listen</b>${pl(s.items.length, "song")} · ${mmss(s.duration_s)}`, key("edit:" + s.id, ic("edit"), "sq", `aria-label="Edit ${nm(s)}"`)) + `<div class="body lsn">${offPanel(s, 1)}<div class="seg lm">${[canSet(s) && [3, "Full set"], [1, "Mixes"], [2, "Whole songs"]].filter(Boolean).map(o => `<button class="opt ${m === o[0] ? "on" : ""}" data-a="lm:${o[0]}:${s.id}" aria-pressed="${m === o[0]}">${o[1]}</button>`).join("")}</div><p class="cap gap0">${m === 3 ? "Plays the set from start to end, with your approved mixes between the songs." + (J ? ` ${J === s.joins.length ? "No mixes are approved yet, so each song follows when the one before it ends." : `At ${pl(J, "place")} without an approved mix, the next song follows when the one before it ends.`}` : "") : F ? "Plays every song in full, one after another, without mixing." : "Plays your approved mixes one after another."}</p>${strip(s, 1)}${rows(s, 1)}</div>
-<div class="foot lsf"><button class="op" data-a="playset:${s.id}" aria-label="${on && PL.on ? "Pause" : "Play"}" ${n ? "" : "disabled"}>${ic(on && PL.on ? "pause" : "play")}</button><div class="lp"><b>${now ? esc(now.title) : F ? n < M.length ? `${n} of ${pl(M.length, "song")} within reach` : pl(n, "song") : pl(n, "mix") + " to hear"}</b><div class="bar" data-seek><i id="lpb" style="width:${now && place()[1] ? Math.min(100, place()[0] / place()[1] * 100) : 0}%"></i></div><p><span id="lpt">${now && PL.busy ? "Getting it ready" : now ? mmss(place()[0]) : "0:00"}</span><span id="lpd"></span></p></div>${key("step:-1", ic("back"), "sq", `aria-label="Previous" ${on ? "" : "disabled"}`)}${key("step:1", ic("next"), "sq", `aria-label="Next" ${on ? "" : "disabled"}`)}</div>`; },
+      const s = TC.show(v.s); if (!s) return `<div class="fl">${V.set(v)}</div>`; const m = mode(s), F = m > 1, M = queue(s), J = m === 3 ? joinsOf(s).filter(x => !x).length : 0, on = PL.set === s.id, now = on && PL.now, n = M.filter(Boolean).length;
+      return top(sn(s), `<b class="rv">Listen</b>${pl(s.items.length, "song")} · ${mmss(s.duration_s)}`) + `<div class="body lsn">${offPanel(s, 1)}<div class="seg lm">${[canSet(s) && [3, "Full set"], [1, "Transitions"], [2, "Whole songs"]].filter(Boolean).map(o => `<button class="opt ${m === o[0] ? "on" : ""}" data-a="lm:${o[0]}:${s.id}" aria-pressed="${m === o[0]}">${o[1]}</button>`).join("")}</div><p class="cap gap0">${m === 3 ? "Plays the set from start to end, with your approved transitions between the songs." + (J ? ` ${J === s.joins.length ? "No transitions are approved yet, so each song follows when the one before it ends." : `At ${pl(J, "place")} without an approved transition, the next song follows when the one before it ends.`}` : "") : F ? "Plays every song in full, one after another, without mixing." : "Plays your approved transitions one after another."}</p>${strip(s)}${rows(s)}</div>
+<div class="foot lsf"><button class="op" data-a="playset:${s.id}" aria-label="${on && PL.on ? "Pause" : "Play"}" ${n ? "" : "disabled"}>${ic(on && PL.on ? "pause" : "play")}</button><div class="lp"><b>${now ? esc(now.title) : F ? n < M.length ? `${n} of ${pl(M.length, "song")} within reach` : pl(n, "song") : pl(n, "transition") + " to hear"}</b><div class="bar" data-seek><i id="lpb" style="width:${now && place()[1] ? Math.min(100, place()[0] / place()[1] * 100) : 0}%"></i></div><p><span id="lpt">${now && PL.busy ? "Getting it ready" : now ? mmss(place()[0]) : "0:00"}</span><span id="lpd"></span></p></div>${key("step:-1", ic("back"), "sq", `aria-label="Previous" ${on ? "" : "disabled"}`)}${key("step:1", ic("next"), "sq", `aria-label="Next" ${on ? "" : "disabled"}`)}</div>`; },
 
-    name() { const n = S.nw; return top("Name your set", "") + `<div class="body">${nameBox("name", n.name, dated(n.name))}<p class="cap terr" role="alert">${esc(n.err || "")}</p></div><div class="foot">${key("named", "Next", "pri")}</div>`; },
-
+    // a new set made from one you have: its songs and transitions come along, new downloads can be swapped in
     new() {
-      const n = S.nw, L = TC.list().filter(s => s.items.length), src = n.k === "dup" && TC.show(n.from), R = src ? reps() : {}, N = src ? newFor(src) : [], T = TC.types();
-      return top(sn({ name: dated(n.name) }), "New set") + `<div class="body">${n.k === "dup" || !T.length ? "" : `<span class="h first">Type of set</span><div class="tps">${T.map(t => `<button class="tpt ${n.tp === t.id ? "on" : ""}" data-a="tpl:${esc(t.id)}" aria-pressed="${n.tp === t.id}">${TY.tile(t, TY.scale(T.map(TY.knots)))}<b>${esc(t.name)}</b><small>${esc(t.note)}</small></button>`).join("")}</div>${(T.find(t => t.id === n.tp) || {}).knots ? key("tedit", ic("edit") + "Edit " + esc(T.find(t => t.id === n.tp).name), "big edt") : ""}`}<span class="h ${n.k === "dup" ? "first" : ""}">Start with</span><div class="seg">${[["blank", "Blank", "plus"], L.length && ["dup", "Copy a set", "copy"]].filter(Boolean).map(o => `<button class="opt ${n.k === o[0] ? "on" : ""}" data-a="new:${o[0]}" aria-pressed="${n.k === o[0]}">${ic(o[2])}${o[1]}</button>`).join("")}</div>
-${n.k === "dup" ? `<span class="h">Copy from</span><div class="hs">${L.map(s => `<button class="chip ${n.from === s.id ? "on" : ""}" data-a="new:dup:${s.id}">${nm(s)}</button>`).join("")}</div>${N.length ? `<span class="h">Newest songs to swap in</span>${N.map(x => { const on = n.sw[x.ref], o = src.items.find(y => y.occ === R[x.ref]); return `<div class="rpw">${songRow(x, key("swap:" + x.ref, on ? ic("ok") + "In" : "Swap in", on ? "on" : "", `aria-pressed="${!!on}"`))}<button class="rpl" data-a="sheet:rep:${x.ref}"><span>Replaces <b>${esc(o.title)}</b></span><em>Change</em></button></div>`; }).join("")}` : ""}<p class="cap gap">${pl(src.items.length, "song")} and the approved mixes come along.${Object.keys(n.sw).length ? " Swapped songs may get new mixes to approve." : ""}</p>`
-        : `<span class="h">Target length</span><div class="tps">${[30, 45, 60, 90, 120].map(m => `<button class="opt ${!n.cu && n.goal === m ? "on" : ""}" data-a="goal:${m}" aria-pressed="${!n.cu && n.goal === m}">${m} min</button>`).join("")}<button class="opt ${n.cu ? "on" : ""}" data-a="cust" aria-pressed="${!!n.cu}">Custom</button></div>${n.cu ? `<div class="cst">${key("cust:-5", ic("minus"), "sq", 'aria-label="5 minutes shorter"')}<b role="status">${n.goal < 60 ? n.goal + " min" : Math.floor(n.goal / 60) + " hr" + (n.goal % 60 ? " " + n.goal % 60 + " min" : "")}</b>${key("cust:5", ic("plus"), "sq", 'aria-label="5 minutes longer"')}</div>` : ""}`}</div><div class="foot">${key("create", "Create set", "pri")}</div>`; },
+      const n = S.nw, L = TC.list().filter(s => s.items.length), src = TC.show(n.from), R = reps(), N = newFor(src);
+      return top("Copy a Set", esc(n.name)) + `<div class="body"><span class="h first">Copy from</span><div class="hs">${L.map(s => `<button class="chip ${n.from === s.id ? "on" : ""}" data-a="dup:${s.id}">${nm(s)}</button>`).join("")}</div>${N.length ? `<span class="h">Newest songs to swap in</span>${N.map(x => { const on = n.sw[x.ref], o = src.items.find(y => y.occ === R[x.ref]); return `<div class="rpw">${songRow(x, key("swap:" + x.ref, on ? ic("ok") + "In" : "Swap in", on ? "on" : "", `aria-pressed="${!!on}"`))}<button class="rpl" data-a="sheet:rep:${x.ref}"><span>Replaces <b>${esc(o.title)}</b></span><em>Change</em></button></div>`; }).join("")}` : ""}<p class="cap gap">${pl(src.items.length, "song")} and the approved transitions come along.${Object.keys(n.sw).length ? " Swapped songs may get new transitions to approve." : ""}</p></div><div class="foot">${key("create", "Create set", "pri")}</div>`; },
 
     type() {                                 // the line of a type of set: drag it, add and remove points, save it as your own
       const E = S.ed, n = E.un.length, rg = (k, t) => `<div><span>${t}</span><div class="row">${key(`trange:${k}:-1`, ic("minus"), "sq", `aria-label="${t} one less"`)}<b data-r="${k}"></b>${key(`trange:${k}:1`, ic("plus"), "sq", `aria-label="${t} one more"`)}</div></div>`;
@@ -294,9 +209,19 @@ ${R ? `<p>${st === "low" ? "It goes on by itself when you plug the phone in." : 
 
     settings() {
       const U = KP.used(), RR = KP.want.research ? resRows() : null, rn = RR && RR.filter(y => songState(y)[0] === "have").length, p = TC.pending(), at = Math.max(D.synced, (D.shared || {}).at || 0);
-      return top("Settings", "") + `<div class="body">${MU.kinds().length ? `<section class="box"><h3 class="h">Connected music</h3><div class="wpl">${MU.kinds().map(srcTile).join("")}</div><p class="cap gap">Tower Control only reads these folders. It never moves or changes your music.</p></section>` : ""}${scanBox()}${KP.off ? "" : `<section class="box"><h3 class="h">Local file sync</h3><div class="spb">${alwSize()}</div>${alwRow()}${window.TCLib ? `<div class="li tcf"><span class="st ${KP.folder ? "ok" : KP.lost ? "bad" : ""}">${ic("phone")}</span><div><h3>Where copies are saved</h3><p>${KP.folder ? "Your synced songs and sets are in " + esc(KP.folder.name.replace(/\/?Tower Control$/, "") || "Tower Control") : KP.lost ? "It isn't there. Plug the drive in, or choose it again" : "Choose a folder on this phone"}</p></div>${KP.folder ? "" : key("tcf", "Choose", "pri")}</div>` : `<div class="li"><span class="st ${U.songs ? "ok" : ""}">${ic("phone")}</span><div><h3>${U.songs ? `${pl(U.songs, "song")}, ${size(U.bytes)}` : "Nothing copied yet"}</h3><p>${KP.want.always ? "Songs are copied when you add them to a set" : "Turn on Always sync sets locally and your sets are copied long before you play"}</p></div></div>`}${U.songs && !KP.folder && KP.safe === false ? `<p class="cap">Chrome may clear these if the phone runs low on space. Look here again before a party.</p>` : ""}${KP.run ? copying() : (KP.lost ? "" : (KP.error ? note(esc(KP.error)) : "") + alwLeft()) + (RR ? `<div class="li"><span class="st ${rn === RR.length ? "ok" : ""}">${ic(rn === RR.length ? "ok" : "bad")}</span><div><h3>Research songs</h3><p>${rn} of ${RR.length} here</p></div></div>${rn < RR.length ? key("resmore", "Continue", "big") : ""}` : key("res", "Keep every Research song here", "big gap1"))}</section>${S.inst ? key("install", "Add Tower Control to your home screen", "big") : ""}`}<section class="box"><h3 class="h">Style settings</h3><h4 class="h4">Set cards on the home screen</h4><div class="seg">${[[1, "Expanded", "Name and song count"], [2, "Compact", "Names only, two rows"]].map(o => `<button class="opt ${S.cs === o[0] ? "on" : ""}" data-a="cs:${o[0]}" aria-pressed="${S.cs === o[0]}">${o[1]}<small class="cap">${o[2]}</small></button>`).join("")}</div>
-<h4 class="h4">Text size</h4><div class="tps">${[.8, .9, 1, 1.125, 1.25].map((x, i) => `<button class="opt ${S.txt === x ? "on" : ""}" data-a="txt:${x}" style="font-size:${14 * x}px" aria-pressed="${S.txt === x}">${["Smallest", "Small", "Normal", "Large", "Largest"][i]}</button>`).join("")}</div></section>
+      return top("Settings", "") + `<div class="body">${MU.kinds().length ? `<section class="box"><h3 class="h">Connected music</h3><div class="wpl">${MU.kinds().map(srcTile).join("")}</div><p class="cap gap">Tower Control only reads these folders. It never moves or changes your music.</p></section>` : ""}${scanBox()}${KP.off ? "" : `<section class="box" id="set-sync"><h3 class="h">Local file sync</h3><div class="spb">${alwSize()}</div>${alwRow()}${window.TCLib ? `<div class="li tcf"><span class="st ${KP.folder ? "ok" : KP.lost ? "bad" : ""}">${ic("phone")}</span><div><h3>Where copies are saved</h3><p>${KP.folder ? "Your synced songs and sets are in " + esc(KP.folder.name.replace(/\/?Tower Control$/, "") || "Tower Control") : KP.lost ? "It isn't there. Plug the drive in, or choose it again" : "Choose a folder on this phone"}</p></div>${KP.folder ? "" : key("tcf", "Choose", "pri")}</div>` : `<div class="li"><span class="st ${U.songs ? "ok" : ""}">${ic("phone")}</span><div><h3>${U.songs ? `${pl(U.songs, "song")}, ${size(U.bytes)}` : "Nothing copied yet"}</h3><p>${KP.want.always ? "Songs are copied when you add them to a set" : "Turn on Always sync sets locally and your sets are copied long before you play"}</p></div></div>`}${U.songs && !KP.folder && KP.safe === false ? `<p class="cap">Chrome may clear these if the phone runs low on space. Look here again before a party.</p>` : ""}${KP.run ? copying() : (KP.lost ? "" : (KP.error ? note(esc(KP.error)) : "") + alwLeft()) + (RR ? `<div class="li"><span class="st ${rn === RR.length ? "ok" : ""}">${ic(rn === RR.length ? "ok" : "bad")}</span><div><h3>Research songs</h3><p>${rn} of ${RR.length} here</p></div></div>${rn < RR.length ? key("resmore", "Continue", "big") : ""}` : key("res", "Keep every Research song here", "big gap1"))}</section>${S.inst ? key("install", "Add Tower Control to your home screen", "big") : ""}`}<section class="box"><h3 class="h">Style settings</h3><h4 class="h4">Text size</h4><div class="tps">${[.8, .9, 1, 1.125, 1.25].map((x, i) => `<button class="opt ${S.txt === x ? "on" : ""}" data-a="txt:${x}" style="font-size:${14 * x}px" aria-pressed="${S.txt === x}">${["Smallest", "Small", "Normal", "Large", "Largest"][i]}</button>`).join("")}</div></section>
 ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span class="st ${TC.away() ? "" : "ok"}">${ic(TC.away() ? "bad" : "ok")}</span><div><h3>${!at ? "No PC connected" : TC.away() ? "Not connected" : "Connected"}</h3><p>${p ? pl(p, "change") + " waiting for your PC" : TC.away() ? "Your PC analyzes songs and finds mixes for you" : "Everything is synced"}</p>${at ? `<p>Last heard from ${clock(at)}</p>` : ""}</div></div></section></div>`; },
+  };
+
+  /* what the phone checks before a set, and whether it plays without a signal. The player itself is on the PC for now */
+  const performBody = s => {
+    const n = s.items.length, f = left(s), ok = isOk(s), miss = s.joins.filter(j => TC.isOpen(j) && j.status === "missing").length, clash = f - miss, lost = s.items.filter(x => /ambiguous|missing/.test(x.identity || "")).length, res = s.joins.filter(j => j.readiness === "needs_resolution").length;
+    const R = [[!lost, lost ? `${pl(lost, "song")} to find on your PC` : `${pl(n, "song")} on your PC`, lost ? "Open the set on your PC to choose the file" : "Files found", ""],
+      [!miss && n > 1, miss ? `${pl(miss, "transition")} to approve` : "Every transition approved", miss ? "Have a listen before the set" : "You approved each one", "approve:" + s.id],
+      [!clash, clash ? `${pl(clash, "spot")} to give another transition` : "All transitions fit together", clash ? "Tap to see them in the set" : "Every way in and way out fits", "back"]];
+    if (res && ok) R.push([0, `${pl(res, "transition")} to look at on your PC`, "Your PC asks about them before it plays the set", ""]);
+    return `${note(pcNote(s))}<div class="tile fly ${ok ? "ok" : ""}"><div class="lab">${ic(ok ? "gd" : "bad")}${ok ? "Ready to fly" : n < 2 ? "Needs songs" : pl(f, "transition") + " to approve"}</div><div class="cap">${sn(s)} · ${pl(n, "song")} · ${mmss(s.duration_s || 0)}</div></div>
+${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"} class="li" ${b ? `data-a="${r[3]}"` : ""}><span class="st ${r[0] ? "ok" : ""}">${ic(r[0] ? "ok" : "bad")}</span><div><h3>${r[1]}</h3><p>${r[2]}</p></div>${b ? ic("next") : ""}</${b ? "button" : "div"}>`; }).join("") : ""}${ok ? '<p class="cap gap">Start the set from Perform on your PC.</p>' : ""}${offPanel(s)}`;
   };
 
   /* The settings of the other screens, in one place (Bill, 28 Dec 2026). They stay where Audition and Research read them:
@@ -320,24 +245,16 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     return `<button class="${on ? "on" : ""}" data-a="${!off ? "sheet:src:" : cloud(k) ? "dbin:" : "srcpick:"}${k}">${m.status === "reading" ? '<span class="spin"></span>' : ic(cloud(k) ? "cloud" : k)}<span>${MU.NAMES[k]}</span><small>${t}</small></button>`; };
   const srcAsk = k => { const m = MU.S[k]; return cloud(k) ? m.status === "on" ? `<p class="cap gap">Choose the folders with your music.</p>${key(`dbdir:${k}:`, "Choose folders", "pri big")}` : `<p class="cap gap">You sign in with ${k === "drive" ? "Google" : "Dropbox"} itself. Tower Control can only read.${k === "drive" ? " Google signs you out after an hour, so it may open its window again when you play a song." : ""}</p>${key("dbin:" + k, m.status === "ask" ? "Sign in again" : "Connect " + MU.NAMES[k], "pri big")}`
     : `<p class="cap gap">${m.status === "ask" ? "Your phone asks before it opens the folder again." : m.status === "gone" ? k === "usb" ? "Plug the drive in, then open it again." : "It may have been moved or renamed." : k === "usb" ? "Plug the drive into your phone, then choose the folder your music is in." : "Choose the folder your music is in."}</p>${m.status === "ask" || m.status === "gone" ? key("srcopen:" + k, "Open " + esc(m.folder), "pri big") : ""}${key("srcpick:" + k, m.status === "off" ? "Choose a folder" : "Choose another folder", m.status === "off" ? "pri big" : "big")}`; };
-  const strip = (s, big) => { const tl = s.items.reduce((t, x) => t + (x.duration_s || 1), 0); return `<div class="strip ${big ? "big" : ""}" ${big ? "" : 'aria-hidden="true"'}>${s.items.map((x, i) => { const j = s.joins[i], ok = j && !TC.isOpen(j), t = big ? "button" : "div"; return `<${t} style="flex:${(x.duration_s || 1) / tl}" ${big ? `data-a="jump:${s.id}:${i}" aria-label="Play from ${esc(x.title)}"` : ""} class="${big && here(s, i) ? "now" : ""}">${wave(x)}${j ? `<em class="${ok ? "ok" : ""}">${ok ? "✓" : "!"}</em>` : ""}</${t}>`; }).join("")}</div>`; };
-  const rows = (s, M) => s.items.map((x, i) => { const j = s.joins[i], w = /technical_conflict|exit_passed/.test(x.status || ""), lit = M && here(s, i), act = M ? `jump:${s.id}:${i}` : `sheet:song:${s.id}:${x.occ}`;
-    return `<div class="sg ${w ? "warn" : ""} ${lit ? "now" : ""}" data-ix="${i}"><button data-a="${act}" tabindex="-1" aria-hidden="true">${wave(x)}</button><button data-a="${act}" aria-label="${M ? "Play from " : ""}${esc(x.title)}${M ? "" : " options"}"><h3>${lit ? ic("ear") : ""}${esc(x.title)}</h3><p>${esc(x.artist)}</p><p>${bk(x)}</p></button><span class="grip" ${M ? "hidden" : ""} data-g="${s.id}:${i}">${ic("grip")}</span></div>${j ? jn(s, j) : ""}`; }).join("");
-  const same = (x, y) => y.ref === x.ref || (x.track && y.track === x.track);
-  const addRow = (s, x) => { const no = unscanned(x); return songRow(x, `<span class="ha">${hearKey(x)}${!has(s, x) ? (no ? key(`noscan:${x.ref}`, "Add", "nos", `aria-disabled="true" aria-label="Add ${esc(x.title)}. ${no}"`) : key(`add:${s.id}:${x.ref}`, "Add")) : s.standby.some(y => !y.placing && same(x, y)) && !s.items.some(y => same(x, y)) ? key(`unadd:${s.id}:${x.ref}`, "Standby", "was", `aria-label="Take ${esc(x.title)} out of Standby"`) : key(`unadd:${s.id}:${x.ref}`, "Added", "was ok", `aria-label="Added. Take ${esc(x.title)} out of the set"`)}</span>`, "", no, jumper(x)); };
-  const gauge = (t, s, lab) => { const g = goal(s), tol = (s.target || {}).tolerance_s || 0; if (!g) return `<div class="gg"><div class="row"><b class="dsp">${mmss(t)}</b><span class="cap">no target length</span></div></div>`;
-    const over = t - g - tol, mx = Math.max(t, g + tol) * 1.06; return `<div class="gg"><div class="row"><b class="dsp">${mmss(t)}</b><span class="cap">target ${mmss(g)}${tol ? ` (±${Math.round(tol / 60)})` : ""}</span><span class="sp"></span><span class="gv">${ic(over > 0 ? "bad" : "gd")} ${over > 0 ? mmss(over) + " over" : t < g - tol ? mmss(g - tol - t) + " to fill" : "Fits"}</span></div><div class="bar"><i style="width:${t / mx * 100}%;background:${over > 0 ? `linear-gradient(90deg,var(--st-ok) ${g / t * 100}%,var(--st-bad) 0)` : "var(--st-ok)"}"></i><u style="left:${(g - tol) / mx * 100}%;width:${Math.max(1, 2 * tol / mx * 100)}%"></u></div>${lab ? `<div class="cap">${lab}. The outlined part is your target.</div>` : ""}</div>`; };
+  const strip = s => { const tl = s.items.reduce((t, x) => t + (x.duration_s || 1), 0); return `<div class="strip big">${s.items.map((x, i) => { const j = s.joins[i], ok = j && !TC.isOpen(j); return `<button style="flex:${(x.duration_s || 1) / tl}" data-a="jump:${s.id}:${i}" aria-label="Play from ${esc(x.title)}" class="${here(s, i) ? "now" : ""}">${wave(x)}${j ? `<em class="${ok ? "ok" : ""}">${ok ? "✓" : "!"}</em>` : ""}</button>`; }).join("")}</div>`; };
+  const rows = s => s.items.map((x, i) => { const j = s.joins[i], lit = here(s, i), act = `jump:${s.id}:${i}`, ok = j && !TC.isOpen(j);
+    return `<div class="sg ${lit ? "now" : ""}" data-ix="${i}"><button data-a="${act}" tabindex="-1" aria-hidden="true">${wave(x)}</button><button data-a="${act}" aria-label="Play from ${esc(x.title)}"><h3>${lit ? ic("ear") : ""}${esc(x.title)}</h3><p>${esc(x.artist)}</p><p>${bk(x)}</p></button></div>${j ? `<button class="jn ${ok ? "" : "bad"}" data-a="join:${s.id}:${j.key}"><span class="dot">${ic(ok ? "ok" : "warn")}</span><span class="nm">${joinName(s, j)}</span>${ic("next")}</button>` : ""}`; }).join("");
   /* the date goes in front of a name, as on the PC; a name that starts with a date stays as typed */
   const DAY = /^\d{4}-\d\d-\d\d(?=\s|$)/, dated = (name, day = today()) => { const n = name.trim().replace(/\s+/g, " "); return !n ? day : !day || DAY.test(n) ? n : day + " " + n; };
   const nameBox = (i, v, full) => `<input type="text" data-i="${i}" data-focus enterkeyhint="done" maxlength="80" value="${esc(v)}" placeholder="${today()}" aria-label="Name of the set" autocomplete="off"><p class="cap nmc">Saved as <b data-nm>${esc(full)}</b></p>`;
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const ago = d => { const n = Math.round((Date.parse(today()) - Date.parse(d)) / 864e5); return n <= 0 ? "Today" : n === 1 ? "Yesterday" : n + " days ago"; };
+
   const clock = t => { const d = new Date(t * 1000), o = { hour: "numeric", minute: "2-digit" }; return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString("en-US", o) : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString("en-US", o); };
 
-  /* a plan: the PC orders the songs, this page only takes songs out, moves them and counts */
-  const planJ = E => E.slice(1).map((b, i) => { const a = E[i], j = (S.plan.joins || []).find(x => x.from === a.key && x.to === b.key); return j ? j.ok : TC.approved(a, b).length > 0; });
-  const planLen = () => S.plan.len - S.plan.items.filter(x => S.plan.rm[x.key]).reduce((t, x) => t + (x.duration_s || 0), 0);
-  const marks = () => { const p = S.plan, o = []; if (p.limit == null) return o; let t = planLen(); for (const k of p.take) { if (t <= p.limit) break; const x = p.items.find(y => y.key === k); if (!x || p.rm[k] || p.lock[k]) continue; o.push(k); t -= x.duration_s || 0; } return o; };
   /* copying a set: which old song each new one replaces. The closest tempo is only a first guess; the DJ changes it */
   const newFor = s => arrivals().filter(x => canAdd(s, x)).slice(0, Math.min(4, s.items.length));
   const reps = () => { const n = S.nw, src = TC.show(n.from), out = {}, used = new Set(Object.values(n.rp)); for (const x of newFor(src)) { if (n.rp[x.ref]) { out[x.ref] = n.rp[x.ref]; continue; } const o = src.items.filter(y => !used.has(y.occ)).sort((a, b) => Math.abs(a.bpm - x.bpm) - Math.abs(b.bpm - x.bpm))[0]; used.add(o.occ); out[x.ref] = o.occ; } return out; };
@@ -363,24 +280,6 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     tdel: () => `<h2>Delete ${esc(S.ed.title)}?</h2><p class="cap">Sets you already made with it keep their line.</p>${key("tdelete", "Delete", "big pri")}${key("close", "Keep it", "big")}`,
     src(k) { const m = MU.S[k]; return `<h2>${MU.NAMES[k]}</h2>${m.error ? note(esc(m.error)) : ""}${m.status === "off" ? "" : `<p class="cap">${srcSay(k)}</p>`}${m.status === "on" || m.status === "reading" ? (cloud(k) ? key(`dbdir:${k}:`, "Choose folders", "big") : key("srcpick:" + k, "Choose another folder", "big")) + (m.once ? '<p class="cap gap">This browser asks for the folder each time you come back.</p>' : "") : srcAsk(k)}${m.status === "off" ? "" : key("srcoff:" + k, "Disconnect", "big")}`; },
     dbdir() { const d = S.dir; return `<div class="row">${d.path ? key(`dbdir:${d.k}:${d.up}`, ic("back"), "sq", 'aria-label="Back"') : ""}<h2 class="sp">${esc(d.path ? d.name : MU.NAMES[d.k])}</h2></div><p class="cap">Where your music is now. Tick the folders to read. Nothing in them is changed.</p>${d.err ? note(esc(d.err)) : ""}<div class="list">${d.list ? d.list.map((f, i) => { const on = d.sel.some(x => x.path === f.path); return `<div class="li"><button class="tk" data-a="dbtick:${i}" aria-pressed="${on}" aria-label="Read ${esc(f.name)}"><span class="tick ${on ? "on" : ""}">${on ? ic("ok") : ""}</span></button><button class="fd" data-a="dbin2:${i}"><h3>${esc(f.name)}</h3>${ic("next")}</button></div>`; }).join("") || '<p class="none">No folders in here.</p>' : `<p class="wait"><span class="spin"></span>Looking in ${MU.NAMES[d.k]}</p>`}</div>${key("dbok", "Done", "pri big")}`; },
-    pls: id => `<h2>Which playlist?</h2><p class="cap">From Syndicate on your PC</p><div class="list">${D.playlists.map(p => `<button class="li" data-a="sheet:plist:${id}:${p.id}"><div><h3>${esc(p.name)}</h3><p>${pl((p.tracks || []).length, "song")}</p></div>${ic("next")}</button>`).join("")}</div>`,
-    psets: id => `<h2>Which set?</h2><div class="list">${prior(TC.show(id)).map(f => `<button class="li" data-a="sheet:pset:${id}:${f.id}"><div><h3>${nm(f)}</h3><p>${pl(usable(f).length, "song")}</p></div>${ic("next")}</button>`).join("")}</div>`,
-    pset(id, from) { const s = TC.show(id), f = TC.show(from), L = usable(f), N = L.filter(x => canAdd(s, x)); return `<div class="row">${key("sheet:psets:" + id, ic("back"), "sq", 'aria-label="Back to your sets"')}<h2 class="sp">${nm(f)}</h2>${N.length ? key(`addset:${id}:${from}`, `Add all ${N.length}`, "pri") : ""}</div><div class="list">${L.map(x => addRow(s, x)).join("")}</div>`; },
-    arr(id) { const s = TC.show(id); return `<h2>New from Arrivals</h2><div class="list">${arrivals().map(x => addRow(s, x)).join("")}</div>`; },
-    plist(id, pid) { const s = TC.show(id), p = D.playlists.find(x => String(x.id) === pid), L = p.tracks.filter(t => D.songs[t]).map(lib), N = L.filter(x => canAdd(s, x)), q = S.pq.toLowerCase().split(/\s+/).filter(Boolean), M = L.filter(x => q.every(w => `${x.title} ${x.artist}`.toLowerCase().includes(w))); return `<div class="row">${key("sheet:pls:" + id, ic("back"), "sq", 'aria-label="Back to the playlists"')}<h2 class="sp">${esc(p.name)}</h2>${N.length && !q.length ? key(`addall:${id}:${pid}`, `Add all ${N.length}`, "pri") : ""}</div><input type="search" data-i="pq" value="${esc(S.pq)}" placeholder="Search this playlist" aria-label="Search this playlist" autocomplete="off">${hearNote(L)}<div class="list tall">${M.map(x => addRow(s, x)).join("") || '<p class="none">No songs match.</p>'}</div>`; },
-    song(id, occ) { const s = TC.show(id), x = s.items.find(y => y.occ === occ); return x ? `<h2>${esc(x.title)}</h2><p class="cap">${esc(x.artist)} · ${bk(x)}</p><div class="bw">${wave(x)}</div>${TC.fileOf(x) ? key("song:" + x.ref, ic(PL.one === x.ref && PL.on ? "pause" : "play") + (PL.one === x.ref && PL.on ? "Pause" : "Listen"), "big") : ""}${key(`tostand:${id}:${occ}`, "To Standby", "big")}` : ""; },
-    stand(id) { const s = TC.show(id); return `<div class="row"><h2 class="sp">Standby</h2>${key(`stage:${id}:discover`, ic("plus") + "Add songs")}</div><p class="cap">Songs you are considering for ${nm(s)}</p><div class="list">${s.standby.map(x => songRow(x, x.placing ? '<span class="cap">Being placed</span>' : key(`unstand:${id}:${x.occ}`, ic("minus"), "sq", `aria-label="Take ${esc(x.title)} out of Standby"`) + key(`sheet:place:${id}:${x.occ}:0`, "Place"))).join("") || '<p class="none">Nothing in Standby.</p>'}</div>`; },
-    place(id, occ, k) {
-      const s = TC.show(id); occ = (s.keys || {})[occ] || occ; const x = s.standby.find(y => y.occ === occ); if (!x) return "";
-      const hd = `<h2>Place ${esc(x.title)}</h2>`;
-      if (!s.items.length) return hd + `<p class="cap">It opens the set.</p><div class="foot in">${key("close", "Cancel")}${key(`place:${id}:${occ}:0`, "Place", "pri")}</div>`;
-      const O = s.waiting ? null : (s.places || {})[occ];
-      if (!O || !O.length) return hd + (x.analysed === false || (!s.waiting && O) ? `<p class="wait">Your PC is still getting this song ready.</p>` : `<p class="wait"><span class="spin"></span>${TC.away() || D.offline ? "Waiting for your PC. It has to be on to find the best places." : "Your PC is finding the best places."}</p>`) + `<div class="foot in">${key("close", "Close")}</div>`;
-      k = Math.min(+k, O.length - 1);
-      return hd + `<p class="cap">Best fit first. Nothing changes until you place it.</p>${O.map((o, i) => { const a = s.items.find(y => y.occ === o.after); return `<button class="sol ${i === k ? "on" : ""}" data-a="sheet:place:${id}:${occ}:${i}" aria-pressed="${i === k}"><div class="row"><span class="n">${i + 1}</span><div class="sp"><h3>${a ? "After " + esc(a.title) : "Open the set"}</h3><p>Fit ${Math.round(o.fit)} of 100 · set ${mmss(o.duration_s)}</p><div class="st ${o.to_approve ? "" : "ok"}">${ic(o.to_approve ? "bad" : "ok")}${o.to_approve ? pl(o.to_approve, "mix") + " to approve" : "Every mix here approved"}</div></div></div></button>`; }).join("")}<div class="foot in">${key("close", "Cancel")}${key(`place:${id}:${occ}:${O[k].index}`, "Place", "pri")}</div>`;
-    },
-    mix(id, jk) { const s = TC.show(id), j = s.joins.find(x => x.key === jk); if (!j) return ""; const [a, b] = ends(s, j);
-      return `<h2>${esc(a.title)}</h2><p class="cap">into ${esc(b.title)}</p><div class="list">${joinMixes(s, j).map(o => { const on = o.id === j.mix_id; return `<div class="li"><div><h3>${styleOf(o) || "Mix"}</h3><p>Score ${Math.round(o.score)}${on ? TC.isOpen(j) ? " · in this set now, doesn't fit here" : " · in this set" : ""}</p></div>${canHear(o) ? key("hear:" + o.id, ic(PL.one === o.id && PL.on ? "pause" : "play"), "sq", `aria-label="${PL.one === o.id && PL.on ? "Pause" : "Listen"}"`) : ""}${on ? ic("ok") : key(`use:${id}:${jk}:${o.id}`, "Use", "pri")}</div>`; }).join("")}</div>${key(`toresearch:${id}:${jk}`, "Open the mix editor", "big")}`; },
     rep(ref) { const n = S.nw, src = TC.show(n.from), R = reps(), x = arrivals().find(y => y.ref === ref), tk = Object.entries(n.rp).filter(e => e[0] !== ref && n.sw[e[0]]).map(e => e[1]); return `<h2>${esc(x.title)} replaces</h2><div class="list">${src.items.filter(y => !tk.includes(y.occ)).map(y => `<button class="li" data-a="rep:${ref}:${y.occ}">${wave(y)}<div><h3>${esc(y.title)}</h3><p>${esc(y.artist)}</p><p>${bk(y)}</p></div>${R[ref] === y.occ ? ic("ok") : ""}</button>`).join("")}</div>`; },
   };
 
@@ -406,7 +305,7 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     return previewUrl(o);
   }
   /* what plays: { key, title, sub, url() }. In a set: its approved mixes, or its songs in full; null where there is nothing to play */
-  const asMix = o => ({ key: "m" + o.id, title: `${(D.songs[o.a] || {}).title || "Song"} into ${(D.songs[o.b] || {}).title || "song"}`, sub: styleOf(o) || "Mix", url: () => mixUrl(o) });
+  const asMix = o => ({ key: "m" + o.id, title: `${(D.songs[o.a] || {}).title || "Song"} into ${(D.songs[o.b] || {}).title || "song"}`, sub: styleOf(o) || "Transition", url: () => mixUrl(o) });
   const asSong = (x, f) => ({ key: "s" + (x.ref || x.track), title: x.title, sub: x.artist || "", aiff: /\.aiff?$/i.test(f.name), url: () => MU.src(f) });
   /* how a set plays. 3: the whole set, full songs with its approved mixes between them (setplay.js). 1: only its mixes. 2: only its songs */
   const canSet = s => TCSet.can() && s.items.some(TC.fileOf);
@@ -420,7 +319,7 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
   async function setUrl(s, i) {
     if (!TCSet.can()) throw new Error("not ready"); if (PL.run) PL.run.stop();
     const R = PL.run = Object.assign(TCSet.run({ from: i, joins: joinsOf(s), changed: () => { if (PL.run === R) tick(); },
-      problem: (x, e, mix) => { say(mix ? `The mix into ${x.title} couldn't be made here, so ${x.title} follows without it.` : `${x.title} couldn't be played, so the set goes on without it.`); },
+      problem: (x, e, mix) => { say(mix ? `The transition into ${x.title} couldn't be made here, so ${x.title} follows without it.` : `${x.title} couldn't be played, so the set goes on without it.`); },
       items: s.items.map(x => { const f = TC.fileOf(x); return { title: x.title, sub: x.artist || "", seconds: (D.songs[x.track] || {}).duration || 0, blob: async () => { if (!f) throw new Error("not in reach"); return f.blob(); } }; }) }), { set: s.id, items: s.items.map(x => [x.title, x.artist || "", x.occ]) });
     TCSet.clean(R.token); await R.ready; return R.url;
   }
@@ -433,7 +332,7 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     const w = spot(R); if (!w) return; const key = w.m.i + ":" + (w.m.to ?? ""), len = w.to ? w.to - w.m.at : 0;
     if (R.at !== key || R.len !== len) {
       const it = R.items[w.m.i], to = R.items[w.m.to], was = R.at; R.at = key; R.len = len; const s = TC.show(R.set), i = s ? s.items.findIndex(x => x.occ === (to || it)[2]) : -1; if (i >= 0) PL.i = i;
-      PL.now = { key: `r${R.set}:${PL.i}`, title: to ? `${it[0]} into ${to[0]}` : it[0], sub: to ? "Mix" : it[1] }; TCNow.show(PL.now.title, PL.now.sub, s ? s.name : ""); TCNow.state(PL.on, audio.currentTime - w.m.at, len); if (was !== key) draw();
+      PL.now = { key: `r${R.set}:${PL.i}`, title: to ? `${it[0]} into ${to[0]}` : it[0], sub: to ? "Transition" : it[1] }; TCNow.show(PL.now.title, PL.now.sub, s ? s.name : ""); TCNow.state(PL.on, audio.currentTime - w.m.at, len); if (was !== key) draw();
     }
   }
   const load = (e, again) => { const w = PL.nx; if (!again && w && w.key === e.key) { PL.nx = null; return w.p; } return e.url(); };
@@ -452,7 +351,7 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     } catch (x) {
       if (n !== PL.n) return; PL.busy = false; const why = (x || {}).name === "NotAllowedError";
       if (PL.set && !why && bad < 30) { say(`${e.title} couldn't be played, so the next one plays.`); return playFrom(PL.set, PL.i + 1, bad + 1); }
-      Object.assign(PL, { on: false, one: null }); TCNow.hold(false); TCNow.state(false); if (!why) say(e.aiff ? "This phone can't play AIFF files." : e.key[0] === "m" ? "That mix couldn't be played." : "That song couldn't be played."); draw();
+      Object.assign(PL, { on: false, one: null }); TCNow.hold(false); TCNow.state(false); if (!why) say(e.aiff ? "This phone can't play AIFF files." : e.key[0] === "m" ? "That transition couldn't be played." : "That song couldn't be played."); draw();
     }
   }
   function playFrom(id, i, bad) { const s = TC.show(id), Q = s ? queue(s) : []; while (i < Q.length && !Q[i]) i++; if (i >= Q.length) { stop(); return draw(); } Object.assign(PL, { set: id, i, one: null }); start(Q[i], bad); draw(); }
@@ -487,13 +386,13 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
   /* jump inside the song a list plays: tap or drag on its wide waveform. The page isn't drawn anew while a finger is on it (draw());
      a finger that moves up or down scrolls the list instead, and then the song stays where it is */
   let jm = null;
-  const jumpTo = (f, d) => { const e = app.querySelector(".jw"); if (!e || !d) return; const t = f * d; e.style.setProperty("--f", f); e.setAttribute("aria-valuenow", Math.round(t)); e.setAttribute("aria-valuetext", mmss(t)); e.parentNode.querySelector(".ja").textContent = mmss(t); };
+  const jumpTo = (f, d) => { const e = app.querySelector("[data-jump]"); if (!e || !d) return; const t = f * d; e.style.setProperty("--f", f); e.setAttribute("aria-valuenow", Math.round(t)); e.setAttribute("aria-valuetext", mmss(t)); e.parentNode.querySelector(".ja").textContent = mmss(t); };
   const jumpNow = () => { const [a, d] = place(); if (PL.one && !jm && d) jumpTo(a / d, d); };
-  const jumpAt = e => { const q = app.querySelector(".jw").getBoundingClientRect(); return Math.max(0, Math.min(.995, (e.clientX - q.left) / q.width)); };
+  const jumpAt = e => { const q = app.querySelector("[data-jump]").getBoundingClientRect(); return Math.max(0, Math.min(.995, (e.clientX - q.left) / q.width)); };
   app.addEventListener("pointerdown", e => { const w = e.target.closest("[data-jump]"), d = place()[1]; if (!w || jm || e.button || !isFinite(d) || !d) return; jm = { id: e.pointerId, one: PL.one, d, f: jumpAt(e) }; try { w.setPointerCapture(e.pointerId); } catch (x) {} w.classList.add("held"); jumpTo(jm.f, d); });
   addEventListener("pointermove", e => { if (jm && e.pointerId === jm.id) jumpTo(jm.f = jumpAt(e), jm.d); });
   for (const n of ["pointerup", "pointercancel"]) addEventListener(n, e => {
-    if (!jm || e.pointerId !== jm.id) return; const g = jm; jm = null; app.querySelector(".jw").classList.remove("held");
+    if (!jm || e.pointerId !== jm.id) return; const g = jm; jm = null; app.querySelector("[data-jump]").classList.remove("held");
     if (n === "pointerup" && PL.one === g.one && PL.on) { audio.currentTime = g.f * g.d; return draw(); }
     jumpNow(); if (g.late) setTimeout(draw, 600);      // drawing at once would stop the scroll that has just begun
   });
@@ -533,7 +432,7 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
   const everySet = () => { const m = new Map(); if (D.lib.length) TC.list().filter(s => !s.unreadable).forEach(s => pack(TC.show(s.id)).L.forEach(q => q.job && m.set(q.job.key, q))); return [...m.values()]; };
   const canCopy = () => everySet().filter(q => q.st !== "none" && q.st !== "have");
   const alwLeft = () => { const L = KP.want.always ? canCopy() : []; return L.length ? `<p class="cap gap">${pl(L.length, "file")} still to copy, ${size(L.reduce((t, q) => t + q.job.size, 0))}. ${unsaid() ? "Choose where copies are saved first." : onWifi() ? "" : net().type === "unknown" ? "Your phone doesn't say if it's on Wi-Fi." : "Waiting for Wi-Fi."}</p>${unsaid() ? "" : key("alwgo", onWifi() ? "Copy now" : "Copy now anyway", "big")}` : ""; };
-  const said = ([a, b]) => pl(a, "song") + (b ? " and " + pl(b, "mix") : "");
+  const said = ([a, b]) => pl(a, "song") + (b ? " and " + pl(b, "transition") : "");
   const ready = s => { if (!KP.want.sets[s.id] || !S.shell || !s.items.length) return false; return !pack(s).miss.length; };
   const wired = () => MU.kinds().some(k => MU.S[k].status !== "off"), reading = () => MU.kinds().some(k => MU.S[k].status === "reading");
   const copying = () => { const R = KP.run, b = R.done + R.now; return `<div class="ofp" role="status"><h3>Copying to this phone</h3><p>${R.i + 1} of ${R.n} · ${size(b)} of ${size(R.total)}</p><div class="bar"><i style="width:${Math.min(100, b / Math.max(1, R.total) * 100)}%"></i></div><p>Keep the app open until it's done.</p>${key("offstop", "Stop", "big")}</div>`; };
@@ -550,7 +449,7 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     if (!wired()) return box("bad", "bad", "Your music isn't connected", ["Connect it in Settings, or this phone can't play the songs in this set."], set("big pri"));
     const h = n === all ? "These songs aren't on this phone" : `${n} of ${pl(all, "song")} ${n === 1 ? "isn't" : "aren't"} on this phone`, can = n - lost.length;
     if (!KP.want.always) return box("bad", "bad", h, [can ? `${can === all ? "They" : pl(can, "song")} will stream, so you need a signal the whole set.` : "", can ? "To keep copies here, turn on Always sync sets locally." : "", lost.length ? `${pl(lost.length, "song")} can't be played:` : ""], names + look + set("big pri"));
-    return box("bad", "bad", n ? h + " yet" : "The mixes aren't on this phone yet", [esc(KP.error), p.can.length ? KP.error || KP.want.paused ? "Tap Copy now in Settings to go on." : onWifi() ? "Copying starts by itself." : net().type === "unknown" ? "Your phone doesn't say if it's on Wi-Fi, so copying waits." : "Copying waits for Wi-Fi." : "", lost.length ? `${pl(lost.length, "song")} can't be copied:` : ""], names + look + set("big"));
+    return box("bad", "bad", n ? h + " yet" : "The transitions aren't on this phone yet", [esc(KP.error), p.can.length ? KP.error || KP.want.paused ? "Tap Copy now in Settings to go on." : onWifi() ? "Copying starts by itself." : net().type === "unknown" ? "Your phone doesn't say if it's on Wi-Fi, so copying waits." : "Copying waits for Wi-Fi." : "", lost.length ? `${pl(lost.length, "song")} can't be copied:` : ""], names + look + set("big"));
   }
   const resRows = () => (KP.want.refs || []).map(r => D.ref.get(r)).filter(Boolean);
   // what is wanted here follows the sets: a new song or mix is copied by itself (not on mobile data), one nobody needs is cleared
@@ -571,11 +470,13 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
 
   /* ---------- moving around: the phone's own Back button works too ---------- */
   let tm;
-  const say = (t, u) => { S.toast = { t, u }; clearTimeout(tm); tm = setTimeout(() => { S.toast = null; const e = app.querySelector(".toast"); if (e) e.remove(); }, u ? 6000 : 4500); draw(); };
-  const hash = v => v.n === "set" || v.n === "listen" ? "#set=" + v.s : v.n === "sets" ? "#sets" : " ";
+  const say = (t, u, a) => { S.toast = { t, u: a || (u ? "undo:" + u : "") }; clearTimeout(tm); tm = setTimeout(() => { S.toast = null; const e = app.querySelector(".toast,.f-toast"); if (e) e.remove(); }, u || a ? 5000 : 4500); draw(); };
+  const hash = v => v.s ? "#set=" + v.s : " ";
   const url = v => { const h = hash(v); return location.pathname + location.search + (h === " " ? "" : h); };
-  function nav(v) { S.stack.push(S.view); S.view = v; S.sheet = null; S.toast = null; if (v.n !== "listen") stop(); history.pushState({ d: S.stack.length }, "", url(v)); }
-  function swap(v) { S.view = v; S.sheet = null; history.replaceState({ d: S.stack.length }, "", url(v)); }
+  /* a set saves itself when you leave it (there is no Save button), and what you tapped in the panels for adding songs goes along */
+  function leave() { FL.commit(); if (S.view.n === "wanted" || S.view.n === "charts") { const c = S.view.n === "charts"; WN.leave(); if (c) loadArrivals(); } const v = S.view, s = v.n === "set" && TC.show(v.s); if (s && s.dirty) TC.save(v.s); S.sel = null; S.pull = false; S.um = null; }
+  function nav(v) { leave(); S.stack.push(S.view); S.view = v; S.sheet = null; S.toast = null; if (v.n !== "listen") stop(); history.pushState({ d: S.stack.length }, "", url(v)); }
+  function swap(v) { leave(); S.view = v; S.sheet = null; history.replaceState({ d: S.stack.length }, "", url(v)); }
   // Back only closed a panel: step forward again onto the screen's own entry. Not a new entry: Chrome's Back button skips
   // the screen before one that was added without a tap, so the next Back left the app instead of going Home (28 Dec 2026)
   let unT = 0;
@@ -583,17 +484,16 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
   addEventListener("popstate", () => {
     if (S.unpop) { S.unpop = 0; return; }
     if (S.first && !S.sheet) { S.stack = []; S.view = { n: "home" }; return history.back(); }      // Back on the first screen leaves, as on Home
-    if (S.sheet) { S.sheet = null; if (PL.one) stop(); stay(); return draw(); }
+    if (S.sheet) { if (!FL.up()) A.close(); stay(); return draw(); }
     if (S.view.n === "type" && S.ed.un.length) { S.sheet = ["tleave"]; stay(); return draw(); }
-    if (S.view.n === "new") { S.view = { n: "name" }; history.pushState({ d: S.stack.length }, "", url(S.view)); return draw(); }      // one step back: the name
-    if (S.view.n === "plot" || S.view.n === "addnew") TC.stopPlan();
-    if (S.view.n === "scan" && SC.run) { SC.run.own = false; SC.quiet(true); } stop(); yieldScan(); if (!S.keep) S.toast = null; S.keep = 0; S.view = S.stack.pop() || { n: "home" }; draw();
+    if (S.view.n === "scan" && SC.run) { SC.run.own = false; SC.quiet(true); } const was = S.view, to = S.stack.pop() || { n: "home" }; leave(); if (!(was.n === "listen" && to.n === "set")) stop(); yieldScan(); if (!S.keep) S.toast = null; S.keep = 0; S.view = to; S.again = 1;
+    if (to.n === "home" && (was.n === "type" || was.n === "new") && S.nw) S.sheet = ["newset"];      // back to the form it was opened from
+    if (to.n === "home" && S.ret) { S.ret = 0; if (FL.nAlerts()) S.sheet = ["needs"]; } draw();
   });
   const home = () => { S.ext = false; S.stack = []; stop(); swap({ n: "home" }); };
-  const setStage = (id, st) => { stages[id] = st; ls.set("tc-stage", stages); };
 
   const A = {
-    back() { if (S.stack.length || S.ext && history.length > 1) history.back(); else home(); }, home, close() { S.sheet = null; if (PL.one) stop(); }, reload() { location.reload(); },
+    back() { if (S.stack.length || S.ext && history.length > 1) history.back(); else home(); }, home, close() { if (PL.one) stop(); S.um = null; if (S.under) { S.sheet = S.under; S.under = null; return; } S.sheet = null; FL.commit(); }, reload() { location.reload(); },
     // Google only signs people in in a real browser: the Android app opens one, a browser goes to Festival Radar
     signin() { if (window.TCApp) TCApp.signIn(); else location.href = "../"; },
     firstok(x) { S.first = false; ls.set("tc-music-asked", 1); ls.set("tc-setup", 0); if ((history.state || {}).first) { S.unpop = 1; history.back(); } if (x === "skip") say("You can connect music later in Settings."); },
@@ -606,18 +506,13 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     scanyes(...r) { A.scanrun(withThese(toScan().files, r.join(":"))); }, scanagain() { A.scanrun(S.scn.files); }, scanthese(...r) { A.scanrun(whoFiles(r.join(":"))); },
     scanrun(files) { if (KP.run) KP.run.stop(); runScan(files); S.sheet = null; if (S.view.n !== "scan") nav({ n: "scan" }); else draw(); },
     alwgo() { const L = canCopy().map(q => q.job); KP.error = ""; KP.wants(w => { w.paused = false; }); byHand = true; KP.go(L, true); },
-    go(n) { nav({ n }); if (n === "settings") { getFree(); if (KP.lost) KP.look(); } }, sets(p) { nav({ n: "sets", p }); }, filter(x) { S.filter = x; },
-    open(id) { const s = TC.show(id); nav({ n: "set", s: id, st: stages[id] || (s && s.items.length ? "arrange" : "discover") }); if (s && !s.unreadable && !SC.off && !(S.told ||= {})[id] && notYet(s.items.concat(s.standby)).length) { S.told[id] = 1; S.sheet = ["unsc", "set", id]; } },
-    edit(id) { const s = TC.show(id), v = { n: "set", s: id, st: s.items.length ? "arrange" : "discover" }; if (S.view.n === "listen" && (S.stack.at(-1) || {}).n === "set") return A.back(); nav(v); },
-    stage(id, st) { setStage(id, st); const v = { n: "set", s: id, st }; if (S.view.n === "set") swap(v); else nav(v); },
-    listen(id) { nav({ n: "listen", s: id }); playFrom(id, 0); }, jump(id, i) { const s = TC.show(id); if (!queue(s).slice(+i).some(Boolean)) return say(inFull(s) ? "That song isn't in the music this phone can reach." : "No approved mixes after this song yet."); playFrom(id, +i); },
+    go(n) { nav({ n }); if (n === "settings") { getFree(); if (KP.lost) KP.look(); } },
+    open(id) { const s = TC.show(id); S.ret = 0; S.mx = null; nav({ n: "set", s: id }); if (s && !s.unreadable && !SC.off && !(S.told ||= {})[id] && notYet(s.items.concat(s.standby)).length) { S.told[id] = 1; S.sheet = ["unsc", "set", id]; } },
+    listen(id) { nav({ n: "listen", s: id }); if (PL.set !== id) playFrom(id, 0); }, jump(id, i) { const s = TC.show(id); if (!queue(s).slice(+i).some(Boolean)) return say(inFull(s) ? "That song isn't in the music this phone can reach." : "No approved transitions after this song yet."); playFrom(id, +i); },
     playset(id) { if (PL.set !== id) return playFrom(id, 0); if (PL.on) pause(); else if (audio.ended || !audio.src || (PL.run && PL.run.dead)) playFrom(id, PL.i); else resume(); }, step(d) { step(+d); },
     lm(m, id) { const go = PL.on && PL.set === id, i = PL.i; S.lm = +m; ls.set("tc-lm", S.lm); stop(); if (go) playFrom(id, Math.max(0, i)); },
     hear(o) { if (PL.one === o && PL.on) return pause(); Object.assign(PL, { set: null, one: o }); start(asMix([...D.five.values()].flat().find(x => x.id === o))); },
-    // Added, tapped again: out of the set, or out of Standby. One that is still being placed is in the set by the time the PC reads this
-    noscan(...r) { const no = unscanned(TC.songOf(r.join(":"))); if (no === "Not analyzed yet") S.sheet = ["unsc", ...r]; else say(no ? no + ", so it can't go in a set." : "This song is analyzed now. Tap Add again."); },
-    unadd(id, ...r) { const s = TC.show(id), ref = r.join(":"), y = TC.songOf(ref), hit = z => z.ref === ref || (y.track && z.track === y.track), a = s.items.find(hit), b = s.standby.find(hit), k = (a || b || {}).occ; if (!k) return;
-      TC.ops(id, a || b.placing ? [{ op: "remove_item", occ: k }, { op: "remove_standby", occ: k }] : [{ op: "remove_standby", occ: k }]); say(a || b.placing ? "Taken out of the set" : "Taken out of Standby", id); },
+    noscan(...r) { const no = unscanned(TC.songOf(r.join(":"))); if (no === "Not analyzed yet") { S.under = S.sheet; S.sheet = ["unsc", ...r]; } else say(no ? no + ", so it can't go in a set." : "This song is analyzed now. Tap plus again."); },
     hsong(...r) { const ref = r.join(":"); if (PL.one === ref && PL.on) return stop(); const x = Object.assign({}, TC.songOf(ref), { ref }), f = TC.fileOf(x); if (!f) return say(wired() ? "This song isn't in the music your phone can reach." : "Connect your music in Settings to listen."); Object.assign(PL, { set: null, one: ref }); start(asSong(x, f)); },
     song(...r) { const ref = r.join(":"); if (PL.one === ref) { if (PL.on) pause(); else resume(); return; } const x = TC.songOf(ref); Object.assign(PL, { set: null, one: ref }); start(asSong(Object.assign({}, x, { ref }), TC.fileOf({ ref }))); },
     offstop() { KP.wants(w => { w.paused = true; }); if (KP.run) KP.run.stop(); },
@@ -625,37 +520,18 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     resgo() { const R = S.res; S.sheet = null; KP.error = ""; KP.wants(w => { w.research = R.map(y => KP.songKey(y.file, y.size)); w.refs = R.map(y => y.ref); w.paused = false; }); byHand = true; KP.go(R.filter(y => songState(y)[0] !== "have" && songState(y)[0] !== "none").map(songJob), true); },
     resmore() { KP.error = ""; KP.wants(w => { w.paused = false; }); byHand = true; KP.go(resRows().filter(y => songState(y)[0] !== "have" && songState(y)[0] !== "none").map(songJob), true); },
     install() { const e = S.inst; S.inst = null; if (e) e.prompt(); },
-    source(id, k) { S.fq = ""; S.fits = null; nav({ n: "source", s: id, k }); },
     srcpick(k) { S.sheet = null; MU.pick(k); }, srcopen(k) { S.sheet = null; MU.open(k); }, srcoff(k) { stop(); S.sheet = null; MU.forget(k).then(draw); say(MU.NAMES[k] + " disconnected"); },
     dbin(k) { const again = MU.S[k].status === "ask" && MU.S[k].n; MU.connect(k).then(() => { if (k !== "drive") return; if (again) { S.sheet = null; MU.readDrive(); draw(); } else A.dbdir(k, ""); }).catch(e => say(k === "drive" && e.message ? e.message : MU.NAMES[k] + " couldn't be opened.")); },
     async dbdir(k, path = "") { const o = S.dir && S.sheet && S.sheet[0] === "dbdir" && S.dir.k === k ? S.dir : null, d = S.dir = { k, path, up: path.slice(0, path.lastIndexOf("/")) || "", names: o ? o.names : {}, list: null, sel: (o && o.sel) || await MU.picked(k) }; d.name = d.names[path] || path.split("/").pop(); S.sheet = ["dbdir"]; draw(); try { d.list = await MU.folders(k, path); for (const f of d.list) d.names[f.path] = f.name; } catch (e) { d.list = []; d.err = MU.NAMES[k] + " couldn't be reached. Try again."; } if (S.dir === d) draw(); },
     dbin2(i) { A.dbdir(S.dir.k, S.dir.list[i].path); }, dbtick(i) { const d = S.dir, f = d.list[i]; if (d.sel.some(x => x.path === f.path)) d.sel = d.sel.filter(x => x.path !== f.path); else d.sel = d.sel.filter(x => !x.path.startsWith(f.path + "/") && !f.path.startsWith(x.path + "/")).concat(f); },
     dbok() { MU.choose(S.dir.k, S.dir.sel); S.dir = null; S.sheet = null; },
-    approve(id) { if (noSignal()) return needsNet(); const s = TC.show(id), J = openJ(s); if (!J.length) return void (location.href = `${RES}&act=improve&set=${encodeURIComponent(id)}`); const need = J.filter(j => j.status === "missing" && !joinMixes(s, j).length); if (!need.length || s.waiting) return A.join(id, (need[0] || J[0]).key); away(id, ""); location.href = `${RES}&act=complete&set=${encodeURIComponent(id)}`; },
-    join(id, k) { const s = TC.show(id), j = s.joins.find(x => x.key === k), M = joinMixes(s, j); if (j.status === "ambiguous_recording") return say("Open this set on your PC to choose which file is meant."); if (M.length > (TC.isOpen(j) ? 0 : 1)) { S.sheet = ["mix", id, k]; return; } research(s, j, j.mix_id); },
-    toresearch(id, k) { const s = TC.show(id), j = s.joins.find(x => x.key === k); research(s, j, j.mix_id); },
-    use(id, k, o) { stop(); TC.ops(id, [{ op: "select_mix", join: k, mix_id: o }]); S.sheet = null; say("Mix changed for this set", id); },
-    undo(id) { TC.undo(id); S.toast = null; }, save(id) { TC.save(id); say("Saved"); },
-    move(id, i, to) { const s = TC.show(id); TC.move(id, [{ op: "move_item", occ: s.items[i].occ, index: to }]); say("Song moved", id); },
-    tostand(id, occ) { TC.move(id, [{ op: "remove_item", occ }]); S.sheet = null; say("Moved to Standby", id); },
-    unstand(id, occ) { TC.ops(id, [{ op: "remove_standby", occ }]); say("Taken out of Standby", id); },
-    add(id, ...r) { addTo(id, [TC.songOf(r.join(":"))]); },
-    addall(id, pid) { const s = TC.show(id), N = D.playlists.find(x => String(x.id) === pid).tracks.filter(t => D.songs[t]).map(lib).filter(x => canAdd(s, x)); addTo(id, N); },
-    place(id, occ, at) { TC.move(id, [{ op: "insert_item", occ, index: +at }]); S.sheet = null; if (S.view.n === "set") S.view.st = "arrange"; say("Song placed", id); },
-    addset(id, from) { const s = TC.show(id), N = usable(TC.show(from)).filter(x => canAdd(s, x)); addTo(id, N); },
-    placeall(id) { TC.ops(id, [{ op: "plot", standby: true }]); },
-    library(id) { S.lq = ""; S.fits = null; nav({ n: "library", s: id }); },
-    asked(id) { asked[id] = askKey(); ls.set("tc-asked", asked); say("They stay under Discover in this set"); },
-    addnew(id) { S.plan = { s: id, sel: {} }; nav({ n: "addnew" }); }, pickn(...r) { const k = r.join(":"); S.plan.sel[k] = !S.plan.sel[k]; },
-    tostandby() { const p = S.plan, N = fresh().filter(x => p.sel[x.ref]); TC.ops(p.s, N.map(x => ({ op: "add_standby", ref: x.ref, key: TC.key() }))); S.keep = 1; history.back(); say("Added to Standby", p.s); },
-    plot() { const p = S.plan; if (S.view.n !== "plot") p.songs = fresh().filter(x => p.sel[x.ref]).map(x => x.ref); if (S.view.n !== "plot") nav({ n: "plot" }); ask({ songs: p.songs, order: null, locked: [], out: [] }); },
-    replot() { const p = S.plan, E = p.items.filter(x => !p.rm[x.key]); ask({ songs: p.songs, order: E.map(x => x.key), locked: E.filter(x => p.lock[x.key]).map(x => x.key), out: Object.keys(p.rm).filter(k => p.rm[k]) }); },
-    lock(k) { S.plan.lock[k] = !S.plan.lock[k]; }, rm(k) { S.plan.rm[k] = !S.plan.rm[k]; }, takeall() { marks().forEach(k => { S.plan.rm[k] = 1; }); },
-    useplan() { const p = S.plan, o = p.items.filter(x => p.rm[x.key]).length; TC.usePlan(p.s, p.songs, p.items.filter(x => !p.rm[x.key]).map(x => x.key)); setStage(p.s, "arrange"); S.stack.pop(); S.keep = 1; history.go(-2); say(`New songs are in.${o ? ` ${pl(o, "song")} moved to Standby.` : ""}`, p.s); },
-    new(k, from) { const o = S.view.n === "new" && S.nw ? S.nw : { name: free(today()), goal: 60, tp: ls.get("tc-type", null) || (D.shared || {}).default_template || null, sw: {}, rp: {} }; if (S.view.n !== "new" && ls.get("tc-goal", 0)) { o.goal = ls.get("tc-goal", 60); o.cu = ![30, 45, 60, 90, 120].includes(o.goal); }
-      if (k === "dup") { o.from = from || o.from || TC.list().find(s => s.items.length).id; o.sw = {}; o.rp = {}; } o.k = k; if (!TC.types().some(t => t.id === o.tp)) o.tp = (D.shared || {}).default_template || null; S.nw = o; if (S.view.n !== "new") { nav({ n: "name" }); foc = 2; } },
+    approve(id, needs) { if (noSignal()) return needsNet(); const s = TC.show(id), J = openJ(s); if (!J.length) return void (location.href = `${RES}&act=improve&set=${encodeURIComponent(id)}`); const need = J.filter(j => j.status === "missing" && !joinMixes(s, j).length); if (!need.length || s.waiting) { A.join(id, (need[0] || J[0]).key); if (needs) away(id, (need[0] || J[0]).key, 1); return; } away(id, "", needs); location.href = `${RES}&act=complete&set=${encodeURIComponent(id)}`; },
+    undo(id) { TC.undo(id); S.toast = null; },
+    // the name comes along from New Set
+    dup(from) { const n = S.nw; if (!A.nameOk()) return; n.k = "dup"; n.from = from || n.from || TC.list().find(s => s.items.length).id; n.sw = {}; n.rp = {}; if (S.view.n !== "new") nav({ n: "new" }); },
+    nameOk() { const n = S.nw; if (!n.name.trim()) n.name = free(today() + " Set"); n.err = taken(dated(n.name)) ? "You already have a set with that name." : ""; return !n.err; },
     goal(m) { S.nw.goal = +m; S.nw.cu = 0; }, cust(d) { const n = S.nw; n.cu = 1; n.goal = Math.max(5, Math.min(480, n.goal + (+d || 0))); }, tpl(t) { S.nw.tp = t; },
-    tedit() { S.ed = TY.start(TC.types().find(t => t.id === S.nw.tp), S.nw.goal); nav({ n: "type" }); },
+    tedit() { if (!S.nw) return; S.ed = TY.start(TC.types().find(t => t.id === S.nw.tp), S.nw.goal); nav({ n: "type" }); },
     tadd() { TY.add(S.ed); }, trm() { TY.remove(S.ed); }, tundo() { TY.undo(S.ed); }, trange(k, d) { TY.range(S.ed, k, +d); },
     tsave() { if (S.ed.own) S.sheet = ["tsave"]; else A.tname(); }, tname() { S.ed.err = ""; S.sheet = ["tname"]; foc = 1; },
     tdone(t) { S.sheet = null; S.ed.un = []; S.keep = 1; history.back(); say(t); }, tdrop() { S.sheet = null; S.ed.un = []; history.back(); },
@@ -664,9 +540,8 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
     tdelete() { const E = S.ed; TC.dropType(E.id); S.nw.tp = (D.shared || {}).default_template || null; A.tdone(E.title + " deleted"); },
     swap(...r) { const k = r.join(":"), n = S.nw; if (n.sw[k]) delete n.sw[k]; else { n.rp = Object.assign(reps(), n.rp); n.sw[k] = 1; } },
     rep(...r) { const occ = r.pop(), ref = r.join(":"); S.nw.rp[ref] = occ; S.sheet = null; },
-    named() { const n = S.nw; if (!n.name.trim()) n.name = free(today()); n.err = taken(dated(n.name)) ? "You already have a set with that name." : ""; if (!n.err) swap({ n: "new" }); },
     rename(id) { const s = TC.show(id), d = DAY.exec(s.name); S.rn = { name: bare(s), day: d ? d[0] : "", err: "" }; S.sheet = ["rename", id]; foc = 2; },
-    sdelete(id) { const t = called(TC.show(id)); S.stack = S.stack.filter(v => v.s !== id); swap(S.stack.pop() || { n: "home" }); TC.remove(id); say(t + " deleted"); },
+    sdelete(id) { const t = called(TC.show(id)); S.stack = S.stack.filter(v => v.s !== id); S.view = { n: "home" }; swap(S.stack.pop() || { n: "home" }); TC.remove(id); FL.forget(id); say(t + " deleted"); },
     renamed(id) {
       const R = S.rn, s = TC.show(id), name = R.name.trim() && dated(R.name, R.day), dirty = s.dirty;
       R.err = !name ? "Give it a name first." : taken(name, id) ? "You already have a set with that name." : ""; if (R.err) return;
@@ -675,35 +550,38 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
       say("Renamed", id);
     },
     create() {
-      const n = S.nw, name = dated(n.name); let id, st = "discover";
-      if (n.k === "dup") { const R = Object.assign(reps(), n.rp), sw = {}; Object.keys(n.sw).forEach(k => { sw[k] = R[k]; }); id = TC.create({ name, copy_from: n.from, swap: sw, songs: [] }); st = "arrange"; }
-      else {
-        id = TC.create({ name, template: n.tp, duration_s: n.goal * 60, tolerance_s: 120, songs: [] }); ls.set("tc-type", n.tp); ls.set("tc-goal", n.goal);
-      }
-      setStage(id, st); swap({ n: "set", s: id, st }); S.nw = null; say(called({ name }) + " created");
+      const n = S.nw; if (!A.nameOk()) { if (S.view.n === "new") history.back(); return; } const name = dated(n.name); let id;
+      if (n.k === "dup" && S.view.n === "new") { const R = Object.assign(reps(), n.rp), sw = {}; Object.keys(n.sw).forEach(k => { sw[k] = R[k]; }); id = TC.create({ name, copy_from: n.from, swap: sw, songs: [] }); }
+      else { id = TC.create({ name, template: n.tp, duration_s: n.goal * 60, tolerance_s: 0, songs: [] }); ls.set("tc-type", n.tp); ls.set("tc-goal", n.goal); }      // the longest it can be: nothing on top
+      const v = { n: "set", s: id }; S.nw = null; S.mx = null; if (S.view.n === "new") swap(v); else nav(v);
     },
-    cs(n) { S.cs = +n; ls.set("tc-cs", S.cs); }, txt(x) { S.txt = +x; ls.set("tc-txt", S.txt); },
+    txt(x) { S.txt = +x; ls.set("tc-txt", S.txt); },
   };
   A.ofo = () => { S.ofo = !S.ofo; };
   A.pref = (k, v) => prefSet(k, k === "vib" ? v === "true" : v); A.more = d => prefSet("n", Math.max(2, Math.min(5, +pref("n") + +d)));
-  A.sheet = (...a) => { if (a[0] === "rep") a = ["rep", a.slice(1).join(":")]; S.sheet = a; S.pq = ""; if (PL.one) stop(); };
-  function ask(p) { const q = S.plan; Object.assign(q, { items: null, err: null }); TC.plan(q.s, p, (r, err) => { if (S.plan !== q) return; if (!r) q.err = err || "Your PC couldn't make a plan."; else Object.assign(q, { items: r.items, joins: r.joins, len: r.duration_s, limit: r.limit_s, take: r.take_out || [], rm: {}, lock: Object.fromEntries((p.locked || []).map(k => [k, 1])) }); draw(); }); }
+  A.sheet = (...a) => { if (a[0] === "rep") a = ["rep", a.slice(1).join(":")]; S.sheet = a; if (PL.one) stop(); };
 
   /* ---------- drawing ---------- */
   let foc = 0, last = "";
-  const html = () => { const v = S.first ? { n: "connect" } : S.view; let sh = ""; if (S.sheet) { const h = H[S.sheet[0]](...S.sheet.slice(1)); if (h) sh = `<div class="scrim"><button class="x" data-a="close" aria-label="Close"></button><div class="sheet" role="dialog" aria-modal="true"><button class="key sq xx" data-a="close" aria-label="Close">${ic("x")}</button>${h.replace(/<button class="key big" data-a="close"[^>]*>Close<\/button>/, "")}</div></div>`; else S.sheet = null; }
-    return `<div class="ph" style="--t:${S.txt}">${V[v.n](v)}${sh}${S.toast ? `<div class="toast" role="status"><span>${esc(S.toast.t)}</span>${S.toast.u ? `<button data-a="undo:${S.toast.u}">Undo</button>` : ""}</div>` : ""}</div>`; };
+  // the new screens (flow.js, wanted.js) say so with .fl; they and the ones from before each keep their own looks
+  const html = () => {
+    const v = S.first ? { n: "connect" } : S.view, W = V[v.n], page = W(v); let sh = "";
+    if (S.sheet) { const F = H[S.sheet[0]], h = F && F(...S.sheet.slice(1)); if (!h) S.sheet = null; else sh = F.fl ? `<div class="fl f-ov"><div class="f-scr ${F.down ? "f-scdn" : ""}"><button class="f-x" data-a="close" aria-label="Close" tabindex="-1"></button><div class="f-sheet ${F.full ? "f-full" : F.down ? "f-dwn" : ""}" role="dialog" aria-modal="true">${h}</div></div></div>`
+      : `<div class="scrim"><button class="x" data-a="close" aria-label="Close"></button><div class="sheet" role="dialog" aria-modal="true"><button class="key sq xx" data-a="close" aria-label="Close">${ic("x")}</button>${h.replace(/<button class="key big" data-a="close"[^>]*>Close<\/button>/, "")}</div></div>`; }
+    const T = S.toast, un = T && T.u ? `<button data-a="${esc(T.u)}">Undo</button>` : "", toast = !T ? "" : W.fl ? `<div class="fl f-ov f-ovt"><div class="f-toast ${/class="f-now"/.test(page) ? "" : "f-lo"}" role="status"><span>${esc(T.t)}</span>${un}</div></div>` : `<div class="toast" role="status"><span>${esc(T.t)}</span>${un}</div>`;
+    return `<div class="ph" style="--t:${S.txt}">${W.fl ? `<div class="fl">${page}</div>` : page}${sh}${toast}</div>`; };
+  const SCR = {}, spots = () => Object.fromEntries([...app.querySelectorAll("[data-keep]")].map(e => [e.dataset.keep, [e.scrollTop, e.scrollLeft]]));
   function draw() {
     if (jm) jm.late = true;
-    if (dr || jm || (S.ed && S.ed.hold)) return;
-    const k = (S.first ? "first" : "") + S.view.n + (S.view.s || "") + (S.view.st || ""), keep = k === last, y = keep && (app.querySelector(".body") || {}).scrollTop, sy = (app.querySelector(".sheet") || {}).scrollTop, wy = keep && (app.querySelector(".wsc") || {}).scrollTop, hx = [...app.querySelectorAll(".body .hs")].map(e => e.scrollLeft);
+    if (FL.busy() || jm || (S.ed && S.ed.hold)) return;
+    const k = (S.first ? "first" : "") + S.view.n + (S.view.s || ""), keep = k === last, at0 = spots(), back = S.again && SCR[k]; if (!keep) SCR[last] = at0; S.again = 0; const y = keep && (app.querySelector(".body") || {}).scrollTop, sy = (app.querySelector(".sheet") || {}).scrollTop, wy = keep && (app.querySelector(".wsc") || {}).scrollTop, hx = [...app.querySelectorAll(".body .hs")].map(e => e.scrollLeft);
     const f = document.activeElement, fi = f && f.dataset && (f.dataset.i ? `[data-i="${f.dataset.i}"]` : f.dataset.a ? `[data-a="${CSS.escape(f.dataset.a)}"]` : ""), at = f && f.dataset && f.dataset.i ? f.selectionStart : null;
-    app.innerHTML = html();
+    app.innerHTML = html(); const pos = keep ? at0 : back || {}; app.querySelectorAll("[data-keep]").forEach(e => { const p = pos[e.dataset.keep]; if (p) { e.scrollTop = p[0]; e.scrollLeft = p[1]; } });
     if (keep) { const b = app.querySelector(".body"); if (b) b.scrollTop = y; app.querySelectorAll(".body .hs").forEach((e, i) => { e.scrollLeft = hx[i] || 0; }); }
     if (wy) { const e = app.querySelector(".wsc"); if (e) e.scrollTop = wy; }
     if (sy) { const e = app.querySelector(".sheet"); if (e) e.scrollTop = sy; }
-    last = k; if (S.view.n === "type") line();
-    if (window.TCApp && TCApp.awake) TCApp.awake(!S.first && S.view.n === "set" && S.view.st === "perform");      // inside the Android app the screen stays on while Perform is open
+    last = k; FL.after(); WN.after(); if (S.to) { const e = document.getElementById(S.to); S.to = 0; if (e) e.scrollIntoView(); } if (S.view.n === "type") line();
+    if (window.TCApp && TCApp.awake) TCApp.awake(!S.first && S.view.n === "perform");      // inside the Android app the screen stays on while Perform is open
     if (foc) { const all = foc === 2; foc = 0; const e = app.querySelector("[data-focus]"); if (e && (all || matchMedia("(hover:hover)").matches)) { e.focus({ preventScroll: true }); if (all) e.select(); } }
     else if (fi) { const e = app.querySelector(fi); if (e) { e.focus({ preventScroll: true }); if (at != null) e.setSelectionRange(at, at); } }
   }
@@ -714,47 +592,33 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
   }
   TY.grab(app, { ed: () => S.view.n === "type" && !S.sheet && S.ed, live: line, done: draw });
   addEventListener("resize", () => { if (S.view.n === "type") line(); });
-  app.addEventListener("click", e => { const out = e.target.closest('a[href^="../"]'); if (out && noSignal()) { e.preventDefault(); return needsNet(); } const bar = e.target.closest("[data-seek]"); if (bar && audio.duration && PL.set) { const q = bar.getBoundingClientRect(); const R = inSet(), w = R && spot(R), f = (e.clientX - q.left) / q.width; if (w) { if (w.to) audio.currentTime = w.m.at + f * (w.to - w.m.at); } else audio.currentTime = f * audio.duration; return; } const b = e.target.closest("[data-a]"); if (!b || b.disabled) return; const [f, ...a] = b.dataset.a.split(":"); A[f](...a); draw(); });
+  app.addEventListener("click", e => { if (FL.quiet()) { e.preventDefault(); return; } const out = e.target.closest('a[href^="../"]'); if (out && noSignal()) { e.preventDefault(); return needsNet(); } const bar = e.target.closest("[data-seek]"); if (bar && audio.duration && PL.set) { const q = bar.getBoundingClientRect(); const R = inSet(), w = R && spot(R), f = (e.clientX - q.left) / q.width; if (w) { if (w.to) audio.currentTime = w.m.at + f * (w.to - w.m.at); } else audio.currentTime = f * audio.duration; return; } const b = e.target.closest("[data-a]"); if (!b || b.disabled) return; const [f, ...a] = b.dataset.a.split(":"); if (A[f](...a) !== 1) draw(); });
   // the mix panel and People open on Research's page: Back from there lands on this part of Settings again
   app.addEventListener("click", e => { if (e.target.closest("[data-out]")) history.replaceState(history.state, "", "#settings=research"); });
-  app.addEventListener("input", e => { const i = e.target.dataset.i; if (i === "q" || i === "lq" || i === "pq" || i === "fq") { S[i] = e.target.value; draw(); } if (i === "thr") { prefSet("thr", e.target.value); document.getElementById("thrv").textContent = e.target.value; } if (i === "tname") S.ed.name = e.target.value; if (i === "name" || i === "rname") { const o = i === "name" ? S.nw : S.rn; o.name = e.target.value; app.querySelector("[data-nm]").textContent = dated(o.name, o.day); } });
-  app.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.i === "name") { e.preventDefault(); A.named(); draw(); } if (e.key === "Enter" && e.target.dataset.i === "rname") { e.preventDefault(); A.renamed(S.sheet[1]); draw(); } if (e.key === "Enter" && e.target.dataset.i === "tname") { e.preventDefault(); A.tnew(); draw(); } });      // the keyboard closes, the rest of the form is in view
-
-  /* drag a song by its handle: it lifts and follows the finger, the others slide aside, the mix points change live, and it
-     snaps into the open slot (Bill, 22 Dec 2026) */
-  let dr = null;
-  const dlink = () => { const d = dr, L = (d.s === "plan" ? S.plan.items.filter(x => !S.plan.rm[x.key]) : TC.show(d.s).items).slice(); L.splice(d.to, 0, L.splice(d.i, 1)[0]);
-    const T = d.s === "plan" ? null : TC.show(d.s); let J; if (T) { T.items = L; TC.rejoin(T); TC.autoSelect(T); J = T.joins.map(j => !TC.isOpen(j)); } else J = planJ(L);
-    d.J.forEach((e, k) => { e.classList.toggle("bad", !J[k]); e.querySelector(".dot").innerHTML = ic(J[k] ? "ok" : "warn"); e.querySelector(".nm").textContent = T ? joinName(T, T.joins[k]) : J[k] ? "Approved mix" : "No mix approved yet"; }); };
-  const dmove = () => { const d = dr, q = d.b.getBoundingClientRect(), y = Math.max(q.top + 30, Math.min(q.bottom - 34, d.y)) - d.y0 + d.b.scrollTop - d.s0, dy = Math.max(d.T[0] - d.T[d.i] - 14, Math.min(d.T.at(-1) - d.T[d.i] + 14, y)), at = d.T[d.i] + dy;
-    let to = 0; d.T.forEach((t, k) => { if (Math.abs(t - at) < Math.abs(d.T[to] - at)) to = k; }); d.to = to; d.L[d.i].style.transform = `translateY(${dy}px) scale(1.03)`;
-    d.L.forEach((e, k) => { if (k === d.i) return; const n = d.i < k && k <= to ? k - 1 : to <= k && k < d.i ? k + 1 : k; e.style.transform = n === k ? "" : `translateY(${d.T[n] - d.T[k]}px)`; }); d.slot.style.top = d.T[to] + "px"; if (d.lk !== to) { d.lk = to; dlink(); } };
-  const dtick = () => { if (!dr || dr.end) return; const r = dr.b.getBoundingClientRect(), u = r.top + 60 - dr.y, n = dr.y - (r.bottom - 60); if (u > 0 || n > 0) { dr.b.scrollTop += u > 0 ? -Math.min(14, u / 3) : Math.min(14, n / 3); dmove(); } requestAnimationFrame(dtick); };
-  app.addEventListener("pointerdown", e => { const g = e.target.closest(".grip"); if (!g || dr) return; e.preventDefault(); const [s, i] = g.dataset.g.split(":"), b = app.querySelector(".body"), L = [...b.querySelectorAll(".sg[data-ix]")], bq = b.getBoundingClientRect(), T = L.map(x => x.getBoundingClientRect().top - bq.top + b.scrollTop - b.clientTop), slot = document.createElement("div");
-    b.style.position = "relative"; slot.className = "slot"; slot.style.height = L[+i].offsetHeight + "px"; b.append(slot); dr = { s, i: +i, to: +i, b, L, T, slot, J: [...b.querySelectorAll(".jn")], y: e.clientY, y0: e.clientY, s0: b.scrollTop, id: e.pointerId }; L[+i].classList.add("lift"); b.classList.add("drg"); dmove(); requestAnimationFrame(dtick); });
-  addEventListener("pointermove", e => { if (!dr || dr.end || e.pointerId !== dr.id) return; dr.y = e.clientY; dmove(); });
-  for (const n of ["pointerup", "pointercancel"]) addEventListener(n, e => { if (!dr || dr.end || e.pointerId !== dr.id) return; const d = dr; d.end = 1; if (n === "pointercancel") d.to = d.i; const el = d.L[d.i]; el.classList.add("snap"); el.style.transform = `translateY(${d.T[d.to] - d.T[d.i]}px)`; if (d.to === d.i) d.L.forEach(x => { if (x !== el) x.style.transform = ""; });
-    setTimeout(() => { dr = null; if (d.to !== d.i) { if (d.s === "plan") { const p = S.plan, E = p.items.filter(x => !p.rm[x.key]); E.splice(d.to, 0, E.splice(d.i, 1)[0]); p.items = E.concat(p.items.filter(x => p.rm[x.key])); } else A.move(d.s, d.i, d.to); } draw(); const q = d.to !== d.i && app.querySelector(`.sg[data-ix="${d.to}"]`); if (q) q.classList.add("landed"); }, 170); });
+  app.addEventListener("input", e => { const i = e.target.dataset.i; if (["sq", "aq", "vq", "cq"].includes(i)) { S[i] = e.target.value; draw(); const l = app.querySelector(".f-body[data-keep],.f-sl,.f-sheet .f-in:last-child"); if (l) l.scrollTop = 0; } if (i === "thr") { prefSet("thr", e.target.value); document.getElementById("thrv").textContent = e.target.value; } if (i === "tname") S.ed.name = e.target.value; if (i === "name" || i === "rname") { const o = i === "name" ? S.nw : S.rn; o.name = e.target.value; const b = app.querySelector("[data-nm]"); if (b) b.textContent = dated(o.name, o.day); } });
+  app.addEventListener("keydown", e => { if (e.key === "Enter" && ["name", "sq", "aq", "vq", "cq"].includes(e.target.dataset.i)) { e.preventDefault(); e.target.blur(); } if (e.key === "Enter" && e.target.dataset.i === "rname") { e.preventDefault(); A.renamed(S.sheet[1]); draw(); } if (e.key === "Enter" && e.target.dataset.i === "tname") { e.preventDefault(); A.tnew(); draw(); } });      // the keyboard closes, the rest of the form is in view
 
   /* ---------- start ---------- */
   /* back from the mix editor: a join with no mix gets the one you just approved (nothing that already has a mix changes) */
   function returned() {
     let w; try { w = JSON.parse(sessionStorage.getItem("tc-away") || "null"); sessionStorage.removeItem("tc-away"); } catch (e) {}
-    const s = w && TC.show(w.set); if (!s) return; if (S.view.n === "set" && S.view.s === s.id) S.at = `join:${s.id}:${w.join}`;
-    const J = s.joins.filter(j => j.status === "missing" && (!w.join || j.key === w.join) && joinMixes(s, j).length); if (!J.length) { const j = s.joins.find(x => x.key === w.join); if (w.rated === 4 && j && j.status === "missing") say("Smooth saved. This spot still needs a G6"); return; }
-    TC.ops(s.id, [{ op: "auto_select", keep_user: true }]); const t = TC.show(s.id);
-    say(isOk(t) ? "Approved. Every mix in this set is approved" : `Approved. ${good(t)} of ${t.joins.length} ready`, s.id);
+    const s = w && TC.show(w.set); if (!s) return; if (S.view.n === "set" && S.view.s === s.id) S.at = w.join;
+    const J = s.joins.filter(j => j.status === "missing" && (!w.join || j.key === w.join) && joinMixes(s, j).length); if (!J.length) { const j = s.joins.find(x => x.key === w.join); if (w.rated === 4 && j && j.status === "missing") say("Smooth saved. This spot still needs a G6"); return needs(w); }
+    TC.move(s.id, []); const t = TC.show(s.id);
+    say(isOk(t) ? "Approved. Every transition in this set is approved" : `Approved. ${good(t)} of ${t.joins.length} ready`, s.id); needs(w);
   }
+  // it was opened from Needs You: back there while something is left
+  function needs(w) { if (!w.needs || !FL.nAlerts()) return; leave(); S.stack = []; S.view = { n: "home" }; history.replaceState({ d: 0 }, "", url(S.view)); S.sheet = ["needs"]; }
   async function loadArrivals() {
-    if (noSignal()) { S.ar = { total: "", charts: [], off: 1 }; return; }
+    if (noSignal()) { S.ar = { total: "", charts: [], off: 1, wanted: WN.count() }; if (S.view.n === "home") draw(); return; }
     try { const g = await AR.boot(); if (!g || !g.ok) { S.ar = { total: 0, charts: [] }; return; }
       const base = s => s.replace(/-hype$/, ""), q = AR.queue(), n = {}; q.forEach(r => { n[base(r.chart)] = (n[base(r.chart)] || 0) + 1; });
-      S.ar = { total: q.length, charts: [...new Set(AR.st.subs.map(base))].filter(c => n[c]).map(c => ({ slug: AR.st.subs.includes(c) ? c : c + "-hype", n: n[c], name: AR.chartName(AR.st.subs.includes(c) ? c : c + "-hype") + (AR.st.subs.includes(c) && AR.st.subs.includes(c + "-hype") ? " + Hype" : "") })) }; }
+      S.ar = { total: q.length, wanted: 0, charts: [...new Set(AR.st.subs.map(base))].filter(c => n[c]).map(c => ({ slug: AR.st.subs.includes(c) ? c : c + "-hype", n: n[c], name: AR.chartName(AR.st.subs.includes(c) ? c : c + "-hype") + (AR.st.subs.includes(c) && AR.st.subs.includes(c + "-hype") ? " + Hype" : "") })) }; }
     catch (e) { S.ar = S.ar || { total: 0, charts: [] }; }
-    if (!S.sheet) draw();
+    S.ar.wanted = WN.count(); if (S.view.n !== "wanted") WN.flush(); if (!S.sheet) draw();
   }
-  let mt; MU.on(() => { clearTimeout(mt); mt = setTimeout(() => { if ((D.ready || S.out) && (S.first || ["settings", "source", "set", "listen"].includes(S.view.n))) draw(); }, 60); tend(); });
-  KP.on(() => { if (D.ready && (S.first || ["settings", "set", "listen", "sets"].includes(S.view.n))) draw(); if (!KP.run) tend(); yieldScan(); });
+  let mt; MU.on(() => { clearTimeout(mt); mt = setTimeout(() => { if ((D.ready || S.out) && (S.first || ["settings", "set", "listen", "perform"].includes(S.view.n))) draw(); }, 60); tend(); });
+  KP.on(() => { if (D.ready && (S.first || ["home", "settings", "set", "listen", "perform"].includes(S.view.n))) draw(); if (!KP.run) tend(); yieldScan(); });
   setInterval(() => { yieldScan(); askNew(); }, 1000); document.addEventListener("visibilitychange", yieldScan);
   // the scanning page moves twice a second at most
   let scT = 0, scL = 0; SC.on(() => { const R = SC.run; if (R && R.secs) ls.set("tc-scan-s", R.secs); if (S.view.n === "settings" ? (R ? R.state + R.i : "") === scL : S.view.n !== "scan") return; clearTimeout(scT); const st = R ? R.state + R.i : ""; if (st !== scL || !R) { scL = st; draw(); } else scT = setTimeout(draw, 500); });
@@ -770,22 +634,22 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
   /* Where you were, kept on the phone whenever the app leaves the front, so a restart (the phone closed the app, the app loaded
      newer pages, an update) opens on the same set, page, open list and place in it (Bill, 28 Dec 2026). Only screens that
      hold nothing half done, and only for four hours: after that the app opens on Home as before. */
-  const PLACE = "tc-place", STAY = ["sets", "set", "source", "library", "settings"], PANELS = ["plist", "pls", "stand", "psets", "pset"];
+  const PLACE = "tc-place", STAY = ["set", "settings", "wanted", "charts", "perform"], PANELS = ["add", "pick", "songs"], LISTB = ".f-body,.f-sl,.body", SHEETB = ".sheet,.f-sheet .f-in:last-child";
   function keepPlace() {
     if (!D.ready || S.first || S.out) return;
-    const B = app.querySelector(".body"), H = app.querySelector(".sheet");
-    ls.set(PLACE, { t: Date.now(), me: D.me, views: S.stack.concat([S.view]), sheet: S.sheet, pq: S.pq, lq: S.lq, fq: S.fq, y: B ? B.scrollTop : 0, sy: H ? H.scrollTop : 0 });
+    const B = app.querySelector(LISTB), H = app.querySelector(SHEETB);
+    ls.set(PLACE, { t: Date.now(), me: D.me, views: S.stack.concat([S.view]), sheet: S.sheet, aq: S.aq, y: B ? B.scrollTop : 0, sy: H ? H.scrollTop : 0 });
   }
-  addEventListener("pagehide", keepPlace); document.addEventListener("visibilitychange", () => { if (document.hidden) keepPlace(); else try { localStorage.removeItem(PLACE); } catch (e) {} });      // back at the front: that note is old the moment you move on
+  addEventListener("pagehide", () => { keepPlace(); if (D.ready) WN.flush(); if (D.ready && S.view.n === "set") { const s = TC.show(S.view.s); if (s && s.dirty) TC.save(s.id); } }); document.addEventListener("visibilitychange", () => { if (document.hidden) keepPlace(); else try { localStorage.removeItem(PLACE); } catch (e) {} });      // back at the front: that note is old the moment you move on
   // asked: the set the address names, "-" for another screen it names, "" for none. A place in another set than the address asks for is not used.
   function wasAt(asked) {
     const p = ls.get(PLACE, null); ls.set(PLACE, null);
     if (!p || p.me !== D.me || !Array.isArray(p.views) || !(Date.now() - p.t < 4 * 3600e3) || asked === "-") return null;
-    const V = []; for (const v of p.views) { if (!v || v.n === "home") continue; if (!STAY.includes(v.n) || v.s && !TC.show(v.s) || v.n === "source" && !MU.S[v.k]) break; V.push(v); }
+    const V = []; for (const v of p.views) { if (!v || v.n === "home") continue; if (!STAY.includes(v.n) || v.s && !TC.show(v.s)) break; V.push(v); }
     const set = (V.find(v => v.s) || {}).s || "";
     if (!V.length || asked && asked !== set) return null;
-    const whole = V.length === p.views.filter(v => v && v.n !== "home").length, sh = whole && Array.isArray(p.sheet) && PANELS.includes(p.sheet[0]) && (!p.sheet[1] || TC.show(p.sheet[1])) ? p.sheet : null;
-    return { views: V, sheet: sh, pq: sh && p.pq || "", lq: whole && p.lq || "", fq: whole && p.fq || "", y: whole ? p.y : 0, sy: sh ? p.sy : 0 };
+    const whole = V.length === p.views.filter(v => v && v.n !== "home").length, sh = whole && Array.isArray(p.sheet) && PANELS.includes(p.sheet[0]) ? p.sheet : null;
+    return { views: V, sheet: sh, aq: sh && p.aq || "", y: whole ? p.y : 0, sy: sh ? p.sy : 0 };
   }
   async function boot() {
     // the phone closed the app while a mix or Arrivals was open in the background: back there (those pages note it)
@@ -818,22 +682,22 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
       else if (x === "signin" || x === "invite") { S.gate = x; stop(); S.view = { n: "gate" }; draw(); } });
     else if (g === "signin" && MU.kinds().length) return welcome();
     else if (g !== "ok") { S.gate = g; S.view = { n: "gate" }; return draw(); }
-    const m = /^#set=(.+)$/.exec(location.hash), sets = location.hash === "#sets", prefs = location.hash === "#settings", part = (/^#settings=(arrivals|research)$/.exec(location.hash) || [])[1];
+    const m = /^#set=(.+)$/.exec(location.hash), prefs = location.hash === "#settings", part = (/^#settings=(arrivals|research)$/.exec(location.hash) || [])[1];
     // asked once on each phone, before anything else; not with no signal, and not where music is connected already
     const music = MU.start(); let went = null;
     if (!D.old && !ls.get("tc-music-asked", 0) && MU.kinds().length) { went = await music; if (went || !wired() || ls.get("tc-setup", 0)) S.first = true; else ls.set("tc-music-asked", 1); }
     // opened from the gear of Audition or a mix: Settings, at their part. Back, the button or the phone's own, returns there
     S.ext = !!part && !S.first; S.view = { n: S.ext ? "settings" : "home" }; history.replaceState({ d: 0 }, "", location.pathname + location.search + (S.ext ? location.hash : ""));
-    const P = !S.first && wasAt(m ? decodeURIComponent(m[1]) : sets || prefs || part ? "-" : "");
-    if (P) { P.views.forEach(nav); S.sheet = P.sheet; S.pq = P.pq; S.lq = P.lq; S.fq = P.fq; }
-    else { if (sets) nav({ n: "sets" }); if (prefs) nav({ n: "settings" });
-      if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id, st: stages[id] || (s.items.length ? "arrange" : "discover") }); } }
+    const P = !S.first && wasAt(m ? decodeURIComponent(m[1]) : prefs || part ? "-" : "");
+    if (P) { P.views.forEach(nav); S.sheet = P.sheet; S.aq = P.aq; }
+    else { if (prefs) nav({ n: "settings" });
+      if (m) { const id = decodeURIComponent(m[1]), s = TC.show(id); if (s) nav({ n: "set", s: id }); } }
     if (S.first) history.pushState({ d: S.stack.length, first: true }, "", url(S.view));      // so Back closes a panel here instead of leaving
-    if (!D.old && !S.ext) returned(); getFree();
+    FL.recover(); if (!D.old && !S.ext) returned(); getFree();
     try { draw(); } catch (e) { if (!P) throw e; S.stack = []; S.sheet = null; S.view = { n: "home" }; draw(); }      // a place that can't be drawn any more: Home
     if (S.ext) document.getElementById("set-" + part).scrollIntoView();
-    if (P) { const B = app.querySelector(".body"), H = app.querySelector(".sheet"); if (B && P.y) B.scrollTop = P.y; if (H && P.sy) H.scrollTop = P.sy; }
-    shell(); if (S.at) { const e = [...app.querySelectorAll("[data-a]")].find(x => x.dataset.a === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll(); if (!D.old) SC.share(TC.sb, D.me);
+    if (P) { const B = app.querySelector(LISTB), H = app.querySelector(SHEETB); if (B && P.y) B.scrollTop = P.y; if (H && P.sy) H.scrollTop = P.sy; }
+    shell(); if (S.at) { const e = [...app.querySelectorAll("[data-jn]")].find(x => x.dataset.jn === S.at); S.at = null; if (e) e.scrollIntoView({ block: "center" }); } loadArrivals(); TC.poll(); if (!D.old) SC.share(TC.sb, D.me);
     if (went || await music) { if (!S.first) nav({ n: "settings" }); if (MU.S.dropbox.error) S.sheet = ["src", "dropbox"]; else A.dbdir("dropbox"); draw(); }
   }
   addEventListener("pageshow", e => { if (e.persisted) location.reload(); });      // back from another page: show what changed there
@@ -853,5 +717,8 @@ ${moreSet()}<section class="box"><h3 class="h">Your PC</h3><div class="li"><span
         document.addEventListener("visibilitychange", () => { if (document.hidden || D.old) return; again(); if (Date.now() - asked > 60000 && navigator.serviceWorker.controller) { asked = Date.now(); navigator.serviceWorker.controller.postMessage("fresh"); } }); }
     } catch (e) {}
   }
+  const X = { app, S, V, H, A, PL, P, D, MU, KP, SC, SEC, STYLE, ic, esc, pl, nav, say, draw, stop, place, wide, wave, left, isOk, goal, sn, free, today, prior, usable, lib, byFit, unscanned, canHear, styleOf, ends, joinMixes, research, noSignal, reading, soon, wired, canCopy, queue, playFrom, pcNote, performBody, playOne(ref, e) { Object.assign(PL, { set: null, one: ref }); start(e); }, only, srcAlso, srcAsk, cloud, loadArrivals,
+    arrivals, library: () => D.lib.length ? D.lib : Object.values(D.songs).map(x => lib(x.id)), option: id => [...D.five.values()].flat().find(o => o.id === id) };
+  const FL = TCFlow(X), WN = TCWanted(X, FL);
   boot();
 })();

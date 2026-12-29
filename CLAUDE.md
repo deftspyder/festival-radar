@@ -15,6 +15,8 @@ Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here 
   copy of Tower Control's `engine/web` (`tools/research-test/player_copy_test.js` checks it): change it there. Tests:
   `node tools/tower-test/app_test.js`; playing with no signal, with the screen off, and a whole set (`tower/setplay.js`, same rules as the set player on the PC): `node tools/tower-test/offline_test.js <dir>` (same folder as
   `tools/research-test/live_test.js`). A new file the phone app loads must be added to the list in `tower/sw.js`, or it won't open offline. Clickable preview with made-up data: `tools/tower-test/build_preview.js`.
+- Pages of the phone app: `tower/flow.js` and `flow.css` (front page, a set, adding songs), `tower/wanted.js` (Wanted, Edit Charts), `tower/editor.js` and
+  `editor.css` (the Transition Editor's layout on `research-next.html` when the phone app opens it). `tower/app.js` holds the rest together.
 - Scanning songs on the phone (`tower/scanner.js`, `tower/scan/`): the steps are `player/scan.js` and `player/tags.js`, copies from Tower Control. Test:
   `node tools/tower-test/scan_test.js <onnxruntime-web 1.31.1 dist folder>`.
   Every scan goes to one place, `tc_scans` (`share` in `tower/scanner.js`; `docs/contracts/song-scans.md` there): the PC's scan first, a phone's second.
