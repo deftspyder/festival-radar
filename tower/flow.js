@@ -269,7 +269,7 @@ window.TCFlow = function (X) {
   addEventListener("keydown", e => { if (e.key !== "Escape") return; if (S.sheet) A.close(); else if (S.view.n === "home" && S.sq != null) A.unfind(); else return; draw(); });
 
   return {
-    ic, act, sq, field, kb, hp, ear, mdy, slide, jump, rowOf, esc,
+    ic, act, sq, field, kb, hp, ear, mdy, slide, jump, rowOf, esc, EASE,
     busy: () => !!(dr || md), quiet: () => Date.now() < quiet, after() { tabs(); edge(); }, commit, recover, nAlerts,
     // the phone's Back inside the panels for adding songs: one panel back, as their own arrow. True when it did that
     up() { if (!S.sheet || !["songs", "pick"].includes(S.sheet[0])) return false; A.shback(); return true; },

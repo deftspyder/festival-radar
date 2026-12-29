@@ -9,12 +9,12 @@ window.TCWanted = function (X, FL) {
   /* ---------- exports ---------- */
   /* An export counts at once on screen and is written down when its Undo is over (5 seconds), or as soon as you leave the page: until then
      nothing went to Mornye. Kept on the phone meanwhile, in case the phone closes the app */
-  const OK = "tc-export"; let out = ls.get(OK, null), ot = 0;                   // { way, ids, at } or { auto }
+  const OK = "tc-export"; let out = ls.get(OK, null), ot = 0;                   // { way, ids, at }, { auto } or { forget }
   const later = o => { flush(); out = o; ls.set(OK, o); clearTimeout(ot); ot = setTimeout(flush, 5000); };
   async function flush() {
     const o = out; if (!o || !ready()) return; clearTimeout(ot); out = null;
     if (S.toast && S.toast.u === "unexp") S.toast = null;
-    try { if ("auto" in o) await AR.pcAsk({ want_auto: o.auto }); else await AR.markSent(o.ids.filter(i => !(Date.parse(((AR.st.reviews.get(i) || {}).sent || {})[o.way]) >= Date.parse(o.at))), o.way); } catch (e) { say("auto" in o ? e.message || "Couldn't reach your PC's settings." : o.way === "mornye" ? "Couldn't export to Mornye. Check your connection." : "The file is made, but couldn't be noted here. Check your connection."); }
+    try { if ("auto" in o) await AR.pcAsk({ want_auto: o.auto }); else if (o.forget) await AR.setReview(o.forget, "pass", (AR.st.reviews.get(o.forget) || {}).chart); else await AR.markSent(o.ids.filter(i => !(Date.parse(((AR.st.reviews.get(i) || {}).sent || {})[o.way]) >= Date.parse(o.at))), o.way); } catch (e) { say("auto" in o ? e.message || "Couldn't reach your PC's settings." : o.forget ? "Couldn't take it off the list. Check your connection." : o.way === "mornye" ? "Couldn't export to Mornye. Check your connection." : "The file is made, but couldn't be noted here. Check your connection."); }
     // only now: if the phone closed the app meanwhile, the note is still there and it is written the next time (not twice, see above)
     try { if (localStorage.getItem(OK) === JSON.stringify(o)) localStorage.removeItem(OK); } catch (e) {}
     seen();
@@ -30,7 +30,9 @@ window.TCWanted = function (X, FL) {
   // where a song went, oldest first: [way, when]
   const sentOf = r => { const L = []; for (const w of ["csv", "text"]) if ((r.sent || {})[w]) L.push([w, r.sent[w]]); const m = mornye(r); if (m) L.push(["mornye", m]); else if (r.acquired_at && !L.length) L.push(["", r.acquired_at]);
     if (out && out.ids && out.ids.includes(r.track_id)) { const i = L.findIndex(q => q[0] === out.way); if (i >= 0) L.splice(i, 1); L.push([out.way, out.at]); } return L.sort((a, b) => Date.parse(a[1]) - Date.parse(b[1])); };
-  const rows = () => ready() ? AR.wanted().map(r => Object.assign(r, { went: sentOf(r) })).sort((a, b) => String(b.decided_at).localeCompare(String(a.decided_at))) : [];
+  // on its way: at Mornye, not here yet. It keeps its place in the upper list until it is downloaded (Bill, 29 Dec 2026)
+  const flies = r => { const q = r.went[r.went.length - 1]; return !!q && q[0] === "mornye" && !r.acquired_at && r.pc_status !== "completed"; };
+  const rows = () => ready() ? AR.wanted().filter(r => !out || out.forget !== r.track_id).map(r => { r.went = sentOf(r); r.up = !r.went.length || flies(r) || failed(r); return r; }).sort((a, b) => String(b.decided_at).localeCompare(String(a.decided_at))) : [];
   const count = () => rows().filter(r => !r.went.length).length, seen = () => { if (S.ar) S.ar.wanted = count(); draw(); };
   const how = q => (q[0] ? "Exported to " + NAME[q[0]] : "You have it") + ", " + mdy(q[1]), low = t => t[0].toLowerCase() + t.slice(1);
   // your PC says Mornye couldn't get it, and you haven't exported it any other way since
@@ -38,7 +40,7 @@ window.TCWanted = function (X, FL) {
   const full = r => `${r.title || ""}${r.mix ? ` (${r.mix})` : ""}`;
 
   /* ---------- the list: two levels, the outer one a line of text, the inner one a thin line with its name in it ---------- */
-  const last = r => r.went[r.went.length - 1], dayOf = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() || 0; };
+  const last = r => r.up ? null : r.went[r.went.length - 1], dayOf = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() || 0; };
   const grp = (l, f) => { const m = new Map(); l.forEach(r => { const k = f(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return [...m]; };
   // a song stands once, at its newest export; an earlier one is noted on its row
   const byDay = l => grp(l, r => { const q = last(r); return q ? mdy(q[1]) + ", " + low(how(q).split(",")[0]) : mdy(r.decided_at); }).map(([k, m]) => [k, m, Math.max(...m.map(r => dayOf(last(r) ? last(r)[1] : r.decided_at))), Math.max(...m.map(r => Date.parse(last(r) ? last(r)[1] : r.decided_at)))]).sort((a, b) => b[2] - a[2] || b[3] - a[3]);
@@ -48,9 +50,9 @@ window.TCWanted = function (X, FL) {
   function tag(r) { const u = (AR.st.pc || {}).used; if (!u || !u._at) return ""; const x = used(r), t = (w, l) => `<i class="f-stg">${esc(`${w} ${l.length === 1 ? l[0].replace(/^\d{4}-\d\d-\d\d +(?=\S)/, "") : l.length + " sets"}`)}</i>`; return (x.in || []).length ? t("In", x.in) : (x.was || []).length ? t("Was in", x.was) : '<i class="f-stg f-no">Not used</i>'; }
   // the part of the song the preview plays, from the chart's own waveform picture
   const art = r => { const [m, s] = String(r.length || "").split(":").map(Number), L = Number(r.length_ms) / 1000 || (m * 60 + s) || 0, a = r.preview_start_ms / 1000, b = r.preview_end_ms / 1000; if (!r.waveform_url) return ""; const w = L && b > a ? [L / (b - a) * 100, -a / (b - a) * 100] : [100, 0]; return `<img class="f-wv" src="${esc(r.waveform_url)}" alt="" referrerpolicy="no-referrer" style="position:absolute;top:0;height:100%;max-width:none;object-fit:fill;width:${w[0].toFixed(2)}%;left:${w[1].toFixed(2)}%">`; };
-  const row = (r, all) => { const ref = "ar:" + r.track_id, on = PL.one === ref && PL.on, k = S.ss, t = esc(r.title), e = used(r).e, wt = !r.went.length && (r.pc_status === "held" || (r.pc_status === "waiting" && auto())), bad = failed(r);
-    const note = all ? (r.went.length ? (bad ? ["Mornye couldn't get it"] : []).concat(r.went.map(how)) : ["Not exported" + (wt ? ", waiting for Mornye" : bad ? ", Mornye couldn't get it" : "")]) : bad ? ["Mornye couldn't get it"].concat(r.went.map(how)) : r.went.slice(0, -1).filter(q => q[0]).map(q => "Also " + low(how(q)));
-    return `<div class="f-song f-sv ${on ? "f-pl" : ""} ${k ? "f-sel" : ""}" data-r="${ref}"><div><p class="f-svl">${wt ? `<span class="f-st" role="img" aria-label="Waiting for Mornye">${ic("clock")}</span>` : ""}<b class="f-el">${t}${r.mix ? ` <span>(${esc(r.mix)})</span>` : ""}</b>${tag(r)}</p><p class="f-dat"><span class="f-el">${esc(r.artists)}</span>${r.bpm ? `<span class="f-bp">${Math.round(r.bpm)}<s> BPM</s></span>` : ""}${kb(r.camelot)}${e ? `<span class="f-en">Energy ${e}</span>` : ""}${r.age === "" ? "" : `<span class="f-ag">${pl(r.age, "day")}</span>`}</p>${note.length ? `<p class="f-hw">${note.join("<br>")}</p>` : ""}</div>${FL.ear("whear:" + r.track_id, on, r.preview_url, r.title)}${k ? act("wck:" + r.track_id, `<i>${k.includes(r.track_id) ? ic("ok") : ""}</i>`, "f-ck", `role="checkbox" aria-checked="${k.includes(r.track_id)}" aria-label="${t}"`) : ""}${jump({ ref, title: r.title, art: art(r) })}</div>`; };
+  const row = (r, all) => { const ref = "ar:" + r.track_id, on = PL.one === ref && PL.on, k = S.ss, t = esc(r.title), e = used(r).e, bad = failed(r), wt = r.up && !bad && (r.went.length > 0 || r.pc_status === "held" || (r.pc_status === "waiting" && auto())), cg = bad && !k && S.cg === r.track_id;
+    const note = all ? (r.went.length ? r.went.map(how) : ["Not exported" + (wt ? ", waiting for Mornye" : "")]) : r.went.slice(0, r.up && !wt ? undefined : -1).filter(q => q[0]).map(q => "Also " + low(how(q)));
+    return `<div class="f-song f-sv ${on ? "f-pl" : ""} ${k ? "f-sel" : ""}" data-r="${ref}"><div><p class="f-svl">${wt ? `<span class="f-st" role="img" aria-label="Waiting for Mornye">${ic("clock")}</span>` : ""}<b class="f-el">${t}${r.mix ? ` <span>(${esc(r.mix)})</span>` : ""}</b>${!bad ? tag(r) : k ? '<i class="f-stg f-bad">Couldn\'t get</i>' : act("wcg:" + r.track_id, `Couldn't get${ic("down")}`, "f-stg f-bad", `aria-expanded="${cg}" aria-label="Couldn't get ${t}: retry or forget"`)}</p><p class="f-dat"><span class="f-el">${esc(r.artists)}</span>${r.bpm ? `<span class="f-bp">${Math.round(r.bpm)}<s> BPM</s></span>` : ""}${kb(r.camelot)}${e ? `<span class="f-en">Energy ${e}</span>` : ""}${r.age === "" ? "" : `<span class="f-ag">${pl(r.age, "day")}</span>`}</p>${note.length ? `<p class="f-hw">${note.join("<br>")}</p>` : ""}</div>${FL.ear("whear:" + r.track_id, on, r.preview_url, r.title)}${k ? act("wck:" + r.track_id, `<i>${k.includes(r.track_id) ? ic("ok") : ""}</i>`, "f-ck", `role="checkbox" aria-checked="${k.includes(r.track_id)}" aria-label="${t}"`) : ""}${cg ? `<div class="f-cg"><div><span>Couldn't get it</span>${pcOk() ? act("wretry:" + r.track_id, "Retry", "f-key", `aria-label="Retry ${t}"`) : ""}${act("wforget:" + r.track_id, "Forget", "f-key", `aria-label="Forget ${t}"`)}</div></div>` : ""}${jump({ ref, title: r.title, art: art(r) })}</div>`; };
   const pickAll = (k, l) => { const n = l.map(r => r.track_id), on = n.every(i => S.ss.includes(i)); return act("wgr:" + n.join(), on ? "Clear" : "Select all", "f-sall", `aria-label="${on ? "Clear" : "Select all"}, ${esc(k)}"`); };
   const days = l => (by() === "chart" ? byCh(l) : byDay(l)).map(([k, m]) => `<div class="f-dy"><b>${esc(k)}</b>${S.ss ? pickAll(k, m) : ""}</div>${(by() === "chart" ? byDay(m) : byCh(m)).map(([q, n]) => `<p class="f-chl">${esc(q)}</p>${n.map(r => row(r)).join("")}`).join("")}`).join("");
   const finding = () => !!(S.vq || "").trim(), picked = L => S.ss ? L.filter(r => S.ss.includes(r.track_id)) : L.filter(r => !r.went.length);
@@ -60,7 +62,7 @@ window.TCWanted = function (X, FL) {
     return `<button class="f-mbk" data-a="mclose" aria-label="Close" tabindex="-1"></button><div class="f-mnu ${so ? "" : "f-mexp"}" role="group" aria-label="${so ? "Sort" : "Export songs to"}">${l.map(([k, t, no]) => { const b = act((so ? "wby:" : "wexp:") + k, `${t}${no ? `<span class="f-nf">${no}</span>` : ""}${so && k === by() ? ic("ok") : ""}`, "", so ? `aria-pressed="${k === by()}"` : no || !n ? "disabled" : ""); return so || S.ss || k !== "mornye" || no ? b : `<div class="f-mrw ${auto() ? "f-on" : ""}">${b}${act("wauto", "Auto<i></i>", "f-swt", `role="switch" aria-checked="${auto()}" aria-label="Export to Mornye automatically"`)}</div>`; }).join("")}</div>`;
   }
   V.wanted = () => {
-    const L = rows(), n = picked(L).length, f = finding(), un = L.filter(r => !r.went.length), ex = L.filter(r => r.went.length); let body;
+    const L = rows(), n = picked(L).length, f = finding(), un = L.filter(r => r.up), ex = L.filter(r => !r.up); let body;
     if (!ready()) body = `<div class="f-none">${S.ar && !S.ar.off && S.ar.total === 0 ? "<p>Arrivals isn't switched on for this account.</p>" : S.ar && S.ar.off ? "<p>Wanted needs a signal.</p>" : '<span class="spin"></span>'}</div>`;
     else if (!L.length) body = '<div class="f-none"><h2>No Songs Yet</h2><p>Songs you Want while listening to the charts show up here.</p></div>';
     else if (f) { const q = S.vq.toLowerCase().split(/\s+/).filter(Boolean), M = L.filter(r => q.every(w => `${full(r)} ${r.artists}`.toLowerCase().includes(w))); body = `<div class="f-sch"><div class="f-nt"><h3>Results</h3><span class="f-nf">${pl(M.length, "song")}</span></div></div><div class="f-svr">${M.slice(0, 100).map(r => row(r, 1)).join("") || '<p class="f-nos">No song in Wanted with that title or artist</p>'}</div>`; }
@@ -86,6 +88,11 @@ window.TCWanted = function (X, FL) {
       if (way === "csv") AR.csv(L, "wanted"); else if (way === "text") AR.save(L.map(r => `${r.artists || ""} - ${full(r)}`).join("\r\n") + "\r\n", "text/plain", `arrivals-wanted-${new Date().toISOString().slice(0, 10)}.txt`);
       later({ way, ids, at: new Date().toISOString() }); S.ss = null; if (S.ar) S.ar.wanted = count(); say(`${pl(ids.length, "song")} exported to ${NAME[way]}`, 0, "unexp");
     },
+    // a song Mornye couldn't get: Retry and Forget slide out under it (Bill, 29 Dec 2026). Retry is an export of that song again; Forget
+    // takes it off Wanted, as if you had passed on it. Both can be undone, no file is touched
+    wcg(i) { i = +i; S.cg = S.cg === i ? null : i; draw(); const e = $(".f-cg"); if (e && !calm()) e.animate([{ height: "0px" }, { height: e.offsetHeight + "px" }], FL.EASE); return 1; },
+    wretry(i) { const r = rows().find(q => q.track_id === +i); if (!r) return; if (X.noSignal()) return say("Mornye needs a signal."); S.cg = null; later({ way: "mornye", ids: [+i], at: new Date().toISOString() }); if (S.ar) S.ar.wanted = count(); say(`Trying ${r.title} again`, 0, "unexp"); },
+    wforget(i) { const r = rows().find(q => q.track_id === +i); if (!r) return; if (X.noSignal()) return say("That needs a signal."); S.cg = null; later({ forget: +i }); if (S.ar) S.ar.wanted = count(); say(`${r.title} is off the list`, 0, "unexp"); },
     wauto() { const on = !auto(), n = count(); later({ auto: on }); say(on ? n ? `Automatic on, ${pl(n, "song")} ${n === 1 ? "goes" : "go"} to Mornye` : "Automatic on" : "Automatic off", 0, "unexp"); },
     unexp() { clearTimeout(ot); out = null; try { localStorage.removeItem(OK); } catch (e) {} S.toast = S.mn = null; if (S.ar) S.ar.wanted = count(); },
   });
@@ -112,6 +119,6 @@ window.TCWanted = function (X, FL) {
   return {
     count, flush,
     after() { if (S.view.n !== "charts") folAt = null; if (S.view.n === "wanted") { exLine(); putMenu(); if (!on && ready()) { on = 1; if (!ot) flush(); AR.watchMine(() => { if (S.ar) S.ar.wanted = count(); if (["home", "wanted"].includes(S.view.n)) draw(); }); } } },
-    leave() { S.ss = S.mn = null; S.vq = S.cq = ""; flush(); },
+    leave() { S.ss = S.mn = S.cg = null; S.vq = S.cq = ""; flush(); },
   };
 };
