@@ -83,7 +83,7 @@ window.TcMixes = R => {
     return { mixes: L, tiles, panel: P.length ? P : all, all };
   }
   const get = id => /^own_/.test(id || "") && on() ? state().mixes.find(m => m.id === id) || null : null;
-  const recipe = m => ({ id: m.id, name: m.name, lines: m.lines, hp: m.hp, bands: m.bands, cut: m.cut });
+  const recipe = m => ({ id: m.id, name: m.name, at: m.at, lines: m.lines, hp: m.hp, bands: m.bands, cut: m.cut });
   const levelOf = m => m && (m.fx || []).includes("reverb") && m.reverb_level || 100;
   const nameOf = (id, def) => R.MIXN[id] || (get(id) || {}).name || ((def || {}).recipe && def.recipe.own && def.recipe.own.id === id && plain(def.recipe.own.name)) || null;
 
@@ -239,7 +239,7 @@ window.TcMixes = R => {
   const geo = (w, h) => { const m = w < 700 ? .1 : .12, l = w * m, r = w * (1 - m), mid = h / 2, pad = 16, off = { v: 0, b: 9, f: 18 };
     return { l, r, mid, X: t => l + t * (r - l), T: x => (x - l) / (r - l), Y: (d, n, v) => (d === "A" ? mid : h) - pad - v * (mid - pad * 2 - off[n]), V: (d, n, y) => ((d === "A" ? mid : h) - pad - y) / (mid - pad * 2 - off[n]) }; };
   const draftOf = o => E && o && E.opt === o.id ? E : null;                                            // what plays while you edit (Research tcDef)
-  const change = f => { R.tcChange(() => { f(); E.rev++; E.own = { id: "own_00000000", name: "Edited", lines: clone(E.S.lines), hp: E.hp, bands: E.bands, cut: E.cut }; }); show(); };
+  const change = f => { R.tcChange(() => { f(); E.rev++; E.own = { id: "own_00000000", name: "Edited", lines: clone(E.S.lines), at: clone(E.S.at), hp: E.hp, bands: E.bands, cut: E.cut }; }); show(); };
   const did = was => { if (JSON.stringify(was) !== JSON.stringify(E.S)) { E.un.push(was); E.re = []; } };
 
   // how: "one" = the pencil, only this transition; "new" = the New tile; anything else = Research's own Edit button, as it always was
@@ -247,9 +247,9 @@ window.TcMixes = R => {
     const o = R.opts()[ui.sel]; if (!on() || !o || !R.tcOK(o) || !R.liveOK(o) || E) return;
     if (ui.cmp) ui.cmp.run = false; if (ui.pend) R.undo();
     const id = R.tcStyle(o), m = get(id), def = R.tcDef(o).def, L = M.lines(def), fx = def.recipe.fx.slice().sort(), base = m ? { fx: m.fx.slice().sort(), level: levelOf(m) } : { fx: R.liveFx(o).slice().sort(), level: R.ownLevel(o) }, lev = f => f.includes("reverb");
-    const S = { lines: L.lines, fx, level: lev(fx) ? R.tcLevel(o) : 100 };
-    E = { how: how === "one" || how === "new" ? how : "", opt: o.id, id, name: m ? m.name : R.styleName(id === "tower" ? R.ownStyle(o) : id), mine: !!m && !m.only, S, from: clone({ lines: L.lines, fx: base.fx, level: lev(base.fx) ? base.level : 100 }), hp: L.hp, bands: L.bands, cut: L.cut, both: def.recipe.both_bass, act: "v", sel: null, un: [], re: [], rev: 0 };
-    E.own = { id: "own_00000000", name: "Edited", lines: clone(S.lines), hp: L.hp, bands: L.bands, cut: L.cut };
+    const at0 = clone((m && m.at) || {}), S = { lines: L.lines, at: at0, fx, level: lev(fx) ? R.tcLevel(o) : 100 };
+    E = { how: how === "one" || how === "new" ? how : "", opt: o.id, id, name: m ? m.name : R.styleName(id === "tower" ? R.ownStyle(o) : id), mine: !!m && !m.only, S, from: clone({ lines: L.lines, at: at0, fx: base.fx, level: lev(base.fx) ? base.level : 100 }), hp: L.hp, bands: L.bands, cut: L.cut, both: def.recipe.both_bass, act: "v", sel: null, un: [], re: [], rev: 0 };
+    E.own = { id: "own_00000000", name: "Edited", lines: clone(S.lines), at: clone(S.at), hp: L.hp, bands: L.bands, cut: L.cut };
     const s = document.createElement("section"); s.id = "mxEd"; s.className = "mx-scr"; s.setAttribute("role", "dialog"); s.setAttribute("aria-modal", "true"); s.setAttribute("aria-label", "Edit mix");
     s.innerHTML = `<div class="mx-top"><button type="button" class="mx-key sq" id="mxX" aria-label="Close the editor">${ic("x")}</button><h1><span id="mxName"></span><small id="mxState"></small></h1><button type="button" class="mx-key go" id="mxSave">Save</button></div>
       <div class="mx-sg"><b>A</b>${esc(R.shortT(R.song(o.a)))}</div><div class="mx-pic" id="mxPic"><canvas aria-label="The mix. Drag a dot, or pull a line."></canvas><i class="hd" hidden></i></div><div class="mx-sg"><b>B</b>${esc(R.shortT(R.song(o.b)))}</div><div class="mx-rul" id="mxRul"></div>
@@ -280,9 +280,11 @@ window.TcMixes = R => {
     $("mxLines").querySelectorAll("[data-l]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.l === E.act)));
     $("mxFx").querySelectorAll("[data-fx]").forEach(b => { const x = E.S.fx.includes(b.dataset.fx); b.classList.toggle("on", x); b.setAttribute("aria-pressed", String(x)); });
     const g = geo($("mxPic").clientWidth || 300, 1), st = B > 16 ? 4 : B > 8 ? 2 : 1; let r = ""; for (let i = 0; i < B; i += st) if (!i || B - i >= st) r += `<span style="left:${g.X(i / B)}px">${i ? i + 1 : "B in"}</span>`; $("mxRul").innerHTML = r + `<span style="left:${g.X(1)}px">A out</span>`;
-    const p = s && E.S.lines[s.k];
+    const bl = s && s.fx && E.S.fx.includes(s.fx) && where(s.fx), said1 = f => { const b = Math.round(f * n); return b >= n ? "A out" + (b > n ? ` +${b - n} beats` : "") : `bar ${Math.floor(b / 4) + 1}.${b % 4 + 1}`; };      // bar.beat: one line, so nothing moves
+    const p = s && !s.fx && E.S.lines[s.k];
     if (p && p[s.i]) { const [t, v] = p[s.i], b = t * n, pc = Math.round(v * 100), end = fixed(s.k, s.i);
       $("mxRead").innerHTML = `<b>${LINE[s.k[1]][0]} ${s.k[0]}: ${s.k[1] === "f" ? (pc ? pc + "% in" : "open") : pc + "%"}</b>${end ? (s.k[0] === "A" ? "A plays alone before this" : "B plays alone after this") : t === 0 ? "B in" : t === 1 ? "A out" : `Bar ${Math.floor(b / 4 + 1e-6) + 1}, beat ${Math.round(b % 4) % 4 + 1}`}`; $("mxRem").disabled = s.i === 0 || s.i === p.length - 1; }
+    else if (bl) { $("mxRead").innerHTML = `<b>${fxName(s.fx)}</b>${said1(bl[0]).replace(/^b/, "B")} to ${said1(bl[1])}`; $("mxRem").disabled = true; }
     else { $("mxRead").textContent = E.act === "b" && !E.both && !E.bands ? "One of these two parts has no bass, so the bass stays up here. Your bass line counts for other songs." : "Tap a line to add a dot."; $("mxRem").disabled = true; }
     controls(); draw();
   }
@@ -311,14 +313,15 @@ window.TcMixes = R => {
     c.lineWidth = 1; c.strokeStyle = "#5c5c60"; c.beginPath(); c.moveTo(0, g.mid + .5); c.lineTo(w, g.mid + .5); c.stroke();
     c.strokeStyle = "#ffffff17"; for (let i = 1; i < n / 4; i++) v1(Math.round(g.X(i * 4 / n)) + .5);
     c.setLineDash([3, 3]); c.strokeStyle = "#8a8a96"; v1(Math.round(g.X(0)) + .5); v1(Math.round(g.X(1)) + .5); c.setLineDash([]);
-    // each effect, where it starts and ends, on A's half: from the definition that plays
-    const hv = R.heard(opt()), gm = R.geom(hv), spans = R.fxSpans(gm, hv.def, hv.def.recipe.fx); c.font = "600 12px system-ui, sans-serif"; c.textBaseline = "middle";
-    spans.forEach((s, i) => { const X = t => g.X(gm.beat(t) / n), a = Math.max(0, X(s.t0)), z = Math.min(w, X(s.t1)), y = g.mid * .36 + i * 18, name = fxName(s.k), tw = c.measureText(name).width + 10, tx = Math.min(Math.max(0, tw <= z - a ? a : a - tw), w - tw);
-      c.fillStyle = "#c4c4c8"; c.globalAlpha = .09; c.fillRect(a, 0, z - a, g.mid); c.globalAlpha = .85; c.fillStyle = "#0d0d0e"; c.fillRect(Math.min(a, tx), y, Math.max(tw, z - Math.min(a, tx)), 15); c.fillStyle = "#c4c4c8"; c.globalAlpha = .4; c.fillRect(a, y, z - a, 15); c.globalAlpha = 1; c.fillRect(a, y, 2, 15); c.fillRect(z - 2, y, 2, 15); c.fillStyle = "#f3ecff"; c.fillText(name, tx + 6, y + 8); });
+    for (const { k, a, z, y, H } of blocks()) { const on = E.sel && E.sel.fx === k, name = fxName(k), l = Math.max(0, a), r = Math.min(w, z), tw = c.measureText(name).width;
+      c.font = "600 13px system-ui, sans-serif"; c.textBaseline = "middle"; c.fillStyle = "#c4c4c8"; c.globalAlpha = .09; c.fillRect(l, 0, r - l, g.mid); c.globalAlpha = 1;
+      c.beginPath(); c.roundRect(l, y, Math.max(8, r - l), H, 6); c.fillStyle = on ? "#5a5a62" : "#3a3a40"; c.globalAlpha = .92; c.fill(); c.globalAlpha = 1; c.lineWidth = on ? 2 : 1; c.strokeStyle = on ? "#fff" : "#8a8a96"; c.stroke();
+      c.fillStyle = on ? "#fff" : "#c4c4c8"; if (canMove()) for (const x of k === "loop_roll" ? [l + 5] : [l + 5, r - 8]) c.fillRect(x, y + H * .25, 3, H * .5);
+      const fits = r - l > tw + 30, tx = fits ? l + 15 : l - tw - 8 > 0 ? l - tw - 8 : r + 8; if (!fits) { c.globalAlpha = .75; c.fillStyle = "#0d0d0e"; c.fillRect(tx - 4, y + 3, tw + 8, H - 6); c.globalAlpha = 1; } c.fillStyle = "#fff"; c.fillText(name, tx, y + H / 2 + 1); }
     for (const q of ["f", "b", "v"].filter(x => x !== E.act).concat(E.act)) for (const d of "AB") { const act = q === E.act; if (!L[d + q] && !act) continue;
       const p = pts(d + q), xy = p.map(([t, v]) => [g.X(t), g.Y(d, q, v)]), dim = act ? 1 : .42; if (d === "A") xy.unshift([0, xy[0][1]]); else xy.push([w, xy[xy.length - 1][1]]);
       c.strokeStyle = P[LINE[q][1]]; c.lineJoin = "round"; c.beginPath(); xy.forEach((z, i) => i ? c.lineTo(...z) : c.moveTo(...z)); c.globalAlpha = .25 * dim; c.lineWidth = act ? 9 : 6; c.stroke(); c.globalAlpha = dim; c.lineWidth = act ? 3.5 : 2.25; c.stroke();
-      if (act) p.forEach(([t, v], i) => { const s = E.sel && E.sel.k === d + q && E.sel.i === i, x = g.X(t), y = g.Y(d, q, v); if (s) { c.globalAlpha = .3; c.beginPath(); c.arc(x, y, 22, 0, 7); c.fillStyle = P[LINE[q][1]]; c.fill(); c.globalAlpha = 1; } c.beginPath(); c.arc(x, y, s ? 11 : fixed(d + q, i) ? 5 : 8.5, 0, 7); c.fillStyle = s ? "#fff" : "#0d0d0e"; c.fill(); c.lineWidth = 3; c.stroke(); });
+      if (act) p.forEach(([t, v], i) => { const s = E.sel && !E.sel.fx && E.sel.k === d + q && E.sel.i === i, x = g.X(t), y = g.Y(d, q, v); if (s) { c.globalAlpha = .3; c.beginPath(); c.arc(x, y, 22, 0, 7); c.fillStyle = P[LINE[q][1]]; c.fill(); c.globalAlpha = 1; } c.beginPath(); c.arc(x, y, s ? 11 : fixed(d + q, i) ? 5 : 8.5, 0, 7); c.fillStyle = s ? "#fff" : "#0d0d0e"; c.fill(); c.lineWidth = 3; c.stroke(); });
       c.globalAlpha = 1; }
     head();
   }
@@ -332,12 +335,24 @@ window.TcMixes = R => {
     if (p && !raf) { const step = () => { raf = 0; if (!E) return; head(); if (!PL.paused) raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); } else head();
   }
 
+  // the effects as blocks: [start, end, the moment A is caught], in shares of the overlap; where nobody moved them, from what plays
+  const where = k => { if (drag && drag.fx === k && E.S.at[k]) return E.S.at[k]; const hv = R.heard(opt()), gm = R.geom(hv), n = beats(), s = R.fxSpans(gm, hv.def, hv.def.recipe.fx).find(x => x.k === k); if (!s) return null; const f = x => gm.beat(x) / n; return k === "reverb" ? [f(s.t0), f(s.full), f(s.out)] : [f(s.t0), f(s.full)]; };
+  function blocks() { const cv = $("mxPic").querySelector("canvas"), g = geo(cv.clientWidth, cv.clientHeight), L = E.S.fx.map(k => [k, where(k)]).filter(x => x[1]), H = Math.max(18, Math.min(30, (g.mid - 44) / Math.max(1, L.length) - 4)); return L.map(([k, w], i) => ({ k, w, a: g.X(w[0]), z: g.X(w[1]), y: 34 + i * (H + 4), H })); }
+  const canMove = () => !!(SHARED || {}).mix_at;             // an older PC would forget where they were put
+  function grabFx(x, y, wide) { if (!canMove()) return null; const cw = $("mxPic").clientWidth; for (const b of blocks()) { const l = Math.max(0, b.a), r = Math.min(cw, b.z), pad = wide ? 10 : 4; if (y < b.y - 2 || y > b.y + b.H + 2 || x < l - pad || x > r + pad) continue; const e = Math.min(wide ? 22 : 14, Math.max(8, (r - l) / 3)); return { ...b, part: x < l + e ? "a" : x > r - e ? "z" : "all" }; } return null; }
+  const RING = { echo: 1, reverb: 1 };
+  function put(k, w0, part, df) {                            // whole beats; a block can't leave the part where A still plays, only what rings on can
+    const n = beats(), q = v => Math.round(v * n) / n, min = (k === "loop_roll" ? 2 : 1) / n, ring = RING[k], C = (v, a, b) => Math.max(a, Math.min(b, v)); let [s, e, m] = w0;
+    if (k === "reverb") { if (part === "a") s = C(q(s + df), Math.max(0, m - 16 / n), m - min); else if (part === "z") e = C(q(e + df), m + 2 / n, m + 16 / n); else { const d = C(q(s + df), 0, 1 - (m - s)) - s; s += d; e += d; m += d; } return [s, e, m]; }
+    if (k === "loop_roll") return [C(q(s + df), 0, e - min), e];      // the sound engine can't go back to the song after a roll yet, so it ends where A leaves
+    if (part === "a") s = C(q(s + df), k === "echo" ? 1 / n : 0, Math.min(ring ? 1 : 9, e - min)); else if (part === "z") e = C(q(e + df), s + (k === "echo" ? 2 / n : min), ring ? s + 16 / n : 1); else { const d = C(q(s + df), k === "echo" ? 1 / n : 0, ring ? 1 : 1 - (e - s)) - s; s += d; e += d; }
+    return [s, e]; }
   function bind(s) {
     const pic = $("mxPic"), cv = pic.querySelector("canvas"), hop = (a, b) => { if (!a.length || drag) return; change(() => { b.push(clone(E.S)); E.S = a.pop(); E.sel = null; }); };
     $("mxX").onclick = askClose; $("mxSave").onclick = save1; $("mxUn").onclick = () => hop(E.un, E.re); $("mxRe").onclick = () => hop(E.re, E.un);
     $("mxRem").onclick = () => change(() => { const w = clone(E.S); E.S.lines[E.sel.k].splice(E.sel.i, 1); E.sel = null; did(w); });
     $("mxLines").onclick = e => { const b = e.target.closest("[data-l]"); if (b) { E.act = b.dataset.l; E.sel = null; show(); } };
-    $("mxFx").onclick = e => { const b = e.target.closest("[data-fx]"); if (b) change(() => { const w = clone(E.S), f = b.dataset.fx; E.S.fx = E.S.fx.includes(f) ? E.S.fx.filter(x => x !== f) : [...E.S.fx, f].sort(); if (!E.S.fx.includes("reverb")) E.S.level = 100; did(w); }); };
+    $("mxFx").onclick = e => { const b = e.target.closest("[data-fx]"); if (b) change(() => { const w = clone(E.S), f = b.dataset.fx; E.S.fx = E.S.fx.includes(f) ? E.S.fx.filter(x => x !== f) : [...E.S.fx, f].sort(); if (!E.S.fx.includes("reverb")) E.S.level = 100; delete E.S.at[f]; E.sel = E.S.fx.includes(f) ? { fx: f } : null; did(w); }); };
     window.TcLevel && TcLevel.hold($("mxFx"), '[data-fx="reverb"]', b => { const r = b.getBoundingClientRect(), w = clone(E.S); if (!E.S.fx.includes("reverb")) change(() => { E.S.fx = [...E.S.fx, "reverb"].sort(); }); E.un.push(w); E.re = [];
       TcLevel.open({ name: "Reverb", value: E.S.level, x: r.left + r.width / 2, y: r.top, onlevel: v => { if (E) change(() => { E.S.level = v; }); } }); });
     $("mxTr").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; if (b.dataset.t !== "play") { $(b.dataset.t).click(); return show(); }
@@ -346,6 +361,8 @@ window.TcMixes = R => {
     const spot = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     pic.onpointerdown = e => { if (drag || e.button) return; const [x, y] = spot(e), g = geo(cv.clientWidth, cv.clientHeight), d = y < g.mid ? "A" : "B", t = Math.max(0, Math.min(1, g.T(x))), n = beats();
       // a dot of the chosen line first, then the nearest line; the chosen line wins when they are close
+      const block = grabFx(x, y, e.pointerType !== "mouse"), onDot = pts(d + E.act).some(([a, v], i) => !fixed(d + E.act, i) && Math.hypot(g.X(a) - x, g.Y(d, E.act, v) - y) < 16);
+      if (block && !onDot) { e.preventDefault(); pic.setPointerCapture(e.pointerId); E.sel = { fx: block.k }; drag = { id: e.pointerId, was: clone(E.S), fx: block.k, part: block.part, w: block.w.slice(), g, x, y, far: Math.max(0, block.z - cv.clientWidth), moved: false }; return show(); }
       const dot = q => { let b = null; pts(d + q).forEach(([a, v], i) => { const z = Math.hypot(g.X(a) - x, g.Y(d, q, v) - y); if (z < 30 && !fixed(d + q, i) && (!b || z < b.z)) b = { z, i }; }); return b; }, far = q => Math.abs(g.Y(d, q, M.lineAt(pts(d + q), t)) - y);
       let q = E.act, hit = dot(q); const still0 = d === "A" ? 0 : pts(d + q).length - 1, [t0, v0] = pts(d + q)[still0];
       if (!hit && Math.hypot(g.X(t0) - x, g.Y(d, q, v0) - y) < 22) { E.sel = { k: d + q, i: still0 }; return show(); }
@@ -357,11 +374,12 @@ window.TcMixes = R => {
       const pal = hit && [i - 1, i + 1].find(j => j > 0 && j < p.length - 1 && i > 0 && i < p.length - 1 && Math.abs(p[j][0] - p[i][0]) * n < 1.01 && Math.abs(p[j][1] - p[i][1]) >= .5);
       E.sel = { k: key, i }; drag = { id: e.pointerId, was, key, i, pal: pal || null, gap: pal ? p[pal][0] - p[i][0] : 0, g, q, d, n, add: !hit, x, y, dx: g.X(p[i][0]) - x, dy: g.Y(d, q, p[i][1]) - y, moved: false }; show(); };
     pic.onpointermove = e => { if (!drag || e.pointerId !== drag.id) return; const [x, y] = spot(e), { g, i, pal, n } = drag, p = E.S.lines[drag.key]; if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) < 4) return; drag.moved = true;
+      if (drag.fx) { const dx = x - drag.x - (drag.part === "z" ? drag.far : 0); E.S.at[drag.fx] = put(drag.fx, drag.w, drag.part, dx / (drag.g.r - drag.g.l)); return show(); }
       let v = Math.max(0, Math.min(1, g.V(drag.d, drag.q, y + drag.dy))), t = p[i][0]; if (v < .03) v = 0; if (v > .97) v = 1; v = Math.round(v * 100) / 100;
       if (i > 0 && i < p.length - 1) { t = Math.round(g.T(x + drag.dx) * n) / n; const lo = Math.min(i, pal ?? i), hi = Math.max(i, pal ?? i), a = pal != null && pal < i ? -drag.gap : 0, z = pal != null && pal > i ? drag.gap : 0; const gap = j => fixed(drag.key, j) ? 1 / n : 0;
         t = Math.max(p[lo - 1][0] + gap(lo - 1) + a, Math.min(p[hi + 1][0] - gap(hi + 1) - z, t)); }
       if (pal != null) p[pal] = [t + drag.gap, p[pal][1]]; p[i] = [t, v]; show(); };
-    pic.onpointerup = pic.onpointercancel = e => { if (!drag || e.pointerId !== drag.id) return; const g = drag; drag = null; if (!g.moved && !g.add) { E.S = g.was; if (!E.S.lines[g.key]) E.sel = null; return show(); } change(() => did(g.was)); };
+    pic.onpointerup = pic.onpointercancel = e => { if (!drag || e.pointerId !== drag.id) return; const g = drag; drag = null; if (g.fx) { if (g.moved) change(() => did(g.was)); else show(); return; } if (!g.moved && !g.add) { E.S = g.was; if (!E.S.lines[g.key]) E.sel = null; return show(); } change(() => did(g.was)); };
     new ResizeObserver(() => { if (E && s.isConnected) show(); }).observe(pic);
   }
 
@@ -369,8 +387,8 @@ window.TcMixes = R => {
   const names = () => [...Object.values(R.MIXN), "Low-pass", "3-band", "High-pass", "Fade in, cut", "Quick cut"];
   const save1 = () => E.how === "one" ? saveOne() : saveSheet();
   function drawn(name) {
-    const r4 = t => Math.round(t * 1e4) / 1e4, lines = {}; for (const q in E.S.lines) lines[q] = E.S.lines[q] && E.S.lines[q].map(([t, v]) => [r4(t), v]);
-    return Object.assign({ id: "own_" + hex(8), name, lines, hp: E.hp, bands: E.bands, cut: E.cut, fx: E.S.fx.slice() }, E.S.fx.includes("reverb") && E.S.level !== 100 ? { reverb_level: E.S.level } : {});
+    const r4 = t => Math.round(t * 1e4) / 1e4, lines = {}, at = Object.entries(E.S.at).filter(([f]) => E.S.fx.includes(f)).map(([f, w]) => [f, w.map(r4)]); for (const q in E.S.lines) lines[q] = E.S.lines[q] && E.S.lines[q].map(([t, v]) => [r4(t), v]);
+    return Object.assign({ id: "own_" + hex(8), name, lines, hp: E.hp, bands: E.bands, cut: E.cut, fx: E.S.fx.slice() }, E.S.fx.includes("reverb") && E.S.level !== 100 ? { reverb_level: E.S.level } : {}, at.length ? { at: Object.fromEntries(at) } : {});
   }
   function saveOne() {                                       // only this transition: nothing to name or choose
     const o = opt(), was = editOf(o); if (!was && state().mixes.length >= 60) { R.closeSheet(); return R.toast("Your PC keeps 60 mixes and edits of your own, and that's how many you have."); }
