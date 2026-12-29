@@ -40,8 +40,10 @@ window.TCFlow = function (X) {
     + (unsynced() ? act("fix:sync", `${ic("cloud")}<b class="f-el">${pl(unsynced(), "song")} not synced</b>${ic("next")}`, "f-sr f-nrw f-syn") : "");
   let blT = 0, blOn = false;                    // when the exclamation mark started to blink: a redraw goes on where it was
   const AUD = "../arrivals/audition.html?from=tower";
+  // a chart's name in two or three short lines: "Techno (Peak Time / Driving)" is Peak Time Techno, "Melodic House & Techno" is Melodic House
+  const short = t => { t = t.replace(/ \+ Hype$/, "").replace(/^(.+?) \((.+?)( \/.*)?\)$/, "$2 $1"); return (t.length > 16 ? t.split(/ [&/] /)[0] : t).replace(" & ", "\u00a0& "); };
   const chips = () => { const R = S.ar; if (!R) return `<span class="f-none1"><span class="spin"></span></span>`; if (R.off) return `<span class="f-none1">New tracks need a signal</span>`; if (!R.total) return `<span class="f-none1">All caught up</span>`;
-    const c = (h, n, t) => `<a class="f-chip" href="${esc(h)}" aria-label="${esc(t)}, ${n} new"><b>${n}</b><span>${esc(t)}</span></a>`; return c(AUD, R.total, "All Charts") + R.charts.map(x => c(`${AUD}&chart=${encodeURIComponent(x.slug)}`, x.n, x.name)).join(""); };
+    const c = (h, n, t, q) => `<a class="f-chip" href="${esc(h)}" aria-label="${esc(t)}, ${n} new"><b>${n}</b><span>${esc(q || t)}</span></a>`; return c(AUD, R.total, "All Charts") + R.charts.map(x => c(`${AUD}&chart=${encodeURIComponent(x.slug)}`, x.n, x.name, short(x.name))).join(""); };
   const setRows = () => { const q = (S.sq || "").trim().toLowerCase(), L = TC.list(), M = L.filter(s => !q || s.name.toLowerCase().includes(q));
     return D.noTable ? '<p class="f-nos">Sets appear here once your PC sends them.</p>' : M.map(s => act("open:" + s.id, `<span class="f-tx"><span class="f-r"><b class="f-el">${X.sn(s)}</b></span><span class="f-nf f-el">${info(s)}</span></span>${ic("next")}`, "f-sr", `aria-label="Open ${X.sn(s)}"`)).join("") || `<p class="f-nos">${L.length ? "No set with that name" : "No sets yet"}</p>`; };
   V.home = () => { const n = nAlerts(), w = (S.ar || {}).wanted || 0, open = S.sheet && S.sheet[0] === "needs"; if (n && !blOn) blT = performance.now(); blOn = n > 0;

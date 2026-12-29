@@ -11,10 +11,10 @@
     ["Bright Machines", "Olsen & Pike", 128, "10A", 316], ["Honey Voltage", "Noor Ashby", 127, "9A", 284], ["Runway Lights", "Tessa Lund", 129, "11A", 333], ["Ember Lane", "Hollis Wren", 126, "8A", 299], ["Tidewater", "Rhea Malone", 127, "9A", 307], ["Northbound", "Dov Castell", 128, "10A", 294], ["Lucid Avenue", "Pilar Oaks", 129, "11A", 326]];
   const secs = d => [["Intro", 0, .1], ["Groove", .1, .28], ["Break", .28, .4], ["Drop", .4, .62], ["Break", .62, .72], ["Drop", .72, .9], ["Outro", .9, 1]].map(([label, a, b], i) => ({ i, label, bar: Math.round(a * d / 1.9), bars: 16, t0: a * d, t1: b * d }));
   const code = i => String.fromCharCode(65 + (i >> 2), 65 + i % 4 * 5);
-  const STY = ["merge", "layer", "glide", "climb", "cruise", "direct"];
+  const SEC2 = [[5, 1], [6, 0], [4, 2]], STY = ["merge", "layer", "glide", "climb", "cruise", "direct"];
   function seed() {
     const songs = N.map(([title, artist, bpm, cam, duration], i) => ({ id: i + 1, code: code(i), title, artist, bpm, cam, energy: 5 + i % 4, duration, wave_path: `w/${i + 1}.json`, updated_at: "2026-12-20T00:00:00Z", sections: secs(duration) }));
-    const opt = (a, b, n, score, rating = 5) => ({ id: `${a}-${b}-${n}`, pair_code: code(a - 1) + "2" + code(b - 1), a, b, score, rating, preview_path: `p/${a}-${b}-${n}.mp3`, data: { pv: { mix: STY[(a + b + n) % 6] } } });
+    const opt = (a, b, n, score, rating = 5) => ({ id: `${a}-${b}-${n}`, pair_code: code(a - 1) + "2" + code(b - 1), a, b, score, rating, preview_path: `p/${a}-${b}-${n}.mp3`, data: { pv: { mix: STY[(a + b + n) % 6] }, a_sec: SEC2[(a + n) % 3][0], b_sec: SEC2[(a + n) % 3][1] } });
     const o = [];
     for (let i = 1; i < 10; i++) o.push(opt(i, i + 1, 1, 94 - i));
     o.push(opt(1, 2, 2, 88), opt(11, 12, 1, 92), opt(12, 1, 1, 90), opt(5, 13, 1, 91), opt(13, 7, 1, 89), opt(4, 6, 1, 90), opt(2, 4, 1, 87), opt(3, 17, 1, 91), opt(17, 4, 1, 90), opt(5, 18, 1, 92), opt(18, 6, 1, 88), opt(9, 15, 1, 90, null), opt(3, 14, 1, 93, null), opt(7, 15, 1, 88, null));
@@ -84,15 +84,24 @@
   /* ---------- the parts of supabase-js the pages use ---------- */
   const NOT = [["short", "Airhorn", 4, "failed"], ["long", "Whole Night", 2731, "failed"], ["bad", "Broken File", 156, "failed"], ["cloud", "Far Away", 200, "online_only"]].map(([r, t, d, st]) => ["f:" + r, null, t + ".wav", 48044, t, "Quill Moreau", d, null, null, st]);
   const LIB = () => DB.songs.map(s => ["t:" + s.id, s.id, s.file || `${s.artist} - ${s.title}.wav`, s.size || 48044, s.title, s.artist, s.duration, s.bpm, s.cam, "done"]).concat([["f:zz", null, "Quill Moreau - Unmixed.wav", 48044, "Unmixed", "Quill Moreau", 288, ...(F.scanned ? [124, "5A", "measured"] : [null, null, "queued"])]], NOT, MEASURED);
+  /* Arrivals: charts to follow, and songs picked from them that went to different places. All made up */
+  const CH = [["house", "House"], ["afro-house", "Afro House"], ["nu-disco", "Nu Disco / Disco"], ["techno-peak", "Techno (Peak Time / Driving)"], ["minimal", "Minimal / Deep Tech"], ["trance", "Trance (Main Floor)"], ["drum-bass", "Drum & Bass"]];
+  const charts = () => DB.charts.concat(CH).flatMap(([s, n]) => s === "top-100" ? [[s, n]] : [[s, n], [s + "-hype", n + " (Hype)"]]).map(([slug, name], i) => ({ slug, name, sort: i, updated_at: iso(0) }));
+  const iso = d => new Date(Date.now() - d * 864e5).toISOString(), TN = [["Harbour Bell", "Isla Fenwick"], ["Velvet Static", "Otto Reyes"], ["Low Tide Lights", "Marlow & Finch"], ["Paper Satellites", "Juno Hale"], ["Cinder Road", "Dara Quinn"], ["Glass Elevator", "Noor Ashby"], ["Northbound", "Kite Theory"], ["Amber Waves Return", "Tessa Lund, Olsen & Pike"], ["Silver Tongue", "Mara Vento"], ["Midnight Orchard", "Remy Sol"]];
+  const track = i => { const [t, a] = TN[i % 10], v = Math.floor(i / 10); return { id: i + 1, title: t + (v ? " " + ["", "II", "III"][v] : ""), artists: a, mix: i % 3 ? "Extended Mix" : "Original Mix", bpm: 122 + i % 9, camelot: `${1 + i * 5 % 12}${i % 2 ? "A" : "B"}`, preview_url: i % 7 === 5 ? "" : "p/preview" + i + ".mp3" }; };
+  const REV = () => DB.rev ||= [[6, 0, null], [7, .1, null], [16, .2, null], [8, 1, null], [17, 5, null, "failed"], [25, .3, { mornye: iso(.2) }], [9, 1.2, { mornye: iso(1) }, "completed"], [26, 5, { csv: iso(2) }], [18, 5, { csv: iso(2) }], [27, 9, { csv: iso(2), mornye: iso(8) }], [28, 10, { text: iso(10) }]]
+    .map(([t, ago, sent, pc], i) => ({ track_id: t, verdict: "want", chart: DB.charts[i % 3][0], decided_at: iso(ago), acquired_at: null, pc_status: pc || null, pc_status_at: pc ? iso(ago / 2) : null, sent }));
+  const SUBS = () => DB.subs ||= DB.charts.map(([chart]) => ({ chart, created_at: "2026-12-01T00:00:00Z" })), PC = () => DB.pc ||= [{ auto: false, mode: "mornye", pc_at: iso(0), waiting: 0, owned: [], used: { _at: 1, 25: { in: ["2026-12-18 Warehouse"], e: 7 }, 9: { in: ["a", "b"], e: 8 }, 18: { was: ["2026-12-08 Late Room"], e: 6 } } }];
   const T = { tc_songs: () => DB.songs, tc_options: () => DB.options, tc_playlists: () => DB.playlists, tc_ratings: () => DB.ratings, tc_set_edits: () => DB.edits, tc_meta: () => [{ key: "sync", value: { at: F.syncAt || (F.pcOff ? now() - 7200 : now()) } }],
-    tc_sets: () => DB.sets.concat({ id: "_shared", value: Object.assign({ library: "v1" }, DB.shared) }, { id: "_library", value: { v: 1, songs: LIB() } }), ar_charts: () => DB.charts.map(([slug, name], i) => ({ slug, name, sort: i })), ar_subs: () => DB.charts.map(([chart]) => ({ chart, created_at: "2026-12-01T00:00:00Z" })),
-    ar_entries: () => DB.charts.flatMap(([chart, , n], c) => Array.from({ length: n }, (_, i) => ({ chart, track_id: c * 10 + i + 1, position: i + 1, peak: i + 1, first_seen: day(i) }))), ar_tracks: () => Array.from({ length: 30 }, (_, i) => ({ id: i + 1, title: "Track " + (i + 1), artists: "Nobody" })), ar_reviews: () => [], ar_prefs: () => [], ar_pc: () => [] };
+    tc_sets: () => DB.sets.concat({ id: "_shared", value: Object.assign({ library: "v1" }, DB.shared) }, { id: "_library", value: { v: 1, songs: LIB() } }), ar_charts: charts, ar_subs: () => SUBS(),
+    ar_entries: () => DB.charts.flatMap(([chart, , n], c) => Array.from({ length: n }, (_, i) => ({ chart, track_id: c * 10 + i + 1, position: i + 1, peak: i + 1, first_seen: day(i) }))), ar_tracks: () => Array.from({ length: 30 }, (_, i) => track(i)), ar_reviews: () => F.sets ? REV() : [], ar_prefs: () => [], ar_pc: () => PC() };
   function Q(table) {
-    const f = []; let one = 0, row = null, r0 = null;
+    const f = []; let one = 0, row = null, r0 = null, how = "";
     const run = async () => {
       await new Promise(r => setTimeout(r, F.slow || 5));
       if (F.down) return { data: null, error: { message: "Failed to fetch" } };
       if (F.noTable && /^tc_set/.test(table)) return { data: null, error: { code: "PGRST205", message: "no table" } };
+      if (row && /^ar_/.test(table)) { const L = T[table](), K = table === "ar_subs" ? "chart" : "track_id"; if (how === "delete") L.filter(x => f.every(g => g(x))).forEach(x => L.splice(L.indexOf(x), 1)); else if (how === "update") L.filter(x => f.every(g => g(x))).forEach(x => Object.assign(x, row)); else { const o = table === "ar_pc" ? L[0] : L.find(x => x[K] === row[K]); if (o) Object.assign(o, row); else L.push(Object.assign({}, row)); } keep(); return { data: null, error: null }; }
       if (row) {
         if (table === "tc_set_edits") { if (DB.edits.some(e => e.client_id === row.client_id)) return { data: null, error: { code: "23505", message: "duplicate" } };
           const e = Object.assign({ id: DB.nextId++, user_id: ME, synced_at: null, result: null, t: Date.now() }, row); DB.edits.push(e); keep(); if (F.lose) { F.lose--; return { data: null, error: { message: "Failed to fetch" } }; } return { data: Object.assign({}, e), error: null }; }
@@ -102,7 +111,7 @@
       return one ? { data: d[0] || null, error: d[0] || one === 2 ? null : { code: "PGRST116", message: "no rows" } } : { data: d, error: null };
     };
     const q = { select: () => q, order: () => q, range: (a, b) => (r0 = [a, b], q), neq: (k, v) => (f.push(x => x[k] !== v), q), eq: (k, v) => (f.push(x => String(x[k]) === String(v)), q), is: (k, v) => (f.push(x => (x[k] == null ? null : x[k]) === v), q), in: (k, v) => (f.push(x => v.includes(x[k])), q),
-      insert: r => (row = r, q), single: () => (one = 1, q), maybeSingle: () => (one = 2, q), then: (a, b) => run().then(a, b) };
+      insert: r => (row = r, q), upsert: r => (row = r, q), update: r => (how = "update", row = r, q), delete: () => (how = "delete", row = {}, q), single: () => (one = 1, q), maybeSingle: () => (one = 2, q), then: (a, b) => run().then(a, b) };
     return q;
   }
   function wavefile(n) { const s = DB.songs[n - 1], b = []; for (let i = 0; i < 320; i++) { const x = secs(1).findIndex(k => i / 320 < k.t1), a = [.35, .6, .3, 1, .3, .95, .4][x] * (.78 + .22 * Math.abs(Math.sin(i * (n + 3) * .7))); b.push(a * 200, a * 150, a * 90); } return JSON.stringify({ data: btoa(String.fromCharCode(...b)) }); }
@@ -120,7 +129,7 @@
   window.supabase = { createClient: () => ({
     auth: { getSession: async () => ({ data: { session: F.session ? { user: { id: ME } } : null } }) }, from: Q,
     channel() { const c = { on: () => c, subscribe: () => c }; return c; }, removeChannel() {},
-    rpc: async name => (F.slow && await new Promise(r => setTimeout(r, F.slow)), F.down) ? { data: null, error: { message: "Failed to fetch" } } : { data: name === "is_admin" ? F.admin : name === "ar_me" ? { allowed: true, admin: F.admin, invited: true } : null, error: null },
+    rpc: async name => (F.slow && await new Promise(r => setTimeout(r, F.slow)), F.down) ? { data: null, error: { message: "Failed to fetch" } } : { data: name === "is_admin" ? F.admin : name === "ar_me" ? { allowed: true, admin: F.admin, invited: true, max_charts: 10 } : null, error: null },
     storage: { from: () => ({ download: async p => ({ data: new Blob([wavefile(+/\d+/.exec(p)[0])]), error: null }), createSignedUrls: async ps => ({ data: ps.map(path => ({ path, signedUrl: beat(path) })), error: null }) }) },
   }) };
   window.DEMO = { F, get DB() { return DB; }, keep, approve(pair, id) { const o = DB.options.find(x => id ? x.id === id : x.pair_code === pair); if (o) o.rating = 5; else { const c = pair.split("2"), a = DB.songs.find(s => s.code === c[0]).id, b = DB.songs.find(s => s.code === c[1]).id; DB.options.push({ id: `${a}-${b}-1`, pair_code: pair, a, b, score: 90, rating: 5, preview_path: `p/${a}-${b}-1.mp3`, data: { pv: { mix: "layer" } } }); } keep(); } };
