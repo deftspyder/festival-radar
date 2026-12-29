@@ -280,7 +280,7 @@ window.TcMixes = R => {
     $("mxLines").querySelectorAll("[data-l]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.l === E.act)));
     $("mxFx").querySelectorAll("[data-fx]").forEach(b => { const x = E.S.fx.includes(b.dataset.fx); b.classList.toggle("on", x); b.setAttribute("aria-pressed", String(x)); });
     const g = geo($("mxPic").clientWidth || 300, 1), st = B > 16 ? 4 : B > 8 ? 2 : 1; let r = ""; for (let i = 0; i < B; i += st) if (!i || B - i >= st) r += `<span style="left:${g.X(i / B)}px">${i ? i + 1 : "B in"}</span>`; $("mxRul").innerHTML = r + `<span style="left:${g.X(1)}px">A out</span>`;
-    const bl = s && s.fx && E.S.fx.includes(s.fx) && where(s.fx), said1 = f => { const b = Math.round(f * n); return b >= n ? (b === n ? "A out" : `${b - n} beats after A out`) : `bar ${Math.floor(b / 4) + 1}${b % 4 ? ", beat " + (b % 4 + 1) : ""}`; };
+    const bl = s && s.fx && E.S.fx.includes(s.fx) && where(s.fx), said1 = f => { const b = Math.round(f * n); return b >= n ? "A out" + (b > n ? ` +${b - n} beats` : "") : `bar ${Math.floor(b / 4) + 1}.${b % 4 + 1}`; };      // bar.beat: one line, so nothing moves
     const p = s && !s.fx && E.S.lines[s.k];
     if (p && p[s.i]) { const [t, v] = p[s.i], b = t * n, pc = Math.round(v * 100), end = fixed(s.k, s.i);
       $("mxRead").innerHTML = `<b>${LINE[s.k[1]][0]} ${s.k[0]}: ${s.k[1] === "f" ? (pc ? pc + "% in" : "open") : pc + "%"}</b>${end ? (s.k[0] === "A" ? "A plays alone before this" : "B plays alone after this") : t === 0 ? "B in" : t === 1 ? "A out" : `Bar ${Math.floor(b / 4 + 1e-6) + 1}, beat ${Math.round(b % 4) % 4 + 1}`}`; $("mxRem").disabled = s.i === 0 || s.i === p.length - 1; }

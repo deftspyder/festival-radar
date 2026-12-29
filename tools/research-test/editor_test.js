@@ -90,7 +90,7 @@ const TESTS = {
       await p.click(`#mxFx [data-fx="${f}"]`); const a = await at(), n = a.n, [s, e] = a.L[f].map(x => x / n), was = JSON.stringify([a.ev, a.lanes]);
       ok(!a.own[f] && !!(await p.innerText('#mxRead')).trim(), `${f}: on, where it always was ${JSON.stringify(a.L[f])}`);
       const from = part === 'z' ? X(e) - 4 : part === 'a' ? X(s) + 4 : X((s + Math.min(e, 1.1)) / 2); await drag(from, from + box.width * .8 * -.25);
-      const b = await at(), d = [0, 1].map(i => Math.round((b.L[f][i] - a.L[f][i]) * 10) / 10); await shot(p, 'effect-' + f);
+      const b = await at(), d = [0, 1].map(i => Math.round((b.L[f][i] - a.L[f][i]) * 10) / 10); await shot(p, 'effect-' + f); ok(await p.evaluate(() => document.querySelector('#mxRead').getBoundingClientRect().height) < 45 && Math.abs((await p.locator('#mxPic').boundingBox()).height - box.height) < 1, `${f}: said in one line, nothing moves: ${(await p.innerText('#mxRead')).replace('\n', ' ')}`);
       ok(was !== JSON.stringify([b.ev, b.lanes]) && (part === 'z' ? d[0] === 0 && Math.abs(d[1] + n / 4) < 1 : part === 'a' ? Math.abs(d[0] + n / 4) < 1 && d[1] === 0 : Math.abs(d[0] + n / 4) < 1 && Math.abs(d[0] - d[1]) < .7), `${f}: ${part === 'all' ? 'moved' : 'stretched'} by ${JSON.stringify(d)} beats, and that is what plays ${JSON.stringify(b.L[f])}`);
       await p.click('#mxUn'); ok(JSON.stringify((await at()).L[f]) === JSON.stringify(a.L[f]), `${f}: undo puts it back`); await p.click(`#mxFx [data-fx="${f}"]`); }
     // two at once, one of them moved: the other stays at A out; then saved, played, and still there
