@@ -59,7 +59,7 @@ window.TcEditor = R => {
     const s = document.createElement("div"); s.id = "teEnds"; s.innerHTML = "<s></s><s></s>"; $("oWave").after(s);
     const b = document.createElement("div"); b.id = "teBars"; b.className = "te-b"; b.innerHTML = `<button type="button"><span><b></b></span></button>`; b.firstChild.onclick = e => { e.stopPropagation(); R.barsNext(); };
     $("oWaveBox").after(b);
-    const e = document.createElement("button"); e.type = "button"; e.id = "teEd"; e.setAttribute("aria-label", "Edit this transition only"); e.innerHTML = svg(PENCIL); e.onclick = q => { q.stopPropagation(); MX.open("one"); }; b.after(e);
+    const e = document.createElement("button"); e.type = "button"; e.id = "teEd"; e.setAttribute("aria-label", "Edit this transition only"); e.innerHTML = `<span>${svg(PENCIL)}</span>`; e.onclick = q => { q.stopPropagation(); MX.open("one"); }; b.after(e);
     const t = $("oPlay").parentNode;
     for (const [id, col] of [["teTi", 1], ["teBk", 2], ["teNx", 4], ["teRp", 5]]) { const c = document.createElement("div"); c.className = "te-c"; c.style.gridColumn = col; c.innerHTML = `<button type="button" id="${id}"></button><span></span>`; t.append(c); }
     $("teBk").innerHTML = svg("M18 5v14L8 12zM5 5h2.5v14H5z"); $("teBk").setAttribute("aria-label", "Back, to the start or the transition before");
