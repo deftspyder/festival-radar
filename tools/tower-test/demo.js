@@ -67,7 +67,7 @@
       const put = d.standby.filter(x => x.placing); if (put.length) { put.forEach(x => delete x.placing); d.standby = d.standby.filter(x => !put.includes(x)); d.items = plan(Object.assign({}, d, { target: null }), { items: put, songs: [], out: [], locked: [] }).items; T.rejoin(d); }
       const v = strip(d), names = v.keys || {}; v.keys = names; [...v.items, ...v.standby].forEach(x => { if (!/^o\d+$/.test(x.occ)) { const o = "o" + DB.nextOcc++; v.joins.forEach(j => { if (j.from === x.occ) j.from = o; if (j.to === x.occ) j.to = o; j.key = j.from + ">" + j.to; }); names[x.occ] = o; x.occ = o; } });
       if (e.kind === "create" || !v.joins) { v.v = 1; v.name = /^\d{4}-/.test(v.name) ? v.name : day(0) + " " + v.name; }
-      pub(DB, v); v.seen = e.id; (past[e.set_id] ||= []).push(1); if (row) row.value = v; else DB.sets.push({ id: e.set_id, value: v }); fin("applied", { name: v.name });
+      if (row) v.cleared = row.value.cleared; pub(DB, v); v.seen = e.id; (past[e.set_id] ||= []).push(1); if (row) row.value = v; else DB.sets.push({ id: e.set_id, value: v }); fin("applied", { name: v.name });
     }
     keep();
   }
