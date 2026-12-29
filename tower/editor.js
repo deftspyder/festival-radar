@@ -10,7 +10,7 @@ window.TcEditor = R => {
   const svg = (d, x = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${x}><path d="${d}"/></svg>`;
   const OK = "M5 12.5l4.5 4.5L19 7.5", RPT = "M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z";
   const FULL = svg("M3 9.5v5M7.5 6.5v11M12 3.5v17M16.5 6.5v11M21 9.5v5"), TIGHT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 9.5v5M21 9.5v5" opacity=".3"/><path d="M7.5 6.5v11M12 3.5v17M16.5 6.5v11"/></svg>`;
-  const LEAD = 2;                                            // Tight starts this many bars before the second song comes in
+  const LEAD = 2;                                            // Tight plays this many bars before the second song comes in, and as many after the first one is gone (Bill, 29 Dec 2026)
   SET.tight = read("tcr-tight", 0) === 1; SET.all = read("tcr-all", 0) === 1;
   const row = () => $("oRow"), W = () => R.ways(), cur = () => R.opts()[ui.sel], one = () => !!(ui.dp && R.link.set);
   const name = o => { const a = (o.data.sa || {}).label, b = (o.data.sb || {}).label; return a && b ? `${a} → ${b}` : R.wayName(o)[0]; };
@@ -72,7 +72,7 @@ window.TcEditor = R => {
     row().addEventListener("touchstart", e => { touch = true; aim = 0; const t = e.target, end = () => { t.removeEventListener("touchend", end); t.removeEventListener("touchcancel", end); touch = false; scrolled(); }; t.addEventListener("touchend", end); t.addEventListener("touchcancel", end); }, { passive: true });
   }
   const rp = () => SET.loop ? 2 : SET.all ? 1 : 0;
-  const gm = () => { const o = cur(); return o && R.geom(R.heard(o)); }, from = g => SET.tight && g ? Math.max(0, g.bIn - LEAD * 240 / (g.A.bpm || 120)) : 0, to = g => SET.tight ? g.aOut : g.secs;
+  const gm = () => { const o = cur(); return o && R.geom(R.heard(o)); }, from = g => SET.tight && g ? Math.max(0, g.bIn - LEAD * 240 / (g.A.bpm || 120)) : 0, to = g => SET.tight ? Math.min(g.secs, g.aOut + LEAD * 240 / (g.B.bpm || 120)) : g.secs;
   function step(d, play) { const L = W(), i = L.findIndex(o => o.id === ui.sel); if (L.length) go(L[(i + d + L.length) % L.length].id, play); }
   // another transition: it opens in the type that is approved for it, and goes on playing if one was
   function go(id, play) {
@@ -161,12 +161,12 @@ window.TcEditor = R => {
   }
   function controls() {
     if (!$("teTi")) return; const n = rp(), t = $("teTi"), r = $("teRp"), off = $("oPlay").disabled, few = W().length < 2;
-    t.innerHTML = SET.tight ? TIGHT : FULL; t.classList.toggle("on", SET.tight); t.setAttribute("aria-pressed", SET.tight); t.setAttribute("aria-label", SET.tight ? "Tight, plays only the transition" : "Full, plays before and after the transition too"); t.nextSibling.textContent = SET.tight ? "Tight" : "Full";
+    t.innerHTML = SET.tight ? TIGHT : FULL; t.classList.toggle("on", SET.tight); t.setAttribute("aria-pressed", SET.tight); t.setAttribute("aria-label", SET.tight ? "Tight, plays the transition with two bars before and after it" : "Full, plays before and after the transition too"); t.nextSibling.textContent = SET.tight ? "Tight" : "Full";
     r.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${RPT}${n === 2 ? "M13 15V9h-1l-2 1v1h1.5v4z" : ""}"/></svg>`; r.classList.toggle("on", n > 0); r.setAttribute("aria-label", ["Repeat off", "Repeat all, every transition in the top row", "Repeat one, this transition"][n]); r.nextSibling.textContent = ["Repeat off", "Repeat all", "Repeat one"][n];
     $("teNx").disabled = off || few; $("teBk").disabled = off; const g = gm(); $("teEnds").hidden = !SET.tight || !g; if (g) { $("teEnds").children[0].style.width = from(g) / g.secs * 100 + "%"; $("teEnds").children[1].style.width = 100 - to(g) / g.secs * 100 + "%"; }
   }
-  // Tight ends where the transition ends; Repeat all goes to the next one
-  const tick = () => { if (!SET.tight || MX.editing() || PL.paused || !PL.is(cur())) return false; const g = gm(); if (!g || PL.time < g.aOut || PL.time > g.aOut + 1) return false; PL.stop(); PL.paused = true; PL.pos = 0; R.ended(); return true; };
+  // Tight ends two bars after the transition; Repeat all goes to the next one
+  const tick = () => { if (!SET.tight || MX.editing() || PL.paused || !PL.is(cur())) return false; const g = gm(); if (!g || PL.time < to(g) || PL.time > to(g) + 1) return false; PL.stop(); PL.paused = true; PL.pos = 0; R.ended(); return true; };
   const ended = () => { if (SET.loop || !SET.all || MX.editing() || W().length < 2) return false; PL.paused = true; PL.pos = 0; step(1, true); return true; };
   return { on, load, build, cards, near, words, after, tiles, controls, tick, ended, flush, start: g => from(g), clock: (t, g) => Math.max(0, t - from(g)), useSet, go, tidy: () => { document.body.classList.remove("te", "te-rev"); hush(); } };
 };
