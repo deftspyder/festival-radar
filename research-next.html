@@ -2100,14 +2100,13 @@ function fxSpans(g, def, fx) {
   const ev = k => def ? def.events.find(e => e.fx === k) : null, at = (k, back) => { const e = ev(k); return e ? g.bIn + TcMixdef.timeAt(t, e.at) : g.aOut - back * beat; };
   const from = k => { const l = def && def.lanes.find(x => x.control === k); return l ? g.bIn + TcMixdef.timeAt(t, l.points[0].at) : null; };
   // where A leaves: the end, or halfway in a hard swap
-  const AT = def ? TcMixdef.moved(def) : {}, last = def && def.events.find(e => !AT[e.fx]), out = last ? g.bIn + TcMixdef.timeAt(t, last.at + (last.len || 0)) : g.aOut, to = k => { const l = def && def.lanes.find(x => x.control === k); return l ? g.bIn + TcMixdef.timeAt(t, l.points[l.points.length - 1].at) : g.aOut; };
+  const last = def && def.events[0], out = last ? g.bIn + TcMixdef.timeAt(t, last.at + (last.len || 0)) : g.aOut, to = k => { const l = def && def.lanes.find(x => x.control === k); return l ? g.bIn + TcMixdef.timeAt(t, l.points[l.points.length - 1].at) : g.aOut; };
   const P = k => (ev(k) || {}).params || {}, inB = P("reverb").in_beats || 2, S = {
     flanger: () => [from("fx_flanger") ?? g.bIn, g.aOut], filter_sweep: () => [from("fx_filter_sweep") ?? (g.pvCut ? g.bIn : g.swap), to("fx_filter_sweep")],
     loop_roll: () => [at("loop_roll", 4), out], brake: () => [at("brake", 2), out],
     reverb: () => [out - inB * beat, out + (P("reverb").rt60_s || 4) * 2 / 3],                       // until it is 40 dB down
     echo: () => [out, out + 10 * (P("echo").delay_beats || 1) * beat] };                              // its ten repeats
-  const sec = m => g.bIn + TcMixdef.timeAt(t, m);                          // effects you moved in the editor
-  return Object.keys(S).filter(k => fx.includes(k)).map(k => { const w = AT[k], [t0, t1] = w ? [sec(w[0]), sec(w[1])] : S[k](); return { k, t0, t1: Math.min(t1, g.secs), full: t1, out: w ? sec(w[2] ?? w[0]) : out, beat, fb: P("echo").feedback || .75, rt: P("reverb").rt60_s || 4, lv: P("reverb").level ?? 1 }; });
+  return Object.keys(S).filter(k => fx.includes(k)).map(k => { const [t0, t1] = S[k](); return { k, t0, t1: Math.min(t1, g.secs), out, beat, fb: P("echo").feedback || .75, rt: P("reverb").rt60_s || 4, lv: P("reverb").level ?? 1 }; });
 }
 const FX_WORD = { flanger: "Flanger", filter_sweep: "Sweep", loop_roll: "Loop roll", brake: "Brake", reverb: "Reverb", echo: "Echo" }, FX_COL = "#c4c4c8";
 function fxMarks(c, g, spans, { w, top, mid, amp, y0, tall, clear = w }) {   // tall[x]: how high A stands at pixel x; clear: names stay left of it
