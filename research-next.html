@@ -304,6 +304,7 @@ body.mx-open { overflow: hidden }
 .mx-top h1 { font: 700 21px/1.15 var(--body); letter-spacing: 0 }
 .vtag { display: inline-block; padding: 0 7px; margin-right: 6px; border-radius: 999px; background: var(--acb); color: var(--acc); font: 700 12px/20px var(--body); vertical-align: 1px }
 </style>
+<link rel="stylesheet" href="tower/editor.css">
 </head>
 <body>
 <header class="top">
@@ -331,6 +332,7 @@ body.mx-open { overflow: hidden }
 <script src="player/mixdef.js"></script>
 <script src="player/mixfind.js"></script>
 <script src="tower/mixes.js"></script>
+<script src="tower/editor.js"></script>
 <script src="player/level.js"></script>
 <script src="player/player.js"></script>
 <script>
@@ -656,7 +658,7 @@ function obTap() {
   flush();
 }
 // a rating still counting down is saved before the page is hidden or closed (a locked screen, another app, a reload)
-function obHide() { if (ui.pend) oCommit(true); }
+function obHide() { TE.flush(); if (ui.pend) oCommit(true); }
 const watching = new Set();
 function watch(id) {
   if (watching.has(id)) return; watching.add(id);
@@ -898,7 +900,7 @@ ui.direct = false;                 // on the list or pair the app opened: Back l
 ui.dp = null;                      // the one pair the app opened
 const homeHref = () => !FROM ? "./" : "tower/" + (LINK.set ? "#set=" + encodeURIComponent(LINK.set) : "");
 async function leave() {           // ratings are safe in this phone's outbox already; give them a moment to reach the database
-  PL.stop(); PL.paused = true;
+  PL.stop(); PL.paused = true; TE.flush();
   for (const t0 = Date.now(); (obBusy || obMine().some(e => !e.err)) && navigator.onLine !== false && Date.now() - t0 < 3000;) await new Promise(res => setTimeout(res, 100));
   if (ONLY) { await new Promise(res => setTimeout(res, 80)); return history.back(); }      // to the app's Settings, where the mix panel or People was opened
   location.replace(homeHref());
@@ -1114,6 +1116,7 @@ function renderOne() {
       if (rv && e.clientY < r.top + r.height / 2 && t >= rv.t0 && t <= rv.t1) return oLevel(e.clientX, e.clientY);      // A's half, where the reverb is drawn
       oSeek((e.clientX - r.left) / r.width * gm.secs, true); };
   }
+  if (TE.on() && !$("teDots")) TE.build();      // opened from the phone app: the Transition Editor's layout (tower/editor.js)
   const all = pairings(); pairsCache = all;
   VARS = varsBy(); queueMicrotask(() => { VARS = null; });
   OL = listFor(all);
@@ -1146,6 +1149,7 @@ function renderOne() {
   } else em.hidden = true;
   if (em.hidden || !o || !o.data.mine) em.classList.remove("slim");
   // the ways, sideways: every one that plays. A rated one always says your word for it. Rated below Smooth = passed: greyed with your word for it, never the one that is open
+  if (TE.on()) TE.cards(); else {
   const el = $("oRow"), at = el.dataset.for === (OP ? OP.key : "") ? el.scrollLeft : 0;
   el.dataset.for = OP ? OP.key : ""; const big = W.some(MX.canDrag); el.classList.toggle("few", W.length < 4 && !big); el.classList.toggle("big", big); el.classList.toggle("solo", W.length < 2);
   const tried = ui.cmp ? ui.cmp.tried : [];
@@ -1161,6 +1165,7 @@ function renderOne() {
   el.dataset.sel = ui.sel || "";
   el.querySelectorAll("[data-way]").forEach(b => b.onclick = () => { if (big && b.dataset.way === ui.sel) return; if (ui.cmp) ui.cmp.run = false; oSelect(b.dataset.way, true); });
   if (big) el.querySelectorAll('div[role="button"]').forEach(b => b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.click(); } });
+  }
   const rest = W.length + (OP ? OP.opts.filter(x => !playable(x) && !x.data.mine).length : 0);
   $("oMore").textContent = OP ? `All ways (${rest})` : "";
   $("oMore").hidden = !OP; $("oEdit").hidden = !(o && MX.on() && tcOK(o) && liveOK(o));
@@ -1187,6 +1192,7 @@ function renderOne() {
   const mute = !o || !!(o.data.mine && !tcOK(o));
   $("oRates").classList.toggle("off", mute);
   for (const id of ["oPlay", "oBack", "oLoop"]) $(id).disabled = mute;
+  if (TE.on()) TE.after(o);
   oControls(); oPrompt(); oDraw(true); renderUpNext();
 }
 // under the main screen: the pairs up next, solid when every spot is on your phone, greyed while the PC makes them
@@ -1226,6 +1232,7 @@ function oControls() {
   $("oCmpL").textContent = !c ? "Compare" : c.run ? "Comparing" : nextLen ? `${nextLen} more` : "All tried";
   $("oCmp").disabled = !OPTS[ui.sel] || W.length < 2 || !!(c && !c.run && !nextLen);
   if (playing) oLoop();
+  if (TE.on()) TE.controls();
   MX.controls();
 }
 function oPrompt() {
@@ -1883,6 +1890,7 @@ function renderStyles(o) {
     el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oStyle(b.dataset.style, true); });
     el.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; const f = b.dataset.fx;
       tcChange(() => { const on = new Set(tcFx(o)); on.has(f) ? on.delete(f) : on.add(f); ui.fx = [...on].sort().join() === [...baseFx(o)].sort().join() ? null : [...on]; }); });
+    if (TE.on()) TE.tiles(o);
     MX.window9(cur);
   } else {
     el.classList.remove("codes"); el.classList.remove("icons");
@@ -1933,7 +1941,7 @@ function oLoadPlay(o, from) {
   if (!o) return;
   const gm = geom(heard(o));
   ui.heard = ui.heard || new Set(); ui.heard.add(ui.cp);
-  PL.start(o, from != null ? from : 0);   // from the top: A's lead-in, then B comes in
+  PL.start(o, from != null ? from : TE.on() && gm ? TE.start(gm) : 0);   // from the top: A's lead-in, then B comes in
 }
 // what Compare steps through: the ways in the row, or, when there's one way that mixes live, the styles
 function cmpItems() {
@@ -1945,7 +1953,7 @@ function oHear() {
   ctx();   // a tap: lets the phone play live mixes from here on
   const items = cmpItems();
   ui.heard = ui.heard || new Set();
-  if (OP && !ui.heard.has(OP.key) && !ui.cmp && items.length > 1) return oCompare(0);
+  if (OP && !TE.on() && !ui.heard.has(OP.key) && !ui.cmp && items.length > 1) return oCompare(0);
   const o = OPTS[ui.sel]; if (!o) return;
   if (PL.is(o) && PL.mode === "mp3" && audio.readyState >= 1) { PL.paused = false; audio.play().catch(() => toast("Tap play to start")); return; }
   if (PL.is(o) && (PL.mode === "live" || PL.mode === "tc") && PL.pos > 0) return PL.start(o, PL.pos);
@@ -1983,7 +1991,7 @@ function oNextInCompare() {
   if (c.i >= c.seq.length) { c.run = false; PL.pause(); renderOne(); return; }
   c.tried.push(c.key(c.seq[c.i]).replace(/\|$/, "")); cmpGo(c.seq[c.i], true);
 }
-function oEnded() { if (ui.cmp && ui.cmp.run) return oNextInCompare(); const o = OPTS[ui.sel], gm = o && geom(heard(o)); if (SET.loop && gm) { PL.paused = true; PL.start(o, 0); } else { PL.paused = true; PL.pos = 0; oControls(); } }
+function oEnded() { if (ui.cmp && ui.cmp.run) return oNextInCompare(); const o = OPTS[ui.sel], gm = o && geom(heard(o)); if (TE.on() && TE.ended()) return; if (SET.loop && gm) { PL.paused = true; PL.start(o, TE.on() ? TE.start(gm) : 0); } else { PL.paused = true; PL.pos = 0; oControls(); } }
 let oRaf = 0;
 function oLoop() {
   if (oRaf) return;
@@ -1991,6 +1999,7 @@ function oLoop() {
     oRaf = 0;
     if (ui.view !== "one" || PL.paused) { if (ui.due) render(); else oDraw(); return; }
     // each preview plays to its end (B's landing included); Loop and Compare take over when it ends (oEnded)
+    if (TE.on() && TE.tick()) return;
     oDraw(); oRaf = requestAnimationFrame(step);
   };
   oRaf = requestAnimationFrame(step);
@@ -2017,8 +2026,8 @@ function oDraw(full) {
   if (gm && PL.is(o0)) {
     const t = PL.time || 0, x = Math.round(t / gm.secs * w) + .5;
     g.strokeStyle = "#FFFFFF"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 2); g.lineTo(x, h); g.stroke();
-    $("oTime").textContent = fmt(t);
-  } else if (gm) $("oTime").textContent = fmt(gm.bIn);
+    $("oTime").textContent = fmt(TE.on() ? TE.clock(t, gm) : t);
+  } else if (gm) $("oTime").textContent = fmt(TE.on() ? 0 : gm.bIn);
 }
 // The mix as your PC renders it (analysis/render_clip.py): blend = B fades in up to the Swap, the bass swaps there over
 // one beat, A fades out by A out (to about half if an exit effect catches it); cut = A plays to A out, then B.
@@ -2422,7 +2431,7 @@ async function boot() {
     else ui.view = hasApprovals() ? "home" : "one";
   }
   const at = wasAt(); if (at) Object.assign(ui, at);
-  render();
+  render(); TE.load();
   if (h && pairsCache && pairsCache.some(p => p.key === h)) { ui.pair = h; ui.cp = h; render(); }
   for (const r of mine()) if (!r.local && !r.synced_at && Date.now() - new Date(r.created_at).getTime() < 3600e3) watch(r.id);
   for (const e of obMine()) e.next = 0;   // what was saved on this phone and not sent goes out now
@@ -2438,6 +2447,10 @@ async function boot() {
 // your own mixes, the editor, the panel, and dragging where a song goes out and the next comes in (tower/mixes.js)
 const MX = TcMixes({ $, esc, ui, PL, TC, sb, newId, CAN_TC, STYLES, MIXN, PALS, SET, SECN, FX_BTN, FX_ID, ICON, admin: () => ADMIN, me: () => ME && ME.id, opts: () => OPTS, song, shortT, rating, heard, geom, fxSpans, waveGet, tcOK, liveOK, tcDef, tcStyle, tcLevel, liveFx, ownLevel, barsFor,
   ownStyle, styleName, styleIcon, toast, sheet, closeSheet, renderOne, tcChange, ctx, flush, link: LINK, byCode: c => (Object.values(SONGS).find(s => s.code === c) || {}).id, loadPlay: oLoadPlay, undo: oUndo, settings: () => ONLY ? leave() : FROM ? 0 : setSheet(), ways: () => OP ? ways(OP) : [], barLen: o => 240 / (song(o.a).bpm || 120), render: () => render(), setStyle: s => { ui.style = s; lsSet("tcr-style", s); } });
+// the Transition Editor: this page as the phone app opens it (tower/editor.js)
+const TE = TcEditor({ $, esc, ui, PL, SET, MX, SECN, sb, link: LINK, on: () => !!FROM && ADMIN && !ONLY, opts: () => OPTS, ways: () => OP ? ways(OP) : [], wayName, spotMap, song, shortT, rating, triedIn, heard, geom, canvasOf, waveBody, waveGet, tcOK, liveOK, barsFor, barsChoices, tcmBars, barsNext: oBarsNext,
+  styleOn, ownStyle, styleName, setStyle: s => { ui.style = s; lsSet("tcr-style", s); }, rated: o => tcOK(o) || MX.mineOK(o) ? tcRated(o) : styleOn() + (barsFor(o) !== tcmBars(o) ? ":" + barsFor(o) : ""), send, sayRated, undo: oUndo, renderOne: () => renderOne(), select: (id, play) => { if (ui.cmp) ui.cmp.run = false; oSelect(id, play); }, loadPlay: oLoadPlay, seek: oSeek, controls: () => oControls(), draw: oDraw, ended: () => oEnded(),
+  needs: () => { const q = ui.aq && OP && aqOrder().find(x => x.pair === OP.key); return [...new Set(((q || {}).needs || []).map(n => n.split("|")[0]))]; } });
 boot();
 })();
 </script>
