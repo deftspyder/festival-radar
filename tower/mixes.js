@@ -273,7 +273,7 @@ window.TcMixes = R => {
     const p = s && E.S.lines[s.k];
     if (p && p[s.i]) { const [t, v] = p[s.i], b = t * n, pc = Math.round(v * 100), end = fixed(s.k, s.i);
       $("mxRead").innerHTML = `<b>${LINE[s.k[1]][0]} ${s.k[0]}: ${s.k[1] === "f" ? (pc ? pc + "% in" : "open") : pc + "%"}</b>${end ? (s.k[0] === "A" ? "A plays alone before this" : "B plays alone after this") : t === 0 ? "B in" : t === 1 ? "A out" : `Bar ${Math.floor(b / 4 + 1e-6) + 1}, beat ${Math.round(b % 4) % 4 + 1}`}`; $("mxRem").disabled = s.i === 0 || s.i === p.length - 1; }
-    else { $("mxRead").textContent = E.act === "b" && !E.both && !E.bands ? "One of these two parts has no bass, so the bass stays up here. Your bass line counts for other songs." : "Drag a dot, or pull a line."; $("mxRem").disabled = true; }
+    else { $("mxRead").textContent = E.act === "b" && !E.both && !E.bands ? "One of these two parts has no bass, so the bass stays up here. Your bass line counts for other songs." : "Tap a line to add a dot."; $("mxRem").disabled = true; }
     controls(); draw();
   }
   let cols = null;                                           // the two waveforms at this size, kept while you drag
@@ -351,7 +351,7 @@ window.TcMixes = R => {
       if (i > 0 && i < p.length - 1) { t = Math.round(g.T(x + drag.dx) * n) / n; const lo = Math.min(i, pal ?? i), hi = Math.max(i, pal ?? i), a = pal != null && pal < i ? -drag.gap : 0, z = pal != null && pal > i ? drag.gap : 0; const gap = j => fixed(drag.key, j) ? 1 / n : 0;
         t = Math.max(p[lo - 1][0] + gap(lo - 1) + a, Math.min(p[hi + 1][0] - gap(hi + 1) - z, t)); }
       if (pal != null) p[pal] = [t + drag.gap, p[pal][1]]; p[i] = [t, v]; show(); };
-    pic.onpointerup = pic.onpointercancel = e => { if (!drag || e.pointerId !== drag.id) return; const g = drag; drag = null; if (!g.moved) { E.S = g.was; if (g.add || !E.S.lines[g.key]) E.sel = null; return show(); } change(() => did(g.was)); };
+    pic.onpointerup = pic.onpointercancel = e => { if (!drag || e.pointerId !== drag.id) return; const g = drag; drag = null; if (!g.moved && !g.add) { E.S = g.was; if (!E.S.lines[g.key]) E.sel = null; return show(); } change(() => did(g.was)); };
     new ResizeObserver(() => { if (E && s.isConnected) show(); }).observe(pic);
   }
 

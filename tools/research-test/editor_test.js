@@ -50,7 +50,11 @@ const TESTS = {
     await p.click('#teRp'); ok(await p.textContent('#teRp + span') === 'Repeat all', 'all'); await p.click('#oPlay'); await wait(p, () => TC_TEST.PL.on); await p.evaluate(t => TC_TEST.PL.seek(t), g.aOut - .6); await wait(p, () => TC_TEST.ui.sel === '1-2-2-1' && TC_TEST.PL.on); await settled(p); s = await at(p); ok(s.on && Math.abs(s.mid) <= 1, 'Repeat all goes on to the next transition');
     await p.click('#teNx'); await wait(p, () => TC_TEST.ui.sel === '1-2-3-0' && TC_TEST.PL.on); ok(true, 'next keeps playing');
     const n = () => p.textContent('#teBars b'), was = await n(); await p.click('#teBars button'); await p.waitForTimeout(300); ok(await n() !== was && (await at(p)).em === 'Use in set', `a tap on the measuring line: ${was} to ${await n()}`);
-    await p.click('#oPlay'); await p.click('#teNew'); ok(await p.isVisible('#mxEd'), 'New opens the page where you drag the lines'); await p.click('#mxX'); ok(!(await p.$('#mxEd')), 'and it closes'); await p.close();
+    await p.click('#oPlay'); await p.click('#teNew'); ok(await p.isVisible('#mxEd'), 'New opens the page where you drag the lines');
+    const nw = await p.evaluate(() => { const q = s => document.querySelector(s).getBoundingClientRect(), a = q('#oWaveBox'), b = q('#mxPic'); return { off: Math.max(Math.abs(a.left - b.left), Math.abs(a.right - b.right)), all: [...document.querySelectorAll('#mxTr button')].every(x => x.getBoundingClientRect().width > 25), play: q('#mxTr .o-play').width }; });
+    ok(nw.off < 2 && nw.all && nw.play > 40, 'it is as wide as the editor, with every button of its player ' + JSON.stringify(nw));
+    const box = await p.locator('#mxPic').boundingBox(); await p.mouse.click(box.x + box.width * .3, box.y + 16); ok(await p.isEnabled('#mxRem') && await p.isEnabled('#mxUn'), 'a click on a line adds a dot'); await p.click('#mxRem');
+    await p.click('#mxX'); if (await p.$('#mxNo')) await p.click('#mxNo'); ok(!(await p.$('#mxEd')), 'and it closes'); await p.close();
   },
 };
 (async () => { const T = await H.start(); await Promise.all(Object.entries(TESTS).filter(([k]) => !only || only === k).map(async ([k, f]) => { const say = (c, m) => T.ok(c, `${k}: ${m}`); try { await f(T, say); } catch (e) { say(false, 'stopped: ' + e.message.split('\n').slice(0, 4).join(' ')); } })); await T.stop(); })();
