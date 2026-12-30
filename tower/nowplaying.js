@@ -15,8 +15,11 @@
     on(h) { H = h; if (ms) { set("play", h.play); set("pause", h.pause); set("nexttrack", h.next || null); set("previoustrack", h.prev || null); set("seekto", h.seek ? e => h.seek(e.seekTime) : null); } },
     show(title, artist, album) { if (ms && window.MediaMetadata) ms.metadata = title ? new MediaMetadata({ title, artist: artist || "", album: album || "Tower Control", artwork: [{ src: new URL("tower/icon-512.png", new URL(/\/tower\//.test(location.pathname) ? "../" : "./", location.href)).href, sizes: "512x512", type: "image/png" }] }) : null; },
     state(playing, at, length) { if (!ms) return; ms.playbackState = playing ? "playing" : "paused"; try { if (length > 0 && ms.setPositionState) ms.setPositionState({ duration: length, position: Math.max(0, Math.min(length, at || 0)), playbackRate: 1 }); } catch (e) {} },
-    get held() { return !!el && !el.paused; },
+    get held() { return window.TCApp && TCApp.live ? mine : !!el && !el.paused; },
     hold(on) {
+      // Inside the Android app from 1.20 the app does this itself (it stays awake and holds the phone's audio focus), with no silent
+      // sound: one sound output less for Android to move about (docs/technical.md in Tower Control, "Crash when the sound output changes").
+      if (window.TCApp && TCApp.live) { on = !!on; if (on !== mine) TCApp.live(mine = on); return; }
       if (!el) {
         if (!on) return; el = new Audio(silence()); el.loop = true;
         // paused or started by the phone itself (a call, headphones pulled out), not by us: the live player follows
