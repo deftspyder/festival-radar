@@ -47,7 +47,7 @@ window.TCFlow = function (X) {
   const setRows = () => { const q = (S.sq || "").trim().toLowerCase(), L = TC.list(), M = L.filter(s => !q || s.name.toLowerCase().includes(q));
     return D.noTable ? '<p class="f-nos">Sets appear here once your PC sends them.</p>' : M.map(s => act("open:" + s.id, `<span class="f-tx"><span class="f-r"><b class="f-el">${X.sn(s)}</b></span><span class="f-nf f-el">${info(s)}</span></span>${ic("next")}`, "f-sr", `aria-label="Open ${X.sn(s)}"`)).join("") || `<p class="f-nos">${L.length ? "No set with that name" : "No sets yet"}</p>`; };
   V.home = () => { const n = nAlerts(), w = (S.ar || {}).wanted || 0, open = S.sheet && S.sheet[0] === "needs"; if (n && !blOn) blT = performance.now(); blOn = n > 0;
-    return `<div class="f-top f-hm"><img src="logo.png" alt=""><h2>Tower Control${window.TCApp && TCApp.app ? `<small class="f-ver">v${esc(TCApp.app)}</small>` : ""}</h2>${n ? act("needs", `<svg class="i f-al" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.730 18l-8-14a2 2 0 00-3.480 0l-8 14A2 2 0 004 21h16a2 2 0 001.730-3z"/><path class="f-bl" style="animation-delay:${Math.round(blT - performance.now())}ms" d="M12 9v4M12 17h.01"/></svg>`, "f-sq", `aria-label="${pl(n, "thing")} to look at" aria-haspopup="dialog" aria-expanded="${!!open}"`) : ""}${sq("go:settings", "gear", "Settings")}</div><div class="f-home">
+    return `<div class="f-top f-hm"><img src="logo.png" alt=""><h2><span>Tower Control</span>${window.TCApp && TCApp.app ? `<small class="f-ver">v${esc(TCApp.app)}</small>` : ""}</h2>${n ? act("needs", `<svg class="i f-al" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.730 18l-8-14a2 2 0 00-3.480 0l-8 14A2 2 0 004 21h16a2 2 0 001.730-3z"/><path class="f-bl" style="animation-delay:${Math.round(blT - performance.now())}ms" d="M12 9v4M12 17h.01"/></svg>`, "f-sq", `aria-label="${pl(n, "thing")} to look at" aria-haspopup="dialog" aria-expanded="${!!open}"`) : ""}${sq("go:settings", "gear", "Settings")}</div><div class="f-home">
 <section class="f-tile"><div class="f-hd2"><span><small class="f-av">Arrivals</small>New Tracks</span>${sq("go:charts", "edit", "Edit charts", "", "f-nb f-pen")}${act("go:wanted", `${w ? `<b>${w}</b>` : ""}Wanted${ic("next")}`, "f-wnt", `aria-label="Wanted${w ? `, ${pl(w, "song")} not exported` : ""}"`)}</div><div class="f-qkw"><div class="f-qk" data-keep="qk">${chips()}</div>${ic("next")}</div></section>
 <section class="f-tile f-sets"><div class="f-hd2">${S.sq == null ? `<span><small class="f-av">Flight Plan</small>Sets</span>${TC.list().length ? sq("find", "search", "Search sets") : ""}${D.noTable ? "" : sq("new", "plus", "New set")}` : field("sq", S.sq, "Search sets") + sq("unfind", "x", "Close search")}</div><div class="f-sl" data-keep="sl${S.sq ? "q" : ""}">${setRows()}</div></section></div>`; };
   H.needs = () => `<div class="f-sth"><h2 class="f-nh">${tri()}Needs You</h2></div><div class="f-in f-ndl" data-keep="needs"><div class="f-nhd f-av" aria-hidden="true"><span>Transitions</span><span class="f-ov">Over time</span></div>${alertRows()}</div>`;
@@ -265,12 +265,16 @@ window.TCFlow = function (X) {
   const edge = () => { const q = $(".f-qk"); if (q) q.parentNode.classList.toggle("f-more", q.scrollWidth - q.clientWidth - q.scrollLeft > 4); };
   app.addEventListener("scroll", e => { const m = e.target; if (!m.matches) return; if (m.matches("[data-list]")) tabs(); if (m.matches(".f-qk")) edge(); }, true);
   app.addEventListener("click", e => { if (S.sheet && S.sheet[0] === "needs" && !e.target.closest(".f-dwn,[data-a]")) { A.close(); draw(); } });
-  addEventListener("resize", () => { tabs(); edge(); });
+  // The name stays on one line at any text size of the phone (Bill, 30 Dec 2026): the version goes under it when there is no room beside it
+  // (flow.css), and only a name that is too wide by itself gets smaller. A share, not a size: Android enlarges every size by itself.
+  const name = () => { const h = $(".f-hm h2"), s = h && h.firstElementChild; if (!s) return; s.style.fontSize = ""; const r = h.clientWidth / s.scrollWidth; if (r > 0 && r < 1) s.style.fontSize = Math.floor(r * 100) / 100 + "em"; };
+  if (document.fonts) document.fonts.addEventListener("loadingdone", name);
+  addEventListener("resize", () => { tabs(); edge(); name(); });
   addEventListener("keydown", e => { if (e.key !== "Escape") return; if (S.sheet) A.close(); else if (S.view.n === "home" && S.sq != null) A.unfind(); else return; draw(); });
 
   return {
     ic, act, sq, field, kb, hp, ear, mdy, slide, jump, rowOf, esc, EASE,
-    busy: () => !!(dr || md), quiet: () => Date.now() < quiet, after() { tabs(); edge(); }, commit, recover, nAlerts,
+    busy: () => !!(dr || md), quiet: () => Date.now() < quiet, after() { tabs(); edge(); name(); }, commit, recover, nAlerts,
     // the phone's Back inside the panels for adding songs: one panel back, as their own arrow. True when it did that
     up() { if (!S.sheet || !["songs", "pick"].includes(S.sheet[0])) return false; A.shback(); return true; },
     forget(id) { setNew(id, []); delete SPOT[id]; ls.set("tc-spot", SPOT); },
