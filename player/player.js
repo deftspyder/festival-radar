@@ -81,8 +81,6 @@ class TcPlayer {
   play() { return this.ask("play", [true]); }
   pause() { return this.ask("play", [false]); }
   seek(seconds) { return this.ask("seek", [seconds]); }
-  // Keep what was heard (up to 90 s, about 0.35 MB a second): playing it again starts at once and takes no work.
-  keep(on = true) { return this.ask("keep", [on]); }
   // null: as loud as keeps the mix under full scale, worked out for each mix
   gain(g) { return this.ask("gain", [g]); }
   close() { this.node.disconnect(); this.node.port.postMessage({ op: "close" }); }

@@ -1654,7 +1654,6 @@ const TC = {
   async create() {
     let p;
     try { p = await TcPlayer.create(actx, "player/"); } catch (e) { this.off = true; throw e; }   // this browser can't: everything goes the old way
-    if (p.keep) p.keep();                                                    // a repeat plays from memory: at once, and no work for the phone
     p.onupdate = () => {
       this.at = performance.now();
       if (PL.mode === "tc" && PL.on && !p.playing && p.time >= p.info.end - 0.05) { PL.on = false; PL.paused = true; PL.pos = 0; PL.hold = null; oEnded(); }
@@ -1762,7 +1761,7 @@ const TC = {
     if (S.length < 2 || !PL.paused || this.soon === key) return;
     this.soon = key; clearTimeout(this.soonT);
     this.soonT = setTimeout(() => Promise.all(S).then(S => {
-      this.line = this.line.then(() => PL.paused && this.soon === key && this.fit(hv, S)).then(p => p && PL.paused && TE.on() && p.seek(p.info.start + TE.start(geom(hv)))).catch(() => {});
+      this.line = this.line.then(() => PL.paused && this.soon === key && this.fit(hv, S)).catch(() => {});
     }).catch(() => { if (this.soon === key) this.soon = ""; }), 250);
   },
   // the parts of the mix you get after this one, once this one has all it needs: only downloaded, or decoded too (ready)
