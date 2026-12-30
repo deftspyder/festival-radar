@@ -37,8 +37,9 @@
 /* the pencil belongs to New Tracks, so it stands right behind that title; Wanted, with how many are not exported yet, stands at the other end */.fl .f-hd2 span:has(+.f-pen){flex:none}.fl .f-hd2 .f-pen{margin-left:-6px}.fl .f-hd2 .f-pen svg.i{transform:translateY(6px)}.fl .f-wnt{display:flex;align-items:center;height:48px;margin-left:auto;padding:12px 0 0 8px;font-size:calc(17px*var(--t));font-weight:700}.fl .f-wnt b{font-size:calc(20px*var(--t));font-weight:700;line-height:calc(24px*var(--t));margin-right:6px;transform:translateY(-1px)}.fl .f-hd2 .f-wnt svg.i{width:24px;height:24px;stroke-width:3;color:var(--ink);margin:0 3px 0 2px}.fl .f-hd2 .f-sq svg.i{color:var(--ink)}
 .fl .f-chip{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel);font-size:calc(13px*var(--t));font-weight:500}.fl .f-chip b{font-size:calc(15px*var(--t))}
 /* one row of chart buttons: equal while the names and numbers fit, sideways when the row is full */
-.fl .f-qk{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr);gap:7px;margin:6px -10px 0;padding:0 10px;overflow-x:auto;scrollbar-width:none}
-.fl .f-qk .f-chip{justify-content:center;gap:5px;padding:0 4px;line-height:1.15}.fl .f-qk .f-chip b{font-size:calc(20px*var(--t));line-height:1}.fl .f-qk .f-chip span{width:min-content;text-align:left}
+/* the charts: two equal columns of low buttons, 30 px high with 4 between them, at one text size (fitCharts and share in flow.js) */
+.fl .f-qk{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 6px;margin:2px 0 -2px;padding:2px 0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;--n:22px}.fl .f-q3{--n:27px}
+.fl .f-qk .f-chip{position:relative;display:flex;gap:6px;min-height:0;height:30px;padding:0 4px 0 2px;border-radius:9px}.fl .f-chip::after{content:"";position:absolute;inset:-2px 0}.fl .f-qk .f-chip b{flex:none;width:var(--n);font-size:calc(15px/var(--z,1));line-height:1;text-align:right;transform:translateY(-.5px)}.fl .f-qk.f-q3 .f-chip{gap:5px;padding-left:0}.fl .f-qk .f-chip span{flex:1;min-width:0;font-size:calc(13px/var(--z,1)*var(--i,1));line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fl .f-chip.f-on{border-color:var(--acc);background:var(--acb)}
 .fl .f-sets{flex:1 1 0;min-height:0;display:flex;flex-direction:column;padding-bottom:0;overflow:hidden}
 .fl .f-sl{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:4px -10px 0;padding:0 10px 10px;display:flex;flex-direction:column;gap:7px;scrollbar-width:none}
@@ -138,7 +139,7 @@
 /* the keyboard is open while you search sets: New Tracks steps aside, so at least a few sets stay in view */
 @media(max-height:499px){.fl .f-home:has(input)>.f-tile:not(.f-sets){display:none}}
 /* one row of charts, sideways when it is full; the small arrow at the edge says there is more */
-.fl .f-qkw{position:relative}.fl .f-qkw>svg.i{position:absolute;right:-10px;top:50%;width:26px;height:48px;margin-top:-24px;padding:12px 3px;background:linear-gradient(90deg,#14141500,var(--panel2) 45%);pointer-events:none;display:none;stroke-width:3}.fl .f-qkw.f-more>svg.i{display:block}
+.fl .f-qkw{position:relative}.fl .f-qkw.f-more::after{content:"";position:absolute;left:0;right:0;bottom:0;height:16px;background:linear-gradient(#14141500,#141415d9);pointer-events:none}
 .fl .f-qk .f-none1{grid-column:1/-1;min-height:48px;display:flex;align-items:center;color:var(--mut)}
 /* a song that can't go in a set yet, or whose file isn't within reach */
 .fl .f-uns h3,.fl .f-uns .f-dat{opacity:.55}.fl .f-why{font-size:calc(13px*var(--t));color:var(--mut)}.fl .f-song p.f-why b{color:var(--st-bad);font-weight:600}.fl .f-th.f-no{color:#77777c;border-color:var(--line2)}.fl .f-th .spin{width:20px;height:20px}
