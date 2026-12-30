@@ -73,6 +73,13 @@ function wav(secs) { const n = 8000 * secs, b = Buffer.alloc(44 + n, 128); b.wri
   // the silent sound nowplaying.js holds beside a live mix counts as playing too
   await p.evaluate(() => { a.pause(); TCNow.hold(true); }); await p.waitForFunction(() => TCNow.held && calls[calls.length - 1][1] === true, null, { timeout: 5000 });
   await p.evaluate(() => TCNow.hold(false)); await p.waitForFunction(() => calls[calls.length - 1][1] === false, null, { timeout: 5000 });
+  // app 1.20 on: no silent sound, the app is told instead (it holds the phone's audio focus itself), and that counts as playing
+  await p.addInitScript(() => { window.TowerApp.live = on => calls.push(['live', on]); }); await p.reload();
+  await p.evaluate(() => { window.plays0 = 0; const P = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { plays0++; return P.apply(this, arguments); }; window.got = []; TCNow.on({ pause: () => { got.push('pause'); TCNow.hold(false); } }); TCNow.hold(true); TCNow.hold(true); });
+  await p.waitForFunction(() => TCNow.held && calls.filter(c => c[0] === 'live').length === 1 && calls.some(c => c[0] === 'live' && c[1] === true) && calls[calls.length - 1][0] === 'playing' && calls[calls.length - 1][1] === true, null, { timeout: 5000 });
+  assert.strictEqual(await p.evaluate(() => plays0), 0, 'no silent sound inside an app that holds the focus itself');
+  await p.evaluate(() => __tcAppEvent('pause'));                                              // a call: the app lost the focus
+  await p.waitForFunction(() => !TCNow.held && got.join() === 'pause' && calls.filter(c => c[0] === 'live').map(c => c[1]).join() === 'true,false' && calls[calls.length - 1][0] === 'playing' && calls[calls.length - 1][1] === false, null, { timeout: 5000 });
   // the live player
   await p.evaluate(() => { const s = document.createElement('script'); s.src = '/player/player.js'; document.head.append(s); return new Promise(r => s.onload = r); });
   await p.evaluate(async () => { const c = TcPlayer.context(); window.pl = await TcPlayer.create(c, '/player/'); window.mixing = true; Object.defineProperty(pl, 'playing', { get: () => window.mixing, set() {} }); });   // the player itself says it is silent: no songs in it

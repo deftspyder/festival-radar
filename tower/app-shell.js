@@ -91,10 +91,10 @@
   else { let v; try { Object.defineProperty(window, "TcPlayer", { configurable: true, get: () => v, set: c => { v = c; watch(c); } }); } catch (e) {} }
 
   const sounding = () => [...media].filter(m => !m.paused && !m.ended), mixing = () => [...players].filter(p => p.playing);
-  let was = null;
+  let was = null, live = false;
   function tell() {
     for (const m of media) if (m.ended || (m.paused && !m.currentSrc)) media.delete(m);
-    const on = sounding().length + mixing().length > 0, m = meta || {}, now = [on, m.title || document.title, m.artist || ""].join("\n");
+    const on = live || sounding().length + mixing().length > 0, m = meta || {}, now = [on, m.title || document.title, m.artist || ""].join("\n");
     if (now !== was) { was = now; A.playing(on, m.title || document.title, m.artist || ""); }
   }
   setInterval(tell, 500);
@@ -110,5 +110,8 @@
   };
   let lit = false;
   window.TCApp = { version: A.version(), app: A.appVersion ? String(A.appVersion()) : "", signIn: () => A.signIn(),
-    awake: on => { on = !!on; if (A.awake && on !== lit) A.awake(lit = on); } };      // awake: the screen stays on while Perform is open (app 1.8 on; an older app sleeps as before)      // app: the installed app's version number, shown beside the logo
+    awake: on => { on = !!on; if (A.awake && on !== lit) A.awake(lit = on); },
+    // live (app 1.20 on): the live player plays, or a set's next stretch is being made, with no sound element. The app then counts it as
+    // playing and holds the phone's audio focus itself, so a call pauses it (nowplaying.js; an older app gets the silent sound as before).
+    live: A.live ? on => { on = !!on; if (on === live) return; A.live(live = on); tell(); } : null };      // awake: the screen stays on while Perform is open (app 1.8 on; an older app sleeps as before)      // app: the installed app's version number, shown beside the logo
 })();
