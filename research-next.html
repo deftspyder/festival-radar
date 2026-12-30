@@ -734,12 +734,19 @@ const WV = {};
 function waveGet(tid) {
   const s = SONGS[tid]; if (!s || !s.wave_path) return { state: "none" };
   if (WV[tid]) return WV[tid];
-  WV[tid] = { state: "loading" };
-  sb.storage.from(BUCKET).download(s.wave_path).then(({ data, error }) => { if (error) throw error; return data.text(); }).then(txt => {
+  // a download that fails is tried again by itself (after 2, 6 and 20 seconds), and why it failed goes to the log. Drawing is
+  // kept apart from loading: a fault while drawing once made a waveform that had arrived count as missing, for good
+  const again = [2000, 6000, 20000], draw = () => { try { oDraw(); } catch (e) { console.warn("tcT waveform " + tid + " drawing: " + (e && e.message || e)); } };
+  const get = n => sb.storage.from(BUCKET).download(s.wave_path).then(({ data, error }) => { if (error) throw error; return data.text(); }).then(txt => {
     const j = JSON.parse(txt), bin = atob(j.data), a = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-    WV[tid] = { state: "ok", n: j.n, rate: j.rate, bar1: j.bar1_s, barLen: j.bar_len, data: a }; oDraw();
-  }).catch(() => { WV[tid] = { state: "none" }; oDraw(); });
+    WV[tid] = { state: "ok", n: j.n, rate: j.rate, bar1: j.bar1_s, barLen: j.bar_len, data: a };
+  }).catch(e => {
+    console.warn("tcT waveform " + tid + " not loaded (try " + (n + 1) + "): " + (e && e.message || e));
+    if (n < again.length) return void setTimeout(() => get(n + 1), again[n]);
+    WV[tid] = { state: "none" };
+  }).then(draw);
+  WV[tid] = { state: "loading" }; get(0);
   return WV[tid];
 }
 const barLen = tid => (WV[tid] && WV[tid].state === "ok" && WV[tid].barLen) || 240 / (song(tid).bpm || 120);

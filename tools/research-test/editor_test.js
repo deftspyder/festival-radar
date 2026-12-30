@@ -23,6 +23,12 @@ const settled = p => p.waitForTimeout(900), shot = (p, n) => SHOTS && p.screensh
 async function swipe(p, dx) { const c = await p.context().newCDPSession(p), b = await p.locator('#oWave').boundingBox(), x = b.x + b.width / 2, y = b.y + 30, t = (type, x1) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x1, y }] });
   await t('touchStart', x); for (let i = 1; i <= 8; i++) { await t('touchMove', x + dx * i / 8); await p.waitForTimeout(16); } await t('touchEnd'); await settled(p); }
 const TESTS = {
+  async wave(T, ok) {   // a waveform that fails to load once comes by itself (it stayed "No waveform for this song yet" until the page was opened again)
+    const p = await T.phone(db0(), { w: 412, h: 846, dsf: 2 }); await p.addInitScript(w => { let n = 0; window.__WAVES = { get w0() { return n++ ? w : null; }, w1: w }; }, WAVE); await p.open('research-next.html', PAIR);
+    const drawn = () => p.evaluate(() => { const cv = document.querySelector('#oWave'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height / 2).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 150) n++; return Math.round(n / (d.length / 4) * 100); });
+    await p.waitForTimeout(900); const a = await drawn(); await p.waitForTimeout(2600); const b = await drawn();
+    ok(a < 20 && b > 30, `the first song's waveform failed once, and is there 2 seconds later (${a}% then ${b}% of its half drawn)`); await p.close();
+  },
   async look(T, ok) {
     for (const [w, h] of [[360, 640], [412, 846], [431, 764]]) { const p = await open(T, db0(), { w, h }); await p.waitForTimeout(500); await shot(p, `editor-${w}`);
       const m = await p.evaluate(() => { const q = s => document.querySelector(s).getBoundingClientRect(), low = q('#teRp + span').bottom; return { wide: document.documentElement.scrollWidth, low, h: innerHeight, back: q('#oBk').left, card: q('#oRow .on').left, tile: q('#oTypes button').left, fx: q('.o-fx button').left, r1: q('#oRow .on').right, r2: q('#teNew').right, r3: q('.o-fx button:last-child').right, tap: Math.min(...[...document.querySelectorAll('.te-c button,#oPlay,.o-types button')].filter(e => e.offsetWidth).map(e => Math.min(e.offsetWidth, e.offsetHeight))) }; });
