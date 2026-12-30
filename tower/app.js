@@ -483,10 +483,11 @@ ${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"}
   let unT = 0;
   function stay() { S.unpop = 1; clearTimeout(unT); unT = setTimeout(() => { S.unpop = 0; }, 800); history.forward(); }
   // The front page has nothing before it to step back to, so a panel (or the search field) there gets an entry of its own while it is open
+  // (d above 0: the Android app shows its own page on Back where d is 0)
   const open0 = () => S.view.n === "home" && !S.first && !!(S.sheet || S.sq != null);
   function entry() {
     const p = (history.state || {}).p; if (S.unpop || S.view.n !== "home" || S.first || !!p === open0()) return;
-    if (!p) return history.pushState({ d: 0, p: 1 }, "", location.href);
+    if (!p) return history.pushState({ d: 1, p: 1 }, "", location.href);
     S.unpop = 1; clearTimeout(unT); unT = setTimeout(() => { S.unpop = 0; }, 800); history.back();
   }
   addEventListener("popstate", () => {
