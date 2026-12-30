@@ -1342,19 +1342,27 @@ function oBarsNext() {
   if (keep != null) PL.start(o, Math.min(keep, geom(heard(o)).secs - 0.1));   // hear the new length straight away
 }
 let actx = null;
-function ctx() {
+function ctx(wake = true) {       // wake = false: only to load or prepare; the sound's output stays as it is
   if (!actx) {
     const C = window.AudioContext || window.webkitAudioContext; actx = window.TcPlayer ? TcPlayer.context() : C ? new C() : null;
     // a call or another app took the sound: show it as paused, and go on from there on the next tap
     if (actx) actx.onstatechange = () => { if (actx.state !== "running" && PL.mode === "tc" && PL.on) PL.pause(); };
   }
-  if (actx && (actx.state === "suspended" || actx.state === "interrupted")) actx.resume().catch(() => {});
+  if (wake && actx && (actx.state === "suspended" || actx.state === "interrupted")) actx.resume().catch(() => {});
   return actx;
 }
+// Paused for 2 seconds: the page lets go of the phone's sound output, and Play takes it again (ctx(), TC.play). Android 12 can crash the
+// whole app when it moves a running sound to another output (a recording or cast ends, a speaker connects); a sound that isn't running
+// is safe from that, and the phone's sound chip can sleep (Tower Control docs/technical.md, "Crash when the sound output changes").
+{ let quiet = 0; setInterval(() => {
+  const idle = actx && actx.state === "running" && PL.paused && audio.paused && !PL.nodes.length && !(TC.node && TC.node.playing);
+  quiet = idle ? quiet || performance.now() : 0;
+  if (quiet && performance.now() - quiet >= 2000) { quiet = 0; actx.suspend().catch(() => {}); }
+}, 500); }
 const BUF = new Map();   // storage path -> Promise<AudioBuffer>, the last few pairs
 function stemBuf(path) {
   if (BUF.has(path)) { const b = BUF.get(path); BUF.delete(path); BUF.set(path, b); return b; }
-  const c = ctx();
+  const c = ctx(false);
   const pr = urlFor(path).then(u => { if (!u) throw new Error("no link"); return fetch(u); }).then(r => r.arrayBuffer())
     .then(ab => new Promise((res, rej) => { const q = c.decodeAudioData(ab, res, rej); if (q && q.then) q.then(res, rej); }));
   pr.catch(() => BUF.delete(path));
@@ -1754,7 +1762,7 @@ const TC = {
   // the mix on screen: its songs and itself go into the player before you tap play (a whole file waits for the tap)
   soon: "", soonT: 0, begun: null,                                           // begun(): called once, when a mix starts to sound
   ahead(o) {
-    if (!ctx()) return;
+    if (!ctx(false)) return;
     const hv = heard(o), S = ["a", "b"].filter(k => !tcFile(o, k)).map(k => this.load(o, k, hv.def));
     S.forEach(p => p.catch(() => {}));
     if (S.length) this.player().catch(() => {});                                // made while the songs are on their way

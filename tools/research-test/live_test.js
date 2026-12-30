@@ -396,6 +396,13 @@ async function kept(T) {
   await jump(p, 1); await plays(p); await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); const a = await at(p); await p.waitForTimeout(1500); const b = await at(p);
   ok(b.on && !b.paused && b.t > a.t + 1 && await p.evaluate(() => TCNow.held && navigator.mediaSession.playbackState === 'playing' && / into /.test(navigator.mediaSession.metadata.title)), 'screen off: the live mix goes on, and the lock screen has it');
   await p.evaluate(() => TC_TEST.PL.pause()); ok(await p.evaluate(() => !TCNow.held), 'paused: the silent sound stops too');
+  // 2 s after Pause the page lets go of the sound output; looking at another mix doesn't wake it; Play does, and the mix goes on
+  const st = () => p.evaluate(() => TC_TEST.actx().state);
+  ok(await st() === 'running', 'right after Pause the sound output is still held');
+  await p.waitForFunction(() => TC_TEST.actx().state === 'suspended', null, { timeout: 4000 }); ok(true, 'two seconds after Pause the page lets go of the sound output');
+  await p.evaluate(() => { const T = TC_TEST; T.TC.ahead(T.OPTS()[T.ui.sel]); }); await p.waitForTimeout(700); ok(await st() === 'suspended', 'getting a mix ready does not take it again');
+  const t0 = (await at(p)).t; await p.click('#oPlay'); await plays(p); await p.waitForTimeout(900); const w = await at(p);
+  ok(await st() === 'running' && w.on && w.t > t0 + .5, 'Play takes it again and the mix goes on from where it was');
 }
 
 (async () => {
