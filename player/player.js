@@ -5,7 +5,20 @@ class TcPlayer {
   static async create(ctx, base = "", wasm = null) {
     const bytes = wasm || (await (await fetch(base + "dist/tc_engine.wasm")).arrayBuffer());
     const [module] = await Promise.all([WebAssembly.compile(bytes), ctx.audioWorklet.addModule(base + "worklet.js")]);
-    return new TcPlayer(ctx, module);
+    const file = !!window.OfflineAudioContext && ctx instanceof OfflineAudioContext;
+    return new TcPlayer(ctx, module, file ? null : await TcPlayer.maker(base, module, ctx.sampleRate));
+  }
+  // The heavy work gets a thread of its own, so it never keeps the sound waiting. Null when this page can't have one: then the sound's thread does it.
+  static maker(base, module, rate) {
+    return new Promise((yes) => {
+      let w = null; const no = () => { if (w) w.terminate(); yes(null); }, late = setTimeout(no, 4000);
+      try {
+        w = new Worker(base + "worklet.js"); const c = new MessageChannel();
+        w.onerror = () => { clearTimeout(late); no(); };
+        w.onmessage = () => { clearTimeout(late); w.onerror = null; yes({ worker: w, port: c.port1 }); };
+        w.postMessage({ module, rate, port: c.port2 }, [c.port2]);
+      } catch (e) { clearTimeout(late); no(); }
+    });
   }
   // The page's sound. Never faster than 48 kHz: a sound card set to 96 or 192 kHz would make the player do 2 to 16 times
   // the work for nothing (songs hold no more than 48 kHz here), which crackles. The browser converts on the way out.
@@ -15,8 +28,9 @@ class TcPlayer {
     c.close();
     return new C({ sampleRate: 48000 });
   }
-  constructor(ctx, module) {
-    this.node = new AudioWorkletNode(ctx, "tc-engine", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module, file: !!window.OfflineAudioContext && ctx instanceof OfflineAudioContext } });
+  constructor(ctx, module, maker = null) {
+    this.node = new AudioWorkletNode(ctx, "tc-engine", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module, apart: !!maker, file: !!window.OfflineAudioContext && ctx instanceof OfflineAudioContext } });
+    if (maker) { this.maker = maker.worker; this.node.port.postMessage({ op: "maker", port: maker.port }, [maker.port]); }
     this.time = this.beat = 0;
     this.playing = false;
     this.onupdate = null;
@@ -81,6 +95,8 @@ class TcPlayer {
   play() { return this.ask("play", [true]); }
   pause() { return this.ask("play", [false]); }
   seek(seconds) { return this.ask("seek", [seconds]); }
+  // Keep what was heard (up to 90 s, about 0.35 MB a second): playing it again starts at once and takes no work.
+  keep(on = true) { return this.ask("keep", [on]); }
   // null: as loud as keeps the mix under full scale, worked out for each mix
   gain(g) { return this.ask("gain", [g]); }
   close() { this.node.disconnect(); this.node.port.postMessage({ op: "close" }); }
