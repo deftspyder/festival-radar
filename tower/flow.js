@@ -41,7 +41,7 @@ window.TCFlow = function (X) {
   let blT = 0, blOn = false;                    // when the exclamation mark started to blink: a redraw goes on where it was
   const AUD = "../arrivals/audition.html?from=tower";
   // a chart's name in two or three short lines: "Techno (Peak Time / Driving)" is Peak Time Techno, "Melodic House & Techno" is Melodic House
-  const short = t => { t = t.replace(/ \+ Hype$/, "").replace(/^(.+?) \((.+?)( \/.*)?\)$/, "$2 $1"); return (t.length > 16 ? t.split(/ [&/] /)[0] : t).replace(" & ", "\u00a0& "); };
+  const short = t => { t = t.replace(/ \+ Hype$/, "").replace(/^(.+?) \((.+?)( \/.*)?\)$/, "$2 $1").split(" / ")[0]; return (t.length > 16 ? t.split(" & ")[0] : t).replace(" & ", "\u00a0& "); };
   const chips = () => { const R = S.ar; if (!R) return `<span class="f-none1"><span class="spin"></span></span>`; if (R.off) return `<span class="f-none1">New tracks need a signal</span>`; if (!R.total) return `<span class="f-none1">All caught up</span>`;
     const c = (h, n, t, q) => `<a class="f-chip" href="${esc(h)}" aria-label="${esc(t)}, ${n} new"><b>${n}</b><span>${esc(q || t)}</span></a>`; return c(AUD, R.total, "All Charts") + R.charts.map(x => c(`${AUD}&chart=${encodeURIComponent(x.slug)}`, x.n, x.name, short(x.name))).join(""); };
   const setRows = () => { const q = (S.sq || "").trim().toLowerCase(), L = TC.list(), M = L.filter(s => !q || s.name.toLowerCase().includes(q));
@@ -55,7 +55,7 @@ window.TCFlow = function (X) {
     find() { S.sq = ""; draw(); $('[data-i="sq"]').focus(); return 1; }, unfind() { S.sq = null; draw(); $(".f-sl").scrollTop = 0; return 1; },
     needs() { if (S.sheet) return A.close(); S.sheet = ["needs"]; draw(); const e = $(".f-dwn"); if (e && !calm()) e.animate([{ opacity: 0, transform: "translateY(-10px) scaleY(.92)" }, { opacity: 1, transform: "none" }], { duration: 140, easing: "ease-out" }); return 1; },
     // straight to where it is fixed. Back returns to Needs You while something is left
-    fix(k, id) { S.sheet = null; if (k === "sync") { A.go("settings"); S.to = "set-sync"; return; } if (k === "mix" && !X.noSignal()) { A.approve(id, 1); return; } A.open(id); S.ret = 1; },
+    fix(k, id) { if (k === "mix" && !X.noSignal()) { A.approve(id, 1); return; } S.sheet = null; if (k === "sync") { A.go("settings"); S.to = "set-sync"; return; } A.open(id); S.ret = 1; },
   });
 
   /* ---------- songs ---------- */

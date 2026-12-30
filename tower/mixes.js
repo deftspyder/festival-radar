@@ -230,16 +230,17 @@ window.TcMixes = R => {
   }
 
   /* ---------- the editor: the picture nearly as wide as the screen, one line at a time ---------- */
-  let E = null, drag = null, raf = 0, closing = false;
+  let REV = 0, E = null, drag = null, raf = 0, closing = false;
   const I = { x: "M6 6l12 12M18 6L6 18", un: "M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3", re: "M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3", minus: "M5 12h14", plus: "M5 12h14M12 5v14", lock: "M6 11h12v9H6zM8 11V8a4 4 0 018 0v3" };
   const ic = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k]}"/></svg>`;
   const opt = () => E && R.opts()[E.opt], beats = () => R.barsFor(opt()) * 4;
-  const pts = k => E.S.lines[k] || [[0, REST[k[1]]], [1, REST[k[1]]]], fixed = (k, i) => i === (k[0] === "A" ? 0 : pts(k).length - 1);      // A plays alone before the mix and B after it
+  const flat = q => q === "b" && E.how === "one" && !E.both && !E.bands;      // one of the two parts has no bass, so in this transition nothing changes over: the bass stays up, as the Transition Editor draws it
+  const pts = k => !flat(k[1]) && E.S.lines[k] || [[0, REST[k[1]]], [1, REST[k[1]]]], fixed = (k, i) => i === (k[0] === "A" ? 0 : pts(k).length - 1);      // A plays alone before the mix and B after it
   const same = () => JSON.stringify(E.S) === JSON.stringify(E.from);
   const geo = (w, h) => { const m = w < 700 ? .1 : .12, l = w * m, r = w * (1 - m), mid = h / 2, pad = 16, off = { v: 0, b: 9, f: 18 };
     return { l, r, mid, X: t => l + t * (r - l), T: x => (x - l) / (r - l), Y: (d, n, v) => (d === "A" ? mid : h) - pad - v * (mid - pad * 2 - off[n]), V: (d, n, y) => ((d === "A" ? mid : h) - pad - y) / (mid - pad * 2 - off[n]) }; };
   const draftOf = o => E && o && E.opt === o.id ? E : null;                                            // what plays while you edit (Research tcDef)
-  const change = f => { R.tcChange(() => { f(); E.rev++; E.own = { id: "own_00000000", name: "Edited", lines: clone(E.S.lines), at: clone(E.S.at), hp: E.hp, bands: E.bands, cut: E.cut }; }); show(); };
+  const change = f => { R.tcChange(() => { f(); E.rev = ++REV; E.own = { id: "own_00000000", name: "Edited", lines: clone(E.S.lines), at: clone(E.S.at), hp: E.hp, bands: E.bands, cut: E.cut }; }); show(); };
   const did = was => { if (JSON.stringify(was) !== JSON.stringify(E.S)) { E.un.push(was); E.re = []; } };
 
   // how: "one" = the pencil, only this transition; "new" = the New tile; anything else = Research's own Edit button, as it always was
@@ -248,7 +249,7 @@ window.TcMixes = R => {
     if (ui.cmp) ui.cmp.run = false; if (ui.pend) R.undo();
     const id = R.tcStyle(o), m = get(id), def = R.tcDef(o).def, L = M.lines(def), fx = def.recipe.fx.slice().sort(), base = m ? { fx: m.fx.slice().sort(), level: levelOf(m) } : { fx: R.liveFx(o).slice().sort(), level: R.ownLevel(o) }, lev = f => f.includes("reverb");
     const at0 = clone((m && m.at) || {}), S = { lines: L.lines, at: at0, fx, level: lev(fx) ? R.tcLevel(o) : 100 };
-    E = { how: how === "one" || how === "new" ? how : "", opt: o.id, id, name: m ? m.name : R.styleName(id === "tower" ? R.ownStyle(o) : id), mine: !!m && !m.only, S, from: clone({ lines: L.lines, at: at0, fx: base.fx, level: lev(base.fx) ? base.level : 100 }), hp: L.hp, bands: L.bands, cut: L.cut, both: def.recipe.both_bass, act: "v", sel: null, un: [], re: [], rev: 0 };
+    E = { how: how === "one" || how === "new" ? how : "", opt: o.id, id, name: m ? m.name : R.styleName(id === "tower" ? R.ownStyle(o) : id), mine: !!m && !m.only, S, from: clone({ lines: L.lines, at: at0, fx: base.fx, level: lev(base.fx) ? base.level : 100 }), hp: L.hp, bands: L.bands, cut: L.cut, both: def.recipe.both_bass, act: "v", sel: null, un: [], re: [], rev: ++REV };
     E.own = { id: "own_00000000", name: "Edited", lines: clone(S.lines), at: clone(S.at), hp: L.hp, bands: L.bands, cut: L.cut };
     const s = document.createElement("section"); s.id = "mxEd"; s.className = "mx-scr"; s.setAttribute("role", "dialog"); s.setAttribute("aria-modal", "true"); s.setAttribute("aria-label", "Edit mix");
     s.innerHTML = `<div class="mx-top"><button type="button" class="mx-key sq" id="mxX" aria-label="Close the editor">${ic("x")}</button><h1><span id="mxName"></span><small id="mxState"></small></h1><button type="button" class="mx-key go" id="mxSave">Save</button></div>
@@ -285,7 +286,7 @@ window.TcMixes = R => {
     if (p && p[s.i]) { const [t, v] = p[s.i], b = t * n, pc = Math.round(v * 100), end = fixed(s.k, s.i);
       $("mxRead").innerHTML = `<b>${LINE[s.k[1]][0]} ${s.k[0]}: ${s.k[1] === "f" ? (pc ? pc + "% in" : "open") : pc + "%"}</b>${end ? (s.k[0] === "A" ? "A plays alone before this" : "B plays alone after this") : t === 0 ? "B in" : t === 1 ? "A out" : `Bar ${Math.floor(b / 4 + 1e-6) + 1}, beat ${Math.round(b % 4) % 4 + 1}`}`; $("mxRem").disabled = s.i === 0 || s.i === p.length - 1; }
     else if (bl) { $("mxRead").innerHTML = `<b>${fxName(s.fx)}</b>${said1(bl[0]).replace(/^b/, "B")} to ${said1(bl[1])}`; $("mxRem").disabled = true; }
-    else { $("mxRead").textContent = E.act === "b" && !E.both && !E.bands ? "One of these two parts has no bass, so the bass stays up here. Your bass line counts for other songs." : "Tap a line to add a dot."; $("mxRem").disabled = true; }
+    else { $("mxRead").textContent = E.act === "b" && !E.both && !E.bands ? "One of these two parts has no bass, so the bass stays up here." + (E.how === "one" ? "" : " Your bass line counts for other songs.") : "Tap a line to add a dot."; $("mxRem").disabled = true; }
     controls(); draw();
   }
   let cols = null;                                           // the two waveforms at this size, kept while you drag
@@ -321,7 +322,7 @@ window.TcMixes = R => {
     for (const q of ["f", "b", "v"].filter(x => x !== E.act).concat(E.act)) for (const d of "AB") { const act = q === E.act; if (!L[d + q] && !act) continue;
       const p = pts(d + q), xy = p.map(([t, v]) => [g.X(t), g.Y(d, q, v)]), dim = act ? 1 : .42; if (d === "A") xy.unshift([0, xy[0][1]]); else xy.push([w, xy[xy.length - 1][1]]);
       c.strokeStyle = P[LINE[q][1]]; c.lineJoin = "round"; c.beginPath(); xy.forEach((z, i) => i ? c.lineTo(...z) : c.moveTo(...z)); c.globalAlpha = .25 * dim; c.lineWidth = act ? 9 : 6; c.stroke(); c.globalAlpha = dim; c.lineWidth = act ? 3.5 : 2.25; c.stroke();
-      if (act) p.forEach(([t, v], i) => { const s = E.sel && !E.sel.fx && E.sel.k === d + q && E.sel.i === i, x = g.X(t), y = g.Y(d, q, v); if (s) { c.globalAlpha = .3; c.beginPath(); c.arc(x, y, 22, 0, 7); c.fillStyle = P[LINE[q][1]]; c.fill(); c.globalAlpha = 1; } c.beginPath(); c.arc(x, y, s ? 11 : fixed(d + q, i) ? 5 : 8.5, 0, 7); c.fillStyle = s ? "#fff" : "#0d0d0e"; c.fill(); c.lineWidth = 3; c.stroke(); });
+      if (act && !flat(q)) p.forEach(([t, v], i) => { const s = E.sel && !E.sel.fx && E.sel.k === d + q && E.sel.i === i, x = g.X(t), y = g.Y(d, q, v); if (s) { c.globalAlpha = .3; c.beginPath(); c.arc(x, y, 22, 0, 7); c.fillStyle = P[LINE[q][1]]; c.fill(); c.globalAlpha = 1; } c.beginPath(); c.arc(x, y, s ? 11 : fixed(d + q, i) ? 5 : 8.5, 0, 7); c.fillStyle = s ? "#fff" : "#0d0d0e"; c.fill(); c.lineWidth = 3; c.stroke(); });
       c.globalAlpha = 1; }
     head();
   }
@@ -361,12 +362,13 @@ window.TcMixes = R => {
     const spot = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     pic.onpointerdown = e => { if (drag || e.button) return; const [x, y] = spot(e), g = geo(cv.clientWidth, cv.clientHeight), d = y < g.mid ? "A" : "B", t = Math.max(0, Math.min(1, g.T(x))), n = beats();
       // a dot of the chosen line first, then the nearest line; the chosen line wins when they are close
-      const block = grabFx(x, y, e.pointerType !== "mouse"), onDot = pts(d + E.act).some(([a, v], i) => !fixed(d + E.act, i) && Math.hypot(g.X(a) - x, g.Y(d, E.act, v) - y) < 16);
+      const block = grabFx(x, y, e.pointerType !== "mouse"), onDot = pts(d + E.act).some(([a, v], i) => !flat(E.act) && !fixed(d + E.act, i) && Math.hypot(g.X(a) - x, g.Y(d, E.act, v) - y) < 16);
       if (block && !onDot) { e.preventDefault(); pic.setPointerCapture(e.pointerId); E.sel = { fx: block.k }; drag = { id: e.pointerId, was: clone(E.S), fx: block.k, part: block.part, w: block.w.slice(), g, x, y, far: Math.max(0, block.z - cv.clientWidth), moved: false }; return show(); }
-      const dot = q => { let b = null; pts(d + q).forEach(([a, v], i) => { const z = Math.hypot(g.X(a) - x, g.Y(d, q, v) - y); if (z < 30 && !fixed(d + q, i) && (!b || z < b.z)) b = { z, i }; }); return b; }, far = q => Math.abs(g.Y(d, q, M.lineAt(pts(d + q), t)) - y);
+      const dot = q => { let b = null; if (!flat(q)) pts(d + q).forEach(([a, v], i) => { const z = Math.hypot(g.X(a) - x, g.Y(d, q, v) - y); if (z < 30 && !fixed(d + q, i) && (!b || z < b.z)) b = { z, i }; }); return b; }, far = q => Math.abs(g.Y(d, q, M.lineAt(pts(d + q), t)) - y);
       let q = E.act, hit = dot(q); const still0 = d === "A" ? 0 : pts(d + q).length - 1, [t0, v0] = pts(d + q)[still0];
-      if (!hit && Math.hypot(g.X(t0) - x, g.Y(d, q, v0) - y) < 22) { E.sel = { k: d + q, i: still0 }; return show(); }
+      if (!hit && !flat(q) && Math.hypot(g.X(t0) - x, g.Y(d, q, v0) - y) < 22) { E.sel = { k: d + q, i: still0 }; return show(); }
       if (!hit) { const near = Object.keys(LINE).filter(z => z === E.act || E.S.lines[d + z]).map(z => [z, far(z) - (z === E.act ? 16 : 0)]).sort((a, b) => a[1] - b[1])[0]; if (near[1] > 34) { E.sel = null; return show(); } if (near[0] !== q) { q = near[0]; hit = dot(q); } }
+      if (flat(q)) { E.act = q; E.sel = null; return show(); }
       const key = d + q, was = clone(E.S); let i; if (!hit && pts(key).length >= 40) return R.toast("This line has as many dots as fit. Remove one first.");
       e.preventDefault(); pic.setPointerCapture(e.pointerId); E.act = q; const p = E.S.lines[key] = clone(pts(key));
       if (hit) i = hit.i; else { const s = Math.max(1, Math.min(n - 1, Math.round(t * n))) / n; i = p.findIndex(z => z[0] > t); if (i < 1) i = i === 0 ? 1 : p.length - 1; p.splice(i, 0, [Math.max(p[i - 1][0], Math.min(p[i][0], s)), Math.round(M.lineAt(p, t) * 100) / 100]); }

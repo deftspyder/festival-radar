@@ -1110,7 +1110,7 @@ function renderOne() {
     $("oBars").onclick = oBarsNext;
     $("oMore").onclick = waysSheet; $("oEdit").onclick = () => MX.open(); MX.bindRow();
     $("oRates").querySelectorAll("[data-or]").forEach(b => b.onclick = () => oRate(+b.dataset.or));
-    window.TcLevel && TcLevel.hold($("oTry"), '[data-fx="reverb"]', b => { const r = b.getBoundingClientRect(); oLevel(r.left + r.width / 2, r.top); });
+    window.TcLevel && TcLevel.hold($("oTry"), '[data-fx="reverb"]:not(:disabled)', b => { const r = b.getBoundingClientRect(); oLevel(r.left + r.width / 2, r.top); });
     const cv = $("oWave");
     cv.onclick = e => { const o = OPTS[ui.sel], gm = o && geom(heard(o)); if (!gm) return; if (window.TcLevel && TcLevel.justShut()) return;
       const r = cv.getBoundingClientRect(), h = heard(o), t = (e.clientX - r.left) / r.width * gm.secs, rv = window.TcLevel && h.def && liveOK(o) && fxSpans(gm, h.def, h.def.recipe.fx).find(s => s.k === "reverb");
@@ -1882,12 +1882,12 @@ function renderStyles(o) {
     const ratedIn = s => triedIn(o, s);
     const tried = ui.cmp ? ui.cmp.tried : [];
     el.classList.remove("codes"); el.classList.add("icons"); el.classList.toggle("nofx", !tc);
-    const fxOn = tc ? tcFx(o) : [];
+    const noFx = cur === "direct", fxOn = tc && !noFx ? tcFx(o) : [];     // a drop swap has no room for effects: they stay in their place, gray, as on the PC
     // the mix panel: nine types in a fixed 3 by 3 block, each drawn as its own curves (more of them scroll inside it); the six effects in one row under them
     el.innerHTML = `<div class="o-types" id="oTypes">` + list.map(s => { const r = ratedIn(s), ti = tried.indexOf(o.id + "|" + s), look = s === "tower" ? ownStyle(o) : s, own = MX.get(s);
       if (own) return `<button type="button" data-style="${s}" aria-pressed="${s === cur}" aria-label="${esc(MX.said(own))}" class="${s === cur ? "on" : ""}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${MX.tile(own, !o.data.live.def.recipe.both_bass)}${ti >= 0 && new Set(tried).size > 1 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`;
       return `<button type="button" data-style="${s}" aria-pressed="${s === cur}" aria-label="${esc(styleName(look))}" class="${s === cur ? "on" : ""}" title="${esc(styleName(look) + (STYLE_HINT[look] ? ": " + STYLE_HINT[look] : ""))}">${r ? `<i class="rd" style="background:${dotC(r)}" title="Tried: ${RATE[r - 1].l}"></i>` : ""}${styleIcon(look, tc && !o.data.live.def.recipe.both_bass)}<span>${esc(styleName(look))}</span>${ti >= 0 && new Set(tried).size > 1 ? `<span class="nb">${ti + 1}</span>` : ""}</button>`; }).join("") + `</div><button type="button" class="o-types-more" id="oTypesMore" hidden></button>`
-      + (!tc ? "" : `<div class="o-fx">` + (cur === "direct" ? [] : FX_BTN).map(([c, name, d]) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}" title="${esc(name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><span>${c}</span></button>`).join("") + "</div>");
+      + (!tc ? "" : `<div class="o-fx">` + FX_BTN.map(([c, name, d]) => `<button type="button" class="fx${fxOn.includes(FX_ID[c]) ? " on" : ""}" data-fx="${FX_ID[c]}" aria-pressed="${fxOn.includes(FX_ID[c])}" aria-label="${esc(name)}"${noFx ? ` disabled title="A drop swap has no room for effects"` : ` title="${esc(name)}"`}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><span>${c}</span></button>`).join("") + "</div>");
     el.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; oStyle(b.dataset.style, true); });
     el.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { if (ui.cmp) ui.cmp.run = false; const f = b.dataset.fx;
       tcChange(() => { const on = new Set(tcFx(o)); on.has(f) ? on.delete(f) : on.add(f); ui.fx = [...on].sort().join() === [...baseFx(o)].sort().join() ? null : [...on]; }); });

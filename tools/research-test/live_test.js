@@ -80,7 +80,9 @@ async function playing(T) {
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'live-effects-360.png') });
     for (const f of ['reverb', 'filter_sweep', 'brake', 'loop_roll']) await change(f, () => p.click(`[data-fx="${f}"]`), x => x.fx.includes(f));
     await change('Drop swap', () => p.click('[data-style="direct"]'), x => x.mix === 'direct' && !x.fx.length);
-    ok(await p.locator('[data-fx]').count() === 0, 'Drop swap has no effects, so none are offered');
+    ok(await p.locator('.o-fx [data-fx]:disabled').count() === 6 && await p.locator('[data-fx].on').count() === 0, 'Drop swap has no room for effects: all six stay in their place, gray');
+    await p.evaluate(() => { const b = document.querySelector('[data-fx="reverb"]'), r = b.getBoundingClientRect(); b.firstElementChild.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.left + 5, clientY: r.top + 5, pointerId: 1, isPrimary: true })); b.click(); });
+    await p.waitForTimeout(700); ok(await p.locator('.o-fx [data-fx]:disabled').count() === 6 && (await at(p)).mix === 'direct' && !(await at(p)).fx.length, 'a tap or a hold on a gray one does nothing');
     ok(db.fetched.length === n, 'and nothing was loaded for any of it'); db.down = false;
 
     // a quick run of taps ends on the last one
