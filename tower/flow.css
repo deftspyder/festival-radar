@@ -158,10 +158,12 @@
 
 /* Play On: where the sound goes */
 .fl .f-top.f-hm .f-sq.f-son svg.i{color:var(--acc)}
-.fl .f-sph{margin:16px 0 4px;padding:0 2px;font-size:calc(13px*var(--t));font-weight:600;color:var(--mut)}
+.fl .f-sph:first-child{margin-top:0!important}.fl .f-sph{margin:16px 0 4px;padding:0 2px;font-size:calc(13px*var(--t));font-weight:600;color:var(--mut)}
 .fl .f-spr{display:flex;align-items:center;gap:13px;width:100%;min-height:56px;padding:4px 14px;margin:0 0 8px;border:1px solid var(--line2);border-radius:12px;background:var(--panel);font-size:calc(15px*var(--t))}
 .fl .f-spr>svg.i:first-child{width:24px;height:24px;color:var(--mut)}.fl .f-spr .f-tx{flex:1}.fl .f-spr b{display:block}.fl .f-spr small{display:block;color:var(--mut);font-size:calc(13px*var(--t))}
-.fl .f-spo{border-color:var(--acc)}.fl .f-spo b,.fl .f-spo>svg.i,.fl .f-spo>svg.i:first-child{color:var(--acc)}
+.fl .f-spc{display:flex;align-items:center;gap:13px;min-height:64px;padding:7px 8px 7px 14px;border:1px solid var(--acc);border-radius:12px;background:var(--panel);font-size:calc(15px*var(--t))}.fl .f-spc>svg.i{flex:none;width:24px;height:24px;color:var(--acc)}.fl .f-spc .f-tx{flex:1;min-width:0}.fl .f-spc b{display:block}.fl .f-spc small{display:block;color:var(--acc);font-size:calc(13px*var(--t))}.fl .f-spc .f-key{flex:none;padding:0 14px}
 .fl .f-spl{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;color:var(--mut);font-size:calc(15px*var(--t))}
 /* the speaker and the gear are a pair, the alert stands apart (Bill, 1 Jan 2027). The 48 px taps touch; only the drawing moves inside its own */
 .fl .f-top.f-hm [data-a=spk]{margin:0 -8px 0 8px}.fl .f-top.f-hm [data-a=spk] svg.i{transform:translateX(6px)}@media(max-width:375px){.fl .f-top.f-hm [data-a=spk]{margin:0 -4px 0 4px}}
+/* on the other screens it stands just left of the last button, with no box, as at the front */
+.fl .f-sbt{border-color:transparent;background:none}.fl .f-sbt svg.i{width:24px;height:24px}.fl .f-sbt.f-son svg.i,.ph .top .spk.f-son svg{color:var(--acc)}.ph .top .spk{border-color:transparent;background:none;width:48px;height:48px;flex:none;display:grid;place-items:center}.ph .top .spk svg{width:24px;height:24px}

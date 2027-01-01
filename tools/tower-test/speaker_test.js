@@ -55,7 +55,7 @@ const app = () => {
   let f = await ev(() => flushes); await ev(() => a.pause()); await silent('a pause sends nothing'); await ev(() => a.play()); await hears(400, 'going on'); assert.strictEqual(await ev(() => flushes), f, 'pause and go on drops nothing');
   await ev(() => { a.currentTime = 20; }); await until(f => flushes > f, f); await hears(400, 'after a jump');
   await ev(() => { a.src = '/b.wav'; return a.play(); }); await hears(900, 'another song in the same element');
-  await ev(() => TCSpeakers.use('')); await silent('back on the phone'); assert.deepStrictEqual(await ev(() => [a.paused, loud()]), [false, 1], 'the phone plays on');
+  await ev(() => TCSpeakers.use('')); await silent('disconnected'); assert.strictEqual(await ev(() => a.paused), true, 'disconnecting pauses, so the phone is never suddenly loud'); await ev(() => a.play()); await silent('back on the phone'); assert.strictEqual(await ev(() => loud()), 1, 'Play goes on from the phone');
   ok('a song: to the speaker, pause, go on, jump, another song, back to the phone');
 
   // the speaker goes away by itself
@@ -78,9 +78,14 @@ const app = () => {
   await until(() => pl.playing); await until(() => got.length && got[got.length - 1].peak > 1000); assert.strictEqual(await ev(() => loud()), 0, 'the phone is silent');
   f = await ev(() => flushes); await ev(() => pl.pause()); await until(() => !pl.playing); await silent('a pause'); await ev(() => pl.play()); await until(() => got.length > 3); assert.strictEqual(await ev(() => flushes), f, 'going on drops nothing');
   await ev(() => pl.pause()); await until(() => !pl.playing); await ev(async () => { await pl.seek(pl.time + 5); await pl.play(); }); assert.ok(await ev(f => flushes > f, f), 'a jump drops what was on its way'); await until(() => pl.playing);
-  await ev(() => TCSpeakers.use('')); await silent('back on the phone'); assert.deepStrictEqual(await ev(() => [pl.playing, loud()]), [true, 1]);
+  await ev(() => TCSpeakers.use('')); await until(() => !pl.playing); await ev(() => pl.play()); await silent('back on the phone'); assert.deepStrictEqual(await ev(() => [pl.playing, loud()]), [true, 1]);
   await ev(() => TCSpeakers.use('k')); await until(() => got.length > 2 && !loud()); await ev(() => lost('gone')); await until(() => !pl.playing);
   ok('a live mix: the same');
+
+  // the end of a song: the app hears that it stopped only once the speaker has played the rest; a pause is told at once
+  await ev(() => TCSpeakers.use('k')); await ev(() => { window.e = new Audio('/a.wav'); return e.play(); }); await hears(400, 'a last song'); await ev(() => { e.pause(); e.currentTime = 59.2; return e.play(); }); await until(() => e.ended); await wait(1200); assert.strictEqual(await ev(() => told[told.length - 1]), true); await until(() => told[told.length - 1] === false);
+  await ev(() => { e.currentTime = 5; return e.play(); }); await until(() => told[told.length - 1]); assert.ok(await ev(async () => { const t = performance.now(); e.pause(); while (told[told.length - 1]) await new Promise(r => setTimeout(r, 5)); return performance.now() - t; }) < 100, 'a pause is told at once'); await ev(() => TCSpeakers.use(''));
+  ok('the end of a song, and a pause');
 
   // another page of the app while a speaker is in use: it stays in use, and what the last page was playing is dropped
   await ev(() => TCSpeakers.use('g')); await p.reload(); await until(() => TCSpeakers.on && TCSpeakers.on.id === 'g' && flushes === 1); await ev(() => { window.a = new Audio('/a.wav'); return a.play(); }); await hears(400, 'on the next page');

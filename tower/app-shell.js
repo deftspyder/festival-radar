@@ -92,9 +92,11 @@
 
   const sounding = () => [...media].filter(m => !m.paused && !m.ended), mixing = () => [...players].filter(p => p.playing);
   let was = null, live = false;
+  let soundAt = 0;
   function tell() {
     for (const m of media) if (m.ended || (m.paused && !m.currentSrc)) media.delete(m);
-    const on = live || sounding().length + mixing().length > 0, m = meta || {}, now = [on, m.title || document.title, m.artist || ""].join("\n");
+    let on = live || sounding().length + mixing().length > 0; if (on) soundAt = performance.now(); else if (SP && SP.on && performance.now() - soundAt < 2500 && played()) on = true;      // a speaker still has the last second of it to play
+    const m = meta || {}, now = [on, m.title || document.title, m.artist || ""].join("\n");
     if (now !== was) { was = now; A.playing(on, m.title || document.title, m.artist || ""); }
   }
   setInterval(tell, 500);
@@ -120,10 +122,11 @@
     // "" = this phone again. True once it plays there
     async use(id) { heard(await ask("speakers.use", { id })); while (SP.busy !== null) await new Promise(r => late.push(r)); return id ? !!SP.on && SP.on.id === id : !SP.on; } } : null;
   const late = [], tapOf = new Map(), sent = new Map(); let ex = null, from = null, over = false;       // from: what sounded last on the speaker; over: it played to its end
+  const played = () => !!from && (from instanceof HTMLMediaElement ? from.ended : from.tcAsked > 0 && !from.playing);      // what sounded last came to its end, nobody paused it
   const flush = () => { if (SP.on) A.speakerFlush(); };
   function heard(s) {
     const was = SP.on; Object.assign(SP, { list: s.list, looking: s.looking, on: s.state === "on" ? { id: s.id, name: s.name } : null, busy: s.state === "connecting" ? s.id : null, failed: s.state === "off" && s.why && s.why !== "taken" ? s.id : null });
-    if (was && !SP.on && s.why) window.__tcAppEvent("pause");      // the speaker went away by itself: quiet, never suddenly loud from the phone
+    if (was && !SP.on) { window.__tcAppEvent("pause"); tell(); }      // disconnected, or the speaker went away by itself: quiet, never suddenly loud from the phone (Bill, 1 Jan 2027)
     if (!was !== !SP.on) { for (const p of players) route(p); for (const m of sounding()) grab(m); for (const m of sent.keys()) wire(m); }
     late.splice(0).forEach(f => f()); SP.onchange();
   }
