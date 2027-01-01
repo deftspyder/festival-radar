@@ -155,3 +155,15 @@
 /* a song Mornye couldn't get: its tag, and what slides out under it */
 .fl .f-stg.f-bad{position:relative;overflow:visible;display:flex;align-items:center;gap:3px;color:var(--st-bad);font-weight:600;line-height:1}.fl .f-stg.f-bad svg.i{width:14px;height:14px}.fl .f-stg.f-bad[aria-expanded=true] svg.i{transform:rotate(180deg)}.fl button.f-stg.f-bad:before{content:"";position:absolute;inset:-14px -4px -18px -10px}.fl .f-song>div.f-cg{flex:0 0 100%;overflow:hidden}.fl .f-cg>div{display:flex;align-items:center;gap:8px;padding:8px 0 3px}.fl .f-cg span{flex:1;font-size:calc(15px*var(--t))}.fl .f-cg .f-key{height:44px;min-height:44px;padding:0 16px}
 .fl .f-vfy{flex:none;display:flex;align-items:center;gap:10px;margin:8px 12px 0;padding:8px 12px;border:1px solid var(--st-bad);border-radius:12px;background:var(--panel)}.fl .f-vfy>div{flex:1;min-width:0}.fl .f-vfy .f-key{flex:none;height:44px;min-height:44px;padding:0 12px}.fl .f-vfy b{display:block;line-height:1.25;font-size:calc(15px*var(--t));font-weight:600}.fl .f-vfy p{font-size:calc(13px*var(--t));color:var(--mut)}
+
+/* Play On: where the sound goes */
+.fl .f-top.f-hm .f-sq.f-son svg.i{color:var(--acc)}
+.fl .f-sph:first-child{margin-top:0!important}.fl .f-sph{margin:16px 0 4px;padding:0 2px;font-size:calc(13px*var(--t));font-weight:600;color:var(--mut)}
+.fl .f-spr{display:flex;align-items:center;gap:13px;width:100%;min-height:56px;padding:4px 14px;margin:0 0 8px;border:1px solid var(--line2);border-radius:12px;background:var(--panel);font-size:calc(15px*var(--t))}
+.fl .f-spr>svg.i:first-child{width:24px;height:24px;color:var(--mut)}.fl .f-spr .f-tx{flex:1}.fl .f-spr b{display:block}.fl .f-spr small{display:block;color:var(--mut);font-size:calc(13px*var(--t))}
+.fl .f-spc{display:flex;align-items:center;gap:13px;min-height:64px;padding:7px 8px 7px 14px;border:1px solid var(--acc);border-radius:12px;background:var(--panel);font-size:calc(15px*var(--t))}.fl .f-spc>svg.i{flex:none;width:24px;height:24px;color:var(--acc)}.fl .f-spc .f-tx{flex:1;min-width:0}.fl .f-spc b{display:block}.fl .f-spc small{display:block;color:var(--acc);font-size:calc(13px*var(--t))}.fl .f-spc .f-key{flex:none;padding:0 14px}
+.fl .f-spl{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;color:var(--mut);font-size:calc(15px*var(--t))}
+/* the speaker and the gear are a pair, the alert stands apart (Bill, 1 Jan 2027). The 48 px taps touch; only the drawing moves inside its own */
+.fl .f-top.f-hm [data-a=spk]{margin:0 -8px 0 8px}.fl .f-top.f-hm [data-a=spk] svg.i{transform:translateX(6px)}@media(max-width:375px){.fl .f-top.f-hm [data-a=spk]{margin:0 -4px 0 4px}}
+/* on the other screens it stands just left of the last button, with no box, as at the front */
+.fl .f-sbt{border-color:transparent;background:none}.fl .f-sbt svg.i{width:24px;height:24px}.fl .f-sbt.f-son svg.i,.ph .top .spk.f-son svg{color:var(--acc)}.ph .top .spk{border-color:transparent;background:none;width:48px;height:48px;flex:none;display:grid;place-items:center}.ph .top .spk svg{width:24px;height:24px}

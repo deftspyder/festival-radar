@@ -383,6 +383,30 @@ const ok = (c, m) => { if (!c) { failed++; process.exitCode = 1; } console.log((
   await p.go('', true); ok(await p.has('.f-home'), 'ended while at the front: no old place, it opens on Home');
   await p.done();
   };
+  // Play On: where the sound goes, only inside an app that can do it (Bill, 1 Jan 2027)
+  parts.speakers = async () => {
+    const q = await phone(); ok(!(await q.has('[data-a="spk"]')), 'no speaker icon in a browser'); await q.done();
+    const setup = c => c.addInitScript(() => { const T = window.TCSpeakers = { list: [], on: null, busy: null, failed: null, looking: false, onchange() {}, asked: [], find(on = true) { T.asked.push(on); T.looking = on; if (on) T.list = [{ id: 'k', name: 'Kitchen', group: false }, { id: 'g', name: 'A Group With a Very Long Name for a Small Screen', group: true }]; },
+      async use(id) { if (!id) { T.on = null; T.onchange(); return true; } T.failed = null; T.busy = id; T.onchange(); await new Promise(r => { window.next = r; }); T.busy = null; if (window.dead) T.failed = id; else T.on = T.list.find(x => x.id === id); T.onchange(); return !window.dead; } }; });
+    for (const [w, h] of [[320, 568], [360, 640], [412, 915]]) { const p = await phone({ w, h, setup }); await p.evaluate(() => 0);
+      const r = await p.evaluate(() => { const b = q => document.querySelector(q).getBoundingClientRect(), s = b('.f-hm [data-a="spk"]'), g = b('.f-hm [data-a="go:settings"]'), a = document.querySelector('.f-hm [data-a="needs"]'), i = e => { const r = e.querySelector('svg').getBoundingClientRect(); return [r.left, r.right]; };
+        const S = i(document.querySelector('.f-hm [data-a="spk"]')), G = i(document.querySelector('.f-hm [data-a="go:settings"]')); return { taps: [s.width, s.height, g.width].every(x => x >= 48), apart: s.right <= g.left + .5, pair: G[0] - S[1], alert: a ? S[0] - i(a)[1] : 99, fit: document.documentElement.scrollWidth <= innerWidth && g.right <= innerWidth }; });
+      ok(r.taps && r.apart && r.fit && r.pair < 20 && r.alert > r.pair + 6, `${w}x${h}: the speaker and the gear are a pair, the alert stands apart ${JSON.stringify(r)}`); await p.done(); }
+    const p = await phone({ w: 360, h: 640, setup }), rows = () => p.$$eval('.f-spr', L => L.map(e => e.dataset.a + (e.getAttribute('aria-current') ? '*' : ''))), blue = () => p.evaluate(() => document.querySelector('.f-hm [data-a="spk"]').className.includes('f-son'));
+    await p.tap('spk'); ok((await rows()).join() === 'spkuse:g,spkuse:k' && /Looking for speakers/.test(await p.sheet()) && await p.evaluate(() => document.querySelector('.f-sheet').scrollWidth <= innerWidth), 'the list: groups, then speakers');
+    await p.evaluate(() => { window.dead = 1; }); await p.tap('spkuse:k'); ok(await p.has('[data-a="spkuse:k"] .spin') && !(await blue()), 'connecting'); await p.evaluate(() => next()); await p.waitForFunction(() => /Couldn't connect/.test(document.querySelector('.f-sheet').textContent)); ok(!(await blue()), 'one that fails says so and the list stays');
+    await p.evaluate(() => { window.dead = 0; }); await p.tap('spkuse:g'); await p.evaluate(() => next()); await p.waitForFunction(() => document.querySelector('.f-spc [data-a="spkoff"]')); ok(await blue(), 'playing there: it stands on top with Disconnect, and the icon is cyan');
+    await p.waitForFunction(() => !document.querySelector('.f-sheet'), null, { timeout: 3000 }); ok((await p.evaluate(() => TCSpeakers.asked)).join() === 'true,false', 'the list closes by itself, and looking ends with it');
+    ok(/Playing on A Group/.test(await p.getAttribute('.f-hm [data-a="spk"]', 'aria-label')), 'the icon says where'); await p.tap('spk'); ok((await rows()).join() === 'spkuse:k' && /A Group/.test(await p.txt('.f-spc')), 'connected: not a second time in the list'); await p.tap('spkoff'); await p.waitForFunction(() => !document.querySelector('.f-sheet'), null, { timeout: 3000 }); ok(!(await blue()), 'Disconnect: the list closes, the icon is white');
+    await p.tap('spk'); await p.back(); ok(!(await p.has('.f-sheet')) && await p.has('.f-home') && (await p.evaluate(() => TCSpeakers.asked)).pop() === false, 'Back closes it');
+    // every screen where a song plays: just left of the last button there. In a playlist the song plays on and the list is where it was
+    const spot = (sel, next) => p.evaluate(([a, b]) => { const r = document.querySelector(a + ' [data-a="spk"]').getBoundingClientRect(), n = b && document.querySelector(a + ' ' + b).getBoundingClientRect(); return r.width >= 48 && r.height >= 48 && (n ? r.right <= n.left && n.left - r.right < 10 : innerWidth - r.right < 14); }, [sel, next]);
+    await p.tap('go:wanted'); await p.waitForSelector('[data-a="wex"]'); ok(await spot('.f-top', '[data-a="wex"]'), 'in Wanted'); await p.back();
+    await p.tap('open:' + A); ok(await spot('.f-bar', '[data-a^="undo:"]'), 'in a set'); await p.tap('spk'); await p.close(); ok(await p.title() === 'Rooftop' && !(await p.has('.f-sheet')), 'and closing the list leaves you there');
+    await p.list(A, 'pc'); ok(await spot('.f-sth', '[data-a="close"]'), 'in a playlist'); const y = await p.evaluate(() => { const e = document.querySelector('.f-sheet [data-keep]'); e.scrollTop = 90; return e.scrollTop; }); await p.click('.f-sth [data-a="spk"]'); await p.tap('spkuse:k'); await p.evaluate(() => next()); await p.waitForSelector('.f-sheet .f-adr', { timeout: 3000 });
+    ok(y > 50 && await p.evaluate(() => document.querySelector('.f-sheet [data-keep]').scrollTop) === y && await p.evaluate(() => document.querySelector('.f-sth [data-a="spk"]').className.includes('f-son')), 'back in the same playlist, at the same place'); await p.close(); await p.done();
+const l = await phone({ at: '#set=' + B, setup }); await l.tap('flisten:' + B); await l.tap('listen:' + B); ok(await l.evaluate(() => innerWidth - document.querySelector('.top [data-a="spk"]').getBoundingClientRect().right < 14), 'on Listen'); await l.done();
+  };
   parts.twice = async () => {
     const p = await phone(); const open = async () => { await p.tap('open:' + A); await p.tap('add:' + A); };
     const fill = more => p.evaluate(more => {
