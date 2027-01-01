@@ -23,6 +23,8 @@ Bill's standing working rules are in Tower Control's `CLAUDE.md` and apply here 
 - Inside the Tower Control Android app the same pages run in a WebView. `tower/app-shell.js` is the only file that talks to
   the app (`window.TowerApp`; contract `docs/contracts/android-app.md` there) and does nothing in a browser.
   `tower/app-signin.html` hands a new session to the app. Test: `node tools/tower-test/app_shell_test.js`.
+- Playing on Google Home speakers (`TCSpeakers` in `tower/app-shell.js`, the icon and the "Play On" list in `tower/flow.js`): only inside an app that can do it.
+  Test: `node tools/tower-test/speaker_test.js`.
 - A phone app left open must not keep old pages: `tower/sw.js` always checks its files with the site, and `tower/app.js` loads the page
   again when they changed, never while music plays (Bill, 27 Dec 2026). Test: `node tools/tower-test/fresh_test.js`.
 

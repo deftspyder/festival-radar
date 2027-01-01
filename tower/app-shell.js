@@ -108,6 +108,79 @@
     else if (what === "play") { stopped.forEach(x => { const p = x.play(); if (p && p.catch) p.catch(() => {}); }); stopped = []; }
     setTimeout(tell, 50);
   };
+  /* ---------- a Google speaker or speaker group plays instead of this phone (Bill, 1 Jan 2027; app 1.22 on) ----------
+     The app finds the speakers and talks to them. This sends it what the page plays, as it plays: the live player's sound, or an audio
+     element's. The phone itself is silent meanwhile. The speaker is a moment behind the page. Nothing here is shown: the list is TCSpeakers' user's. */
+  const TAP = `registerProcessor("tc-tap", class extends AudioWorkletProcessor {
+    constructor() { super(); this.b = new Int16Array(8192); this.n = 0; }
+    process([i]) { if (i.length) { const l = i[0], r = i[1] || l, b = this.b; for (let k = 0; k < l.length; k++) { b[this.n++] = Math.max(-1, Math.min(1, l[k])) * 32767; b[this.n++] = Math.max(-1, Math.min(1, r[k])) * 32767;
+      if (this.n === b.length) { const c = b.slice().buffer; this.port.postMessage(c, [c]); this.n = 0; } } } return true; } });`;
+  const SP = A.speakerSound ? window.TCSpeakers = { list: [], on: null, busy: null, failed: null, looking: false, onchange() {},
+    find: (on = true) => ask("speakers.find", { on: !!on }).then(heard),
+    // "" = this phone again. True once it plays there
+    async use(id) { heard(await ask("speakers.use", { id })); while (SP.busy !== null) await new Promise(r => late.push(r)); return id ? !!SP.on && SP.on.id === id : !SP.on; } } : null;
+  const late = [], tapOf = new Map(), sent = new Map(); let ex = null, from = null, over = false;       // from: what sounded last on the speaker; over: it played to its end
+  const flush = () => { if (SP.on) A.speakerFlush(); };
+  function heard(s) {
+    const was = SP.on; Object.assign(SP, { list: s.list, looking: s.looking, on: s.state === "on" ? { id: s.id, name: s.name } : null, busy: s.state === "connecting" ? s.id : null, failed: s.state === "off" && s.why && s.why !== "taken" ? s.id : null });
+    if (was && !SP.on && s.why) window.__tcAppEvent("pause");      // the speaker went away by itself: quiet, never suddenly loud from the phone
+    if (!was !== !SP.on) { for (const p of players) route(p); for (const m of sounding()) grab(m); for (const m of sent.keys()) wire(m); }
+    late.splice(0).forEach(f => f()); SP.onchange();
+  }
+  // takes the sound of one audio context. sounds(): false = what comes is only the silence of a pause
+  function tap(c, sounds) {
+    if (!tapOf.has(c)) tapOf.set(c, (async () => {
+      const u = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" })); try { await c.audioWorklet.addModule(u); } finally { URL.revokeObjectURL(u); }
+      const n = new AudioWorkletNode(c, "tc-tap", { outputChannelCount: [2] }); n.connect(c.destination);        // what it puts out is silence; without a way out it wouldn't run
+      n.port.onmessage = ({ data }) => { const w = SP.on && sounds(); if (!w) return; if (from !== w) { if (from && !over) flush(); from = w; } over = false; A.speakerSound(c.sampleRate, btoa(String.fromCharCode.apply(null, new Uint8Array(data)))); };
+      return n;
+    })());
+    return tapOf.get(c);
+  }
+  // the live player. A stop by the user and a jump after it: what is still on its way to the speaker is dropped. Going on from the same place, or a mix that ended, isn't
+  const sounds = p => p.playing || performance.now() - (p.tcAsked || -1e9) < 400;
+  async function route(p) {
+    const c = p.node && p.node.context; if (!c || (window.OfflineAudioContext && c instanceof OfflineAudioContext)) return;
+    const t = SP.on ? await tap(c, () => [...players].find(q => q.node.context === c && sounds(q))) : null; if (!players.has(p) || !t !== !SP.on) return;
+    p.node.disconnect(); p.node.connect(t || c.destination);
+  }
+  function follow(p) {
+    let cut = null; const { play, pause, seek, mix, close } = p, then = r => Promise.resolve(r).then(v => { tell(); return v; });
+    p.play = () => { p.tcAsked = performance.now(); cut = null; return then(play.call(p)); };
+    p.pause = () => { p.tcAsked = 0; if (p.playing) cut = p.time; else if (from === p) over = true; return then(pause.call(p)); };
+    p.seek = t => { if (cut !== null && Math.abs(t - cut) > .3) { flush(); cut = null; } return seek.call(p, t); };
+    p.mix = (...a) => { if (cut !== null) { flush(); cut = null; } return mix.apply(p, a); };
+    p.close = () => { players.delete(p); return close.call(p); };
+    return route(p);
+  }
+  // an audio element: once taken it stays in our own context, which passes it on to the phone when no speaker is used
+  async function wire(m) { const t = SP.on ? await tap(ex, () => [...sent.keys()].find(x => !x.paused)) : null; if (!t !== !SP.on) return; const s = sent.get(m); s.disconnect(); s.connect(t || ex.destination); }
+  const home = m => { const u = m.src || m.currentSrc; return /^https?:/.test(u) && new URL(u).origin !== location.origin ? new URL(u).origin : ""; }, closed = new Set();      // closed: addresses that don't pass their sound on
+  function grab(m) {
+    if (!SP.on && !sent.has(m)) return; if (!ex) ex = new AudioContext({ sampleRate: 48000 }); ex.resume().catch(() => {});
+    // sound from another address may only be passed on when it was asked for that way
+    const o = home(m);
+    if (o && !sent.has(m) && closed.has(o)) { if (m.crossOrigin) { m.crossOrigin = null; m.load(); } return; }        // it plays on the phone
+    if (o && !m.crossOrigin) { const at = m.currentTime, on = !m.paused, r = m.playbackRate; m.crossOrigin = "anonymous"; m.load(); if (at) m.currentTime = at; m.playbackRate = r; if (on) return m.play().catch(() => {}); }
+    if (sent.has(m)) return; if (o && m.readyState < 1) return m.addEventListener("loadedmetadata", () => take(m), { once: true });
+    take(m);
+  }
+  function take(m) {
+    if (sent.has(m) || !SP.on || (home(m) && !m.crossOrigin)) return;
+    sent.set(m, ex.createMediaElementSource(m)); wire(m);
+    for (const e of ["play", "pause"]) m.addEventListener(e, () => tell());
+    m.addEventListener("ended", () => { if (from === m) over = true; }); for (const e of ["seeking", "emptied"]) m.addEventListener(e, () => { if (from === m && !over && !m.loop) flush(); });
+  }
+  if (SP) {
+    window.__tcAppSpeakers = heard; ask("speakers.state").then(s => { heard(s); flush(); }, () => {});       // flush: what the page before this one was playing
+    const create = players.add.bind(players); players.add = p => { create(p); follow(p); return players; };
+    const play1 = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () {
+      grab(this); const o = home(this), p = play1.apply(this, arguments); if (!SP.on || !o || !this.crossOrigin || sent.has(this)) return p;
+      return p.catch(e => { if (e.name === "AbortError") throw e; this.crossOrigin = null; this.load(); return play1.call(this).then(() => { closed.add(o); }); });
+    };
+    let quiet = 0; setInterval(() => { quiet = ex && ex.state === "running" && [...sent.keys()].every(m => m.paused) ? quiet + 1 : 0; if (quiet > 4) ex.suspend().catch(() => {}); }, 500);       // a sound that isn't running can't crash on Android 12 (research-next.html)
+  }
+
   let lit = false;
   window.TCApp = { version: A.version(), app: A.appVersion ? String(A.appVersion()) : "", signIn: () => A.signIn(),
     awake: on => { on = !!on; if (A.awake && on !== lit) A.awake(lit = on); },
