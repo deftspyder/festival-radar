@@ -82,11 +82,12 @@ window.TCFlow = function (X) {
   // open until you close it, also when the song is paused or another one plays. Wanted's previews only while they play
   const shown = r => /^ar:/.test(r) ? PL.one === r && PL.on : PL.open.has(r);
   const jump = x => { if (!shown(x.ref)) return ""; const [p, len] = PL.one === x.ref && !PL.busy ? X.place() : [PL.at.get(x.ref) || 0, 0], d = len || x.duration_s || 0, a = d ? Math.min(p, d) : 0;
-    return `<div class="f-jmp"><div class="f-jw" data-jump="${esc(x.ref)}" ${/^ar:/.test(x.ref) ? "" : `data-wv="${esc(x.ref)}"`} role="slider" tabindex="0" aria-label="Where in ${esc(x.title)}" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(a)}" aria-valuetext="${mmss(a)}" style="--f:${d ? a / d : 0}"><div>${x.art || X.wide(x).replace("<svg", '<svg class="f-wv"')}</div><div class="f-nms" aria-hidden="true">${names(x)}</div><i></i><span class="ja">${mmss(a)}</span><span>${d ? mmss(d) : ""}</span></div></div>`; };
+    return `<div class="f-jmp"><div class="f-jw" data-jump="${esc(x.ref)}" ${/^ar:/.test(x.ref) ? "" : `data-wv="${esc(x.ref)}"`} role="slider" tabindex="0" aria-label="Where in ${esc(x.title)}" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(a)}" aria-valuetext="${mmss(a)}" style="--f:${d ? a / d : 0}"><div>${x.art || X.wide(x).replace("<svg", '<svg class="f-wv"')}</div><div class="f-nms" aria-hidden="true">${names(x)}</div><i></i><span class="ja">${mmss(a)}</span><span>${d ? mmss(d) : ""}</span></div>${/^ar:/.test(x.ref) ? "" : act("wv:" + x.ref, ic("down"), "f-shut", `data-wv="${esc(x.ref)}" aria-label="Close the waveform of ${esc(x.title)}"`)}</div>`; };
   const ear = (a, on, can, t) => act(a, on && PL.busy ? '<i class="spin"></i>' : hp(on), `f-th ${on ? "f-on" : ""} ${can ? "" : "f-no"}`, `aria-label="${on ? "Pause" : "Listen to"} ${esc(t)}"`);
   const hear = x => ear("fhear:" + x.ref, PL.one === x.ref && PL.on, TC.fileOf(x), x.title);
-  // the small waveform opens and closes the wide one: swipe down or up on it, or tap
-  const wl = x => { const t = `${X.wave(x, "f-wv")}<b>${x.duration_s ? mmss(x.duration_s) : ""}</b>`, on = PL.open.has(x.ref); return x.ref ? act("wv:" + x.ref, t, "f-wl" + (on ? " f-wo" : ""), `data-wv="${esc(x.ref)}" aria-expanded="${on}" aria-label="Waveform of ${esc(x.title)}"`) : `<span class="f-wl">${t}</span>`; };
+  // the small waveform opens and closes the wide one: swipe down or up on it, or tap. A small arrow under it shows that it opens; while it is
+  // open the arrow stands under the wide one and points up (Bill, 1 Jan 2027)
+  const wl = x => { const t = `${X.wave(x, "f-wv")}<b>${x.duration_s ? mmss(x.duration_s) : ""}${x.ref ? ic("down") : ""}</b>`, on = PL.open.has(x.ref); return x.ref ? act("wv:" + x.ref, t, "f-wl" + (on ? " f-wo" : ""), `data-wv="${esc(x.ref)}" aria-expanded="${on}" aria-label="Waveform of ${esc(x.title)}"`) : `<span class="f-wl">${t}</span>`; };
   const dat = x => `<p class="f-dat"><span class="f-el">${esc(x.artist || "")}</span>${x.bpm ? `<span class="f-bp">${Math.round(x.bpm)}<s> BPM</s></span>` : ""}${kb(x.cam)}</p>`;
   const grip = `<span class="f-grip" data-grip aria-hidden="true">${ic("grip")}</span>`;
   // New: in Standby since you added it on this phone, until it's placed (Bill, 28 Dec)
@@ -99,9 +100,9 @@ window.TCFlow = function (X) {
   const rowOf = r => [...app.querySelectorAll("[data-r]")].filter(e => e.dataset.r === r).pop();
   /* the waveform slides out under the row and in again; the tapped row keeps its place, unless its waveform would fall below the list (Bill, 28 Dec) */
   function slide(r, change) {
-    const had = [...new Set([r, PL.one])].map(k => [k, k && rowOf(k)]).map(([k, e]) => [k, e && $(".f-jmp", e)]).filter(q => q[1]).map(([k, e]) => [k, e.cloneNode(true)]), y0 = (rowOf(r) || app).getBoundingClientRect().top; change(); draw();
-    const row = rowOf(r); if (!row || calm()) return; const shut = { height: "0px", paddingTop: "0px" }, open = { height: "58px", paddingTop: "7px" }, now = $(".f-jmp", row); if (now && !had.some(q => q[0] === r)) now.animate([shut, open], EASE);
-    for (const [k, old] of had) { const e = rowOf(k); if (!e || $(".f-jmp", e)) continue; old.inert = true; old.firstChild.removeAttribute("data-jump"); e.append(old); old.animate([open, shut], Object.assign({ fill: "forwards" }, EASE)).onfinish = () => old.remove(); }
+    const had = [...new Set([r, PL.one])].map(k => [k, k && rowOf(k)]).map(([k, e]) => [k, e && $(".f-jmp", e)]).filter(q => q[1]).map(([k, e]) => [k, e.cloneNode(true), e.offsetHeight + "px"]), y0 = (rowOf(r) || app).getBoundingClientRect().top; change(); draw();
+    const row = rowOf(r); if (!row || calm()) return; const shut = { height: "0px", paddingTop: "0px" }, open = h => ({ height: h, paddingTop: "7px" }), now = $(".f-jmp", row); if (now && !had.some(q => q[0] === r)) now.animate([shut, open(now.offsetHeight + "px")], EASE);
+    for (const [k, old, h] of had) { const e = rowOf(k); if (!e || $(".f-jmp", e)) continue; old.inert = true; old.firstChild.removeAttribute("data-jump"); e.append(old); old.animate([open(h), shut], Object.assign({ fill: "forwards" }, EASE)).onfinish = () => old.remove(); }
     hold0(() => rowOf(r), y0, q => shown(r) ? q.height : 0);
   }
   // keeps the row e() at y0 while things above and under it change height
