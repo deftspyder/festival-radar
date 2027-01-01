@@ -79,11 +79,15 @@ window.TCFlow = function (X) {
   // the letters at a section's start, once for neighbours of one kind; what doesn't fit is left out, never cut off
   const names = x => { const s = D.songs[x.track], L = s && s.sections || [], d = s && s.duration || (L.at(-1) || {}).t1; if (!d) return ""; const o = []; L.forEach(q => { if (q.t1 == null) return; const l = o.at(-1); if (l && l.k === q.label) l.e = q.t1; else o.push({ s: q.t0, e: q.t1, k: q.label }); });
     return o.map(q => `<b style="left:${q.s / d * 100}%;width:${(q.e - q.s) / d * 100}%"><u></u><s>${esc(TY[q.k] || String(q.k || "").slice(0, 3).toUpperCase())}</s></b>`).join(""); };
-  const jump = x => { if (PL.one !== x.ref || !PL.on) return ""; const [a, len] = X.place(), d = len || x.duration_s || 0;
-    return `<div class="f-jmp"><div class="f-jw" data-jump role="slider" tabindex="0" aria-label="Where in ${esc(x.title)}" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(a)}" aria-valuetext="${mmss(a)}" style="--f:${len ? a / len : 0}"><div>${x.art || X.wide(x).replace("<svg", '<svg class="f-wv"')}</div><div class="f-nms" aria-hidden="true">${names(x)}</div><i></i><span class="ja">${mmss(a)}</span><span>${d ? mmss(d) : ""}</span></div></div>`; };
+  // open until you close it, also when the song is paused or another one plays. Wanted's previews only while they play
+  const shown = r => /^ar:/.test(r) ? PL.one === r && PL.on : PL.open.has(r);
+  const jump = x => { if (!shown(x.ref)) return ""; const [p, len] = PL.one === x.ref && !PL.busy ? X.place() : [PL.at.get(x.ref) || 0, 0], d = len || x.duration_s || 0, a = d ? Math.min(p, d) : 0;
+    return `<div class="f-jmp"><div class="f-jw" data-jump="${esc(x.ref)}" ${/^ar:/.test(x.ref) ? "" : `data-wv="${esc(x.ref)}"`} role="slider" tabindex="0" aria-label="Where in ${esc(x.title)}" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(a)}" aria-valuetext="${mmss(a)}" style="--f:${d ? a / d : 0}"><div>${x.art || X.wide(x).replace("<svg", '<svg class="f-wv"')}</div><div class="f-nms" aria-hidden="true">${names(x)}</div><i></i><span class="ja">${mmss(a)}</span><span>${d ? mmss(d) : ""}</span></div>${/^ar:/.test(x.ref) ? "" : act("wv:" + x.ref, ic("down"), "f-shut", `data-wv="${esc(x.ref)}" aria-label="Close the waveform of ${esc(x.title)}"`)}</div>`; };
   const ear = (a, on, can, t) => act(a, on && PL.busy ? '<i class="spin"></i>' : hp(on), `f-th ${on ? "f-on" : ""} ${can ? "" : "f-no"}`, `aria-label="${on ? "Pause" : "Listen to"} ${esc(t)}"`);
   const hear = x => ear("fhear:" + x.ref, PL.one === x.ref && PL.on, TC.fileOf(x), x.title);
-  const wl = x => `<span class="f-wl">${X.wave(x, "f-wv")}<b>${x.duration_s ? mmss(x.duration_s) : ""}</b></span>`;
+  // the small waveform opens and closes the wide one: swipe down or up on it, or tap. A small arrow under it shows that it opens; while it is
+  // open the arrow stands under the wide one and points up (Bill, 1 Jan 2027)
+  const wl = x => { const t = `${X.wave(x, "f-wv")}<b>${x.duration_s ? mmss(x.duration_s) : ""}${x.ref ? ic("down") : ""}</b>`, on = PL.open.has(x.ref); return x.ref ? act("wv:" + x.ref, t, "f-wl" + (on ? " f-wo" : ""), `data-wv="${esc(x.ref)}" aria-expanded="${on}" aria-label="Waveform of ${esc(x.title)}"`) : `<span class="f-wl">${t}</span>`; };
   const dat = x => `<p class="f-dat"><span class="f-el">${esc(x.artist || "")}</span>${x.bpm ? `<span class="f-bp">${Math.round(x.bpm)}<s> BPM</s></span>` : ""}${kb(x.cam)}</p>`;
   const grip = `<span class="f-grip" data-grip aria-hidden="true">${ic("grip")}</span>`;
   // New: in Standby since you added it on this phone, until it's placed (Bill, 28 Dec)
@@ -96,16 +100,17 @@ window.TCFlow = function (X) {
   const rowOf = r => [...app.querySelectorAll("[data-r]")].filter(e => e.dataset.r === r).pop();
   /* the waveform slides out under the row and in again; the tapped row keeps its place, unless its waveform would fall below the list (Bill, 28 Dec) */
   function slide(r, change) {
-    const was = PL.one, y0 = (rowOf(r) || app).getBoundingClientRect().top, o = was && rowOf(was), old = o && $(".f-jmp", o) && $(".f-jmp", o).cloneNode(true); change(); draw();
-    const row = rowOf(r); if (!row || calm()) return; const shut = { height: "0px", paddingTop: "0px" }, open = { height: "58px", paddingTop: "7px" }, now = $(".f-jmp", row); if (now) now.animate([shut, open], EASE);
-    const gone = old && !(PL.one === was && PL.on) && rowOf(was); if (gone) { old.inert = true; old.firstChild.removeAttribute("data-jump"); gone.append(old); old.animate([open, shut], Object.assign({ fill: "forwards" }, EASE)).onfinish = () => old.remove(); }
-    hold0(() => rowOf(r), y0, q => PL.one === r && PL.on ? q.height : 0);
+    const had = [...new Set([r, PL.one])].map(k => [k, k && rowOf(k)]).map(([k, e]) => [k, e && $(".f-jmp", e)]).filter(q => q[1]).map(([k, e]) => [k, e.cloneNode(true), e.offsetHeight + "px"]), y0 = (rowOf(r) || app).getBoundingClientRect().top; change(); draw();
+    const row = rowOf(r); if (!row || calm()) return; const shut = { height: "0px", paddingTop: "0px" }, open = h => ({ height: h, paddingTop: "7px" }), now = $(".f-jmp", row); if (now && !had.some(q => q[0] === r)) now.animate([shut, open(now.offsetHeight + "px")], EASE);
+    for (const [k, old, h] of had) { const e = rowOf(k); if (!e || $(".f-jmp", e)) continue; old.inert = true; old.firstChild.removeAttribute("data-jump"); e.append(old); old.animate([open(h), shut], Object.assign({ fill: "forwards" }, EASE)).onfinish = () => old.remove(); }
+    hold0(() => rowOf(r), y0, q => shown(r) ? q.height : 0);
   }
   // keeps the row e() at y0 while things above and under it change height
   function hold0(e, y0, room) {
     let c = e(); while (c && c !== app && !/auto|scroll/.test(getComputedStyle(c).overflowY)) c = c.parentElement; if (!c || c === app) return; const k = c.dataset.keep, t0 = performance.now();
     const step = () => { const row = e(), b = k ? $(`[data-keep="${k}"]`) : c; if (!row || !b || dr || md) return; const q = row.getBoundingClientRect(), B = b.getBoundingClientRect(), h = room(q); b.scrollTop += q.top - (h ? Math.min(y0, Math.max(B.top, B.bottom - 6 - h)) : y0); if (performance.now() - t0 < 260) requestAnimationFrame(step); }; step();
   }
+  const wv = r => slide(r, () => { if (!PL.open.delete(r)) PL.open.add(r); }); A.wv = (...r) => { wv(r.join(":")); return 1; };
   A.fhear = (...r) => { r = r.join(":"); slide(r, () => A.hsong(r)); return 1; };
 
   /* ---------- transitions: the approved ones of a spot, the one the set plays first ---------- */
@@ -269,7 +274,7 @@ window.TCFlow = function (X) {
     if (t) { hold = { tab: 1, y: e.clientY, id: e.pointerId }; return; }
     if (pf) { hold = { id: e.pointerId, x: e.clientX, y: e.clientY, t: setTimeout(() => { hold = null; quiet = Infinity; S.toast = null; A.perform(pf.dataset.a.split(":")[1], 1); draw(); }, 650) }; return; }
     if (mr) { if (e.target.closest(".f-th")) return; if (e.target.closest("[data-grip]")) { e.preventDefault(); grab(e); return mlift(mr, e); } return later(() => mr.isConnected && mlift(mr, e)); }
-    if (!row || S.sel) return; if (e.target.closest("[data-grip]")) { e.preventDefault(); grab(e); return lift(row, e); } if (e.target.closest("button,[data-jump]")) return; later(() => row.isConnected && lift(row, e));
+    if (!row || S.sel) return; if (e.target.closest("[data-grip]")) { e.preventDefault(); grab(e); return lift(row, e); } if (e.target.closest("button:not(.f-wl),[data-jump]")) return; later(() => row.isConnected && lift(row, e));
   });
   addEventListener("pointermove", e => {
     if (hold && hold.id === e.pointerId) { if (hold.tab) { if (Math.abs(e.clientY - hold.y) > 18) { const o = e.clientY > hold.y; hold = null; quiet = Date.now() + 400; if (!!S.pull !== o) { S.pull = o; draw(); } } return; } if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 9) { clearTimeout(hold.t); hold = null; } }
@@ -302,7 +307,7 @@ window.TCFlow = function (X) {
 
   return {
     ic, act, sq, field, kb, hp, ear, mdy, slide, jump, rowOf, esc, EASE,
-    busy: () => !!(dr || md), quiet: () => Date.now() < quiet, after() { tabs(); fit(); if (!SPK) return; if ((S.sheet || [])[0] === "spk" && !spkLook) { spkLook = true; SPK.find(); } spkShut(); }, spk: spkBtn, commit, recover, nAlerts,
+    busy: () => !!(dr || md), quiet: () => Date.now() < quiet, hush() { quiet = Date.now() + 400; clearTimeout((hold || {}).t); hold = null; }, wv, after() { tabs(); fit(); if (!SPK) return; if ((S.sheet || [])[0] === "spk" && !spkLook) { spkLook = true; SPK.find(); } spkShut(); }, spk: spkBtn, commit, recover, nAlerts,
     // the phone's Back inside the panels for adding songs: one panel back, as their own arrow. True when it did that
     up() { if (!S.sheet || !["songs", "pick"].includes(S.sheet[0])) return false; A.shback(); return true; },
     forget(id) { setNew(id, []); delete SPOT[id]; ls.set("tc-spot", SPOT); },
