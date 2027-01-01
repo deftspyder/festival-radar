@@ -286,9 +286,14 @@ ${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"}
 
   /* ---------- sound: approved mixes, or whole songs, one after another. It goes on with the screen off (nowplaying.js) ---------- */
   const audio = new Audio(); audio.preload = "auto";
-  const PL = { set: null, i: -1, on: false, busy: false, one: null, n: 0, nx: null, now: null };
+  const PL = { set: null, i: -1, on: false, busy: false, one: null, n: 0, nx: null, now: null, at: new Map(), open: new Set() };
+  /* a song played in a list keeps its place and its waveform stays open, until you close it (Bill, 1 Jan 2027). PL.at: song -> seconds, PL.open:
+     the open waveforms. They live as long as the app is open, also over a visit to Arrivals or the Transition Editor */
+  try { const k = JSON.parse(sessionStorage.getItem("tc-at")) || {}; PL.at = new Map(k.at); PL.open = new Set(k.open); } catch (e) {}
+  addEventListener("pagehide", () => { try { sessionStorage.setItem("tc-at", JSON.stringify({ at: [...PL.at], open: [...PL.open] })); } catch (e) {} });
+  const mark = () => { if (PL.one && PL.now && PL.now.ref === PL.one && !PL.busy) PL.at.set(PL.one, audio.currentTime); };
   const NEAR = { kept: 1, phone: 1, usb: 1 };
-  function stop() { audio.pause(); if (PL.run) { PL.run.stop(); PL.run = null; TCSet.clean(); } TCNow.hold(false); if (PL.on || PL.now) { TCNow.show(); TCNow.state(false); } Object.assign(PL, { on: false, busy: false, set: null, i: -1, one: null, now: null, nx: null, n: PL.n + 1 }); }
+  function stop() { mark(); audio.pause(); if (PL.run) { PL.run.stop(); PL.run = null; TCSet.clean(); } TCNow.hold(false); if (PL.on || PL.now) { TCNow.show(); TCNow.state(false); } Object.assign(PL, { on: false, busy: false, set: null, i: -1, one: null, now: null, nx: null, n: PL.n + 1 }); }
   /* where a mix's two songs come from: a file near by, else the part your PC sent, else the cloud */
   function songSrc(o, k) {
     const lv = (o.data || {}).live || {}, y = D.ref.get("t:" + o[k]), f = y ? MU.find(y.file, false, y.size) : MU.find((lv.files || {})[k]), part = (lv.parts || {})[k];
@@ -346,7 +351,7 @@ ${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"}
     try {
       for (let again = 0; ; again++) try {
         const u = await load(e, again); if (n !== PL.n) return;
-        if (lent) URL.revokeObjectURL(lent); lent = u.startsWith("blob:") ? u : ""; audio.src = u; await audio.play(); break;
+        if (lent) URL.revokeObjectURL(lent); lent = u.startsWith("blob:") ? u : ""; audio.src = u; if (e.ref && PL.at.get(e.ref)) audio.currentTime = PL.at.get(e.ref); await audio.play(); break;
       } catch (x) { if (n !== PL.n) return; if (again || /NotAllowed|Abort/.test((x || {}).name)) throw x; }
       if (n !== PL.n) return; PL.busy = false; TCNow.hold(false); tick(); draw(); ahead();
     } catch (x) {
@@ -359,7 +364,7 @@ ${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"}
   // what the lock screen and the page show of where we are: in a set, the song or mix that is heard
   const place = () => { const R = inSet(), w = R && !PL.busy && spot(R); return w ? [Math.max(0, audio.currentTime - w.m.at), w.to ? w.to - w.m.at : 0] : R || PL.busy ? [0, 0] : [audio.currentTime, audio.duration || 0]; };
   const told = () => { const [a, d] = place(); TCNow.state(PL.on, a, d); };
-  const pause = () => { PL.on = false; if (PL.busy) { PL.n++; PL.busy = false; PL.redo = 1; } audio.pause(); TCNow.hold(false); told(); };
+  const pause = () => { mark(); PL.off = Date.now(); PL.on = false; if (PL.busy) { PL.n++; PL.busy = false; PL.redo = 1; } audio.pause(); TCNow.hold(false); told(); };
   const resume = () => { if (!PL.now) return; if (PL.redo || !audio.src) { if (PL.set) return playFrom(PL.set, PL.i); return start(PL.now); } PL.on = true; audio.play().catch(() => { PL.on = false; draw(); }); };
   /* next: right before the coming mix, whole bars ahead so the beat goes on; in a mix, or without one, the next song.
      previous: the start of this song, or of the one before it */
@@ -378,28 +383,40 @@ ${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"}
     const Q = queue(TC.show(PL.set)); let i = PL.i + d; while (Q[i] === null || Q[i] === undefined && i >= 0 && i < Q.length) i += d; if (Q[i]) playFrom(PL.set, i); else if (d < 0) audio.currentTime = 0;
   }
   TCNow.on({ play() { resume(); draw(); }, pause() { pause(); draw(); }, next: () => step(1), prev: () => step(-1), seek(t) { const R = inSet(), w = R && spot(R); audio.currentTime = w ? w.m.at + t : t; } });
-  audio.addEventListener("ended", () => { if (PL.set) playFrom(PL.set, PL.i + 1); else { PL.on = false; TCNow.state(false); draw(); } });
+  audio.addEventListener("ended", () => { if (PL.set) playFrom(PL.set, PL.i + 1); else { PL.on = false; if (PL.now && PL.now.ref) { PL.at.delete(PL.one); audio.currentTime = 0; } TCNow.state(false); draw(); } });
   // the phone paused it or started it again (a call, headphones pulled out, another app): the buttons follow
-  audio.addEventListener("pause", () => { if (PL.on && !PL.busy && !audio.ended && audio.paused) { PL.on = false; told(); draw(); } });
+  audio.addEventListener("pause", () => { if (PL.on && !PL.busy && !audio.ended && audio.paused) { mark(); PL.off = Date.now(); PL.on = false; told(); draw(); } });
   audio.addEventListener("play", () => { told(); if (!PL.on && PL.now) { PL.on = true; draw(); } });
   audio.addEventListener("error", () => { if (PL.set && PL.on && !PL.busy) { say("The connection was lost, so the next one plays."); playFrom(PL.set, PL.i + 1, 1); } });
   for (const n of ["loadedmetadata", "seeked"]) audio.addEventListener(n, () => told());
-  /* jump inside the song a list plays: tap or drag on its wide waveform. The page isn't drawn anew while a finger is on it (draw());
-     a finger that moves up or down scrolls the list instead, and then the song stays where it is */
-  let jm = null;
-  const jumpTo = (f, d) => { const e = app.querySelector("[data-jump]"); if (!e || !d) return; const t = f * d; e.style.setProperty("--f", f); e.setAttribute("aria-valuenow", Math.round(t)); e.setAttribute("aria-valuetext", mmss(t)); e.parentNode.querySelector(".ja").textContent = mmss(t); };
-  const jumpNow = () => { const [a, d] = place(); if (PL.one && !jm && d) jumpTo(a / d, d); };
-  const jumpAt = e => { const q = app.querySelector("[data-jump]").getBoundingClientRect(); return Math.max(0, Math.min(.995, (e.clientX - q.left) / q.width)); };
-  app.addEventListener("pointerdown", e => { const w = e.target.closest("[data-jump]"), d = place()[1]; if (!w || jm || e.button || !isFinite(d) || !d) return; jm = { id: e.pointerId, one: PL.one, d, f: jumpAt(e) }; try { w.setPointerCapture(e.pointerId); } catch (x) {} w.classList.add("held"); jumpTo(jm.f, d); });
-  addEventListener("pointermove", e => { if (jm && e.pointerId === jm.id) jumpTo(jm.f = jumpAt(e), jm.d); });
+  /* jump inside a song of a list: tap or drag on its wide waveform. While it's paused, or hasn't played yet, that sets where it will go on.
+     The page isn't drawn anew while a finger is on it (draw()); a finger that scrolls the list leaves the song where it is */
+  let jm = null, sw = null;
+  // a song of the set can stand in the list over it too: the one on top counts
+  const jumpEl = ref => [...app.querySelectorAll("[data-jump]")].filter(e => e.dataset.jump === ref).pop(), loaded = ref => PL.one === ref && !PL.busy && isFinite(audio.duration) && audio.duration > 0;
+  const jumpTo = (ref, f, d) => { const e = jumpEl(ref); if (!e || !d) return; const t = f * d; e.style.setProperty("--f", f); e.setAttribute("aria-valuenow", Math.round(t)); e.setAttribute("aria-valuetext", mmss(t)); e.parentNode.querySelector(".ja").textContent = mmss(t); };
+  const jumpNow = () => { const [a, d] = place(); if (PL.one && !jm && d) jumpTo(PL.one, a / d, d); };
+  const jumpAt = (e, w) => { const q = w.getBoundingClientRect(); return Math.max(0, Math.min(.995, (e.clientX - q.left) / q.width)); };
+  const jumpSet = (ref, t) => { if (loaded(ref)) audio.currentTime = t; PL.at.set(ref, t); };
+  const jumpLen = w => loaded(w.dataset.jump) ? audio.duration : PL.one === w.dataset.jump && PL.busy ? 0 : +w.getAttribute("aria-valuemax");
+  app.addEventListener("pointerdown", e => { const w = e.target.closest("[data-jump]"), d = w && jumpLen(w); if (!w || jm || e.button || !d) return; const ref = w.dataset.jump; jm = { id: e.pointerId, ref, w, d, was: w.style.getPropertyValue("--f"), f: jumpAt(e, w) }; try { w.setPointerCapture(e.pointerId); } catch (x) {} w.classList.add("held"); jumpTo(ref, jm.f, d); });
+  addEventListener("pointermove", e => { if (jm && e.pointerId === jm.id) jumpTo(jm.ref, jm.f = jumpAt(e, jm.w), jm.d); });
   for (const n of ["pointerup", "pointercancel"]) addEventListener(n, e => {
-    if (!jm || e.pointerId !== jm.id) return; const g = jm; jm = null; app.querySelector("[data-jump]").classList.remove("held");
-    if (n === "pointerup" && PL.one === g.one && PL.on) { audio.currentTime = g.f * g.d; return draw(); }
-    jumpNow(); if (g.late) setTimeout(draw, 600);      // drawing at once would stop the scroll that has just begun
+    if (!jm || e.pointerId !== jm.id) return; const g = jm; jm = null; g.w.classList.remove("held");
+    if (n === "pointerup") { jumpSet(g.ref, g.f * g.d); return draw(); }
+    jumpTo(g.ref, +g.was, g.d); jumpNow(); if (g.late) setTimeout(draw, 600);      // drawing at once would stop the scroll that has just begun
   });
-  app.addEventListener("keydown", e => { if (!e.target.closest("[data-jump]") || !/^Arrow(Left|Right)$/.test(e.key)) return; const [a, d] = place(); if (!d) return; e.preventDefault(); audio.currentTime = Math.max(0, Math.min(d - 1, a + (e.key === "ArrowRight" ? 10 : -10))); });
+  /* a swipe that starts on a waveform opens (down) or closes (up) it; one that starts anywhere else on the row scrolls the list (Bill, 1 Jan 2027).
+     flow.css leaves the other direction to the list, so a closed waveform never holds up scrolling down, nor an open one scrolling up */
+  app.addEventListener("pointerdown", e => { const w = e.target.closest("[data-wv]"); sw = w && !e.button ? { id: e.pointerId, x: e.clientX, y: e.clientY, ref: w.dataset.wv } : null; });
+  addEventListener("pointermove", e => {
+    if (!sw || e.pointerId !== sw.id) return; const x = Math.abs(e.clientX - sw.x), y = e.clientY - sw.y, open = PL.open.has(sw.ref); if (x > 16 && x > Math.abs(y)) { sw = null; return; }
+    if (FL.busy() || (open ? -y : y) < 14) return; const ref = sw.ref; sw = null; if (jm) { const g = jm; jm = null; jumpTo(g.ref, +g.was, g.d); } FL.hush(); FL.wv(ref);
+  });
+  for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => { sw = null; });
+  app.addEventListener("keydown", e => { const w = e.target.closest("[data-jump]"), d = w && jumpLen(w); if (!d || !/^Arrow(Left|Right)$/.test(e.key)) return; const t = Math.max(0, Math.min(d - 1, +w.getAttribute("aria-valuenow") + (e.key === "ArrowRight" ? 10 : -10))); e.preventDefault(); jumpSet(w.dataset.jump, t); jumpTo(w.dataset.jump, t / d, d); });
   audio.addEventListener("seeking", () => jumpNow());
-  audio.addEventListener("timeupdate", () => { tick(); jumpNow(); const b = document.getElementById("lpb"), [a, d] = place(); if (!b || !PL.set) return; b.style.width = (d ? Math.min(1, a / d) * 100 : 0) + "%"; document.getElementById("lpt").textContent = mmss(a); document.getElementById("lpd").textContent = d ? mmss(d) : ""; });
+  audio.addEventListener("timeupdate", () => { tick(); mark(); jumpNow(); const b = document.getElementById("lpb"), [a, d] = place(); if (!b || !PL.set) return; b.style.width = (d ? Math.min(1, a / d) * 100 : 0) + "%"; document.getElementById("lpt").textContent = mmss(a); document.getElementById("lpd").textContent = d ? mmss(d) : ""; });
 
   /* ---------- play offline: a set's exact songs, and its mixes made from them, copied to this phone (keep.js) ---------- */
   const size = b => b >= 995e6 ? (b / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB", MIX_SIZE = 14e6;
@@ -524,7 +541,9 @@ ${n > 1 ? R.map(r => { const b = !r[0] && r[3]; return `<${b ? "button" : "div"}
     lm(m, id) { const go = PL.on && PL.set === id, i = PL.i; S.lm = +m; ls.set("tc-lm", S.lm); stop(); if (go) playFrom(id, Math.max(0, i)); },
     hear(o) { if (PL.one === o && PL.on) return pause(); Object.assign(PL, { set: null, one: o }); start(asMix([...D.five.values()].flat().find(x => x.id === o))); },
     noscan(...r) { const no = unscanned(TC.songOf(r.join(":"))); if (no === "Not analyzed yet") { S.under = S.sheet; S.sheet = ["unsc", ...r]; } else say(no ? no + ", so it can't go in a set." : "This song is analyzed now. Tap plus again."); },
-    hsong(...r) { const ref = r.join(":"); if (PL.one === ref && PL.on) return stop(); const x = Object.assign({}, TC.songOf(ref), { ref }), f = TC.fileOf(x); if (!f) return say(wired() ? "This song isn't in the music your phone can reach." : "Connect your music in Settings to listen."); Object.assign(PL, { set: null, one: ref }); start(asSong(x, f)); },
+    hsong(...r) { const ref = r.join(":"); if (PL.one === ref && PL.on) return pause();
+      // a link from the cloud runs out after some hours, so after a long pause the song is fetched anew, at the same spot
+      if (PL.one === ref && !audio.error && Date.now() - PL.off < 18e5) { PL.open.add(ref); return resume(); } mark(); const x = Object.assign({}, TC.songOf(ref), { ref }), f = TC.fileOf(x); if (!f) return say(wired() ? "This song isn't in the music your phone can reach." : "Connect your music in Settings to listen."); PL.open.add(ref); Object.assign(PL, { set: null, one: ref }); start(Object.assign(asSong(x, f), { ref })); },
     song(...r) { const ref = r.join(":"); if (PL.one === ref) { if (PL.on) pause(); else resume(); return; } const x = TC.songOf(ref); Object.assign(PL, { set: null, one: ref }); start(asSong(Object.assign({}, x, { ref }), TC.fileOf({ ref }))); },
     offstop() { KP.wants(w => { w.paused = true; }); if (KP.run) KP.run.stop(); },
     async res() { S.res = null; S.sheet = ["res"]; try { S.res = await TC.researchSongs(); } catch (e) { S.res = "no"; } draw(); },
